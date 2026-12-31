@@ -268,7 +268,7 @@ public sealed class Teacher : IAsyncDisposable
     /// <summary>From here on, Retry asks this again, whatever goes wrong next.</summary>
     private void Remember(Turn turn, string question, bool goesOn)
     {
-        turn.Question = question;
+        (turn.Question, turn.GoesOn) = (question, goesOn);
         Post(turn, () => _lastQuestion = (question, goesOn));
     }
 
@@ -399,6 +399,7 @@ public sealed class Teacher : IAsyncDisposable
         try
         {
             await before.WaitAsync(turn.Token);
+            turn.Do(() => turn.WasAsked = true);
             await foreach (var command in _parts.Tutor.AskAsync(question, turn.Token))
             {
                 turn.StartThinking(TooSlowAfter);
@@ -644,7 +645,10 @@ public sealed class Teacher : IAsyncDisposable
 
         turn.Finish();
         _turn = null;
-        if (turn.Question is not null)
+
+        // A question that the tutor never got is no answer. And when the rest of an answer was asked for but nothing
+        // of it was heard, the place to go on from is still the old one.
+        if (turn.WasAsked && !(turn.GoesOn && turn.Heard.Count == 0))
         {
             _heardLast = turn.Heard;
         }
