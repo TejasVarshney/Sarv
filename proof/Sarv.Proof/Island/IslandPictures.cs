@@ -6,7 +6,7 @@ namespace Sarv.Proof.Island;
 /// <summary>One picture per state of the island, for a person to look at, put together on one sheet for each scale and background.</summary>
 internal static class IslandPictures
 {
-    /// <summary>A laptop of 1366x768 at 200%: the narrowest island.</summary>
+    /// <summary>1024x768 at 200%, too narrow for the widest island.</summary>
     private const string Small = "small";
 
     /// <param name="only">One scale, such as "1.25", or "small"; null for all.</param>
@@ -21,7 +21,7 @@ internal static class IslandPictures
         var folder = Pictures.Folder("island", only is null ? "*.png" : $"{only}-*.png");
         foreach (var scale in only is null ? ["1", "1.25", "2", Small] : new[] { only })
         {
-            island.Ask(scale == Small ? "monitor 1366 768" : $"monitor {monitor.Bounds.Width} {monitor.Bounds.Height}");
+            island.Ask(scale == Small ? "monitor 1024 768" : $"monitor {monitor.Bounds.Width} {monitor.Bounds.Height}");
             island.Ask($"scale {(scale == Small ? "2" : scale)}");
             foreach (var colour in new[] { "light", "dark" })
             {

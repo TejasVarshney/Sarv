@@ -1,7 +1,9 @@
 # Stage 1e results
 
 Measured on 2026-12-31 on the owner's laptop: Windows 11, 1920x1200 at 125% and 165 Hz, Intel graphics driving the screen,
-plus an RTX 5050. Numbers are as measured, failures included.
+plus an RTX 5050. Numbers are as measured, failures included. Unless it says otherwise they come from the final code.
+
+Shell tests: 139 of 139 pass. The whole solution builds without warnings, and all 473 of its tests pass.
 
 ## The island's window
 
@@ -14,11 +16,11 @@ plus an RTX 5050. Numbers are as measured, failures included.
 | The same while the pill moves (added) | Free again within 100 ms | 54 ms at most | Pass |
 | A click on the pill does not bring it to the front (added) | Yes | Asked by a message: yes. No real click was made | Pass |
 | Edge of the pill | Smooth, no fringe on light and dark | Looked at, enlarged 8 times: smooth on both | Pass |
-| Size changes on the screen | 95% of gaps within 17.5 ms | 7.6 ms; median 6.0, longest 12.9 (an earlier run: 6.6, 6.1, 8.2) | Pass |
-| Content outside the shape during changes | Never | 0 of 318 pictures | Pass |
+| Size changes on the screen | 95% of gaps within 17.5 ms | 7.3 ms; median 6.0, longest 12.2 (earlier runs: 6.6 and 7.6) | Pass |
+| Content outside the shape during changes | Never | 0 of 316 pictures | Pass |
 | Nothing but the pill to be seen (added) | Nothing | 5 of 5 shapes | Pass |
 | Windows' full-screen state | Unchanged | Unchanged | Pass |
-| Left out of captures at all times | Yes | In 0 of 161 pictures, taken while it changed size | Pass |
+| Left out of captures at all times | Yes | In 0 of 162 pictures, taken while it changed size | Pass |
 | Text box | Gets the keyboard; closing gives it back | Both, asked for in code, not by a click | Pass |
 
 **What went wrong on the way**
@@ -44,7 +46,8 @@ plus an RTX 5050. Numbers are as measured, failures included.
 
 - All states of the plan, the messages in English and Hindi, and the timing (300 ms to open, 400 ms to close, 8 s for a
   message without a button) are tested without a window.
-- `Sarv.Proof island --pictures` saves every state (33) on light and dark at 100%, 125% and 200%. All of them were looked at.
+- `Sarv.Proof island --pictures` saves every state (34) on light and dark at 100%, 125% and 200%, and at 200% on a monitor of
+  1024x768 pixels (a smaller part of the real one). All 272 were looked at.
   The first round showed the names of texts instead of texts, buttons cut to their first letters, lines at two different
   heights, a dot too low, and opened details that slid up. All of that is fixed.
 - `Sarv.Proof island --demo` leads the app with a real `Teacher` on stand-ins through the same steps as `Sarv.exe --demo`:
@@ -55,12 +58,16 @@ plus an RTX 5050. Numbers are as measured, failures included.
 | The app in front keeps the front and the keyboard during them | 0 losses | Pass |
 | Full-screen app | A line of 100x5 px at the very top; grows while the student talks, then a line again; the app stays in front and Windows' full-screen state is the same | Pass |
 | Tab and Esc (as messages to our own window) | Text box, Settings, text box; Esc closes and gives the keyboard back | Pass |
-| Nothing going on, goal below 1% of one core | Last run 0.31%, and 0.00% early in the same run | Pass, but see below |
-| Memory of its own | 75 to 89 MB, without the speech model | Goal 250 |
+| The drawings' buttons stay in place when the island opens under the pointer (added) | Clear stays at the same pixel; before the fix it moved 47 px down | Pass |
+| A half-typed question is still there after a look at another window (added) | Yes; before the fix it was lost | Pass |
+| After a question that is over at once ("clear that") the island closes and gives the keyboard back (added) | 12 of 12; before the fix 6 of 12 | Pass |
+| A click on a message without a text box gives one (added) | Yes; before the fix the click took the keyboard and gave no box | Pass |
+| Nothing going on | 0.19% of one core at the end of the run, 0.13% at its start; goal below 1% | Pass |
+| Memory of its own | 91 MB, without the speech model; goal 250 | Pass |
 
-The idle load was not steady between runs: 0.78, 0.78, 0.78, 2.18, 0.62 and 1.56%, before the last run. Three of those
-ran beside another session's checks. The run with 1.56% did not, and failed the goal. The cause was not found; nothing in
-the island draws or counts while it is a dot, apart from a look at the pointer twice a second. Measure it again in part B.
+The idle load first came out between 0.62 and 2.18%, twice above the goal. The cause was the demo itself: its timer for a
+pretended voice went on after the voice. Windows' processor times are also too coarse for this (steps of 15.6 ms), so the
+check now counts processor cycles, and measures at the start and at the end.
 
 **Faults this found**
 
@@ -71,10 +78,37 @@ the island draws or counts while it is a dot, apart from a look at the pointer t
 - The check that keeps the owner's screen out of pictures missed the 8 invisible pixels that Windows counts as part of a
   window with a frame. Text from another session's test page was visible there. Those pictures were deleted, only the
   visible part is saved now, and what lies round it must be ours too. Pictures of the island itself were not affected.
+- Some checks ran without the shared screen turn, about 20:35 to 20:37, 20:46 to 20:49 and 20:54 to 20:59, because the
+  program was started without `tools/dev.ps1`. Those results are not used here. The sessions for drawing and for Windows
+  were told, because their checks in those minutes may be wrong too.
 
-- Some of my checks ran beside those of the drawing session at first, because the program was started without `tools/dev.ps1`,
-  which tells it where the shared turn is. Those results are not used here, and that session was told. `ScreenTurn` should
-  refuse to start instead of quietly using a file of its own.
+## The review
+
+A fresh reviewer read the whole branch and found nothing critical, seven important and fifteen minor things. The
+important ones are fixed:
+
+- **A caption of more than two lines went blank after its second line.** Until then every picture was taken before the
+  caption moved. There is now one of the last lines, in Hindi, at every size.
+- The four marked "added" in the table above. Each check failed first.
+- "Open" on the icon gave no way to type or to reach Settings without a mouse. It now counts as a click on the pill. The
+  check sends the message for a click and sees the island open; that the keyboard really arrives is for a person to try.
+- "Delete everything" could say it was done when the settings could not be reset or a folder could not be read.
+
+Of the minor ones, these were fixed as well: the try-out of the keys said "It works" when the microphone had failed; the
+page about privacy left out two things that are sent; `--visible-to-capture` worked outside `--test-island`; a second start
+right after Quit was swallowed; a failed start would have left an unseen Sarv; closing a message with the mouse opened the
+text box; every settings change rebuilt the island; faults inside Windows' messages could end the program; a message whose
+time was up could stop a question that had just begun; the first start could stay open across "Delete everything". Only the
+first two have tests.
+
+Left as they are:
+
+- A message with a button stays on its monitor while the student works on another; when that monitor is unplugged, it
+  returns only once the teacher is idle.
+- After typing over a full-screen video the dot can show for half a second before the line.
+- A saved model or voice that no longer exists looks like the first one in the list.
+- When `first-start.txt` cannot be read, some cards come again, and the last one switches "Start with Windows" on again.
+- A second start while the message about held settings is open does nothing.
 
 ## Settings
 
@@ -94,7 +128,6 @@ and cards in light and dark (`Sarv.Proof island --windows`, 38) were looked at.
 | Giving up then | Ends; the file is as it was | Pass |
 | Log | Has starts, pauses, the held file and a fault made on purpose, but not the fault's message | Pass |
 | Windows' start-up list | As before | Pass |
-
 
 - A question reaches only an AI that the age allows, and none before the age is known. This is checked with a real
   `Teacher`, and holds also when somebody changes `settings.json` by hand.
@@ -145,6 +178,8 @@ What was decided, why, and what it costs if it was wrong.
 - Task 5: a held settings file is told by Windows' own message window with Try again and Cancel — it works before any of our windows exist — cost if wrong: look only.
 - Task 5: Save on the island does nothing in part A — SavedDrawing.FromAsync comes with part B (task 6) — cost if wrong: none, the branch is not shipped.
 - Task 5: a normal start uses the real settings file and stand-ins for everything else until part B — cost if wrong: none.
+- "Open" on the icon and a second start take the keyboard like a click on the pill: it is the student's own act, and the only way without a mouse — cost if wrong: their window loses the keyboard until they press Esc.
+- Ten of the review's minor points were fixed with the important ones, because they told the student something untrue, broke the plan's word, or were one line in code that was being changed anyway — cost if wrong: more change than was asked for.
 
 ## For part B
 
@@ -152,7 +187,8 @@ What was decided, why, and what it costs if it was wrong.
 - Load the speech model only after the island is on the screen (`Graphics.LetTheDriverChooseAgainOnceDrawn`), or it ends up
   on the slow graphics card. The proof checks this (`speech-card`).
 - `AppLog` keeps the fixed words before the first ": " of what the core and other parts write to `Trace`. Nobody may put
-  text of the student's before that colon.
+  text of the student's before that colon. The AI branch does: `Tutor.cs` writes "A line of an answer was skipped, because
+  {Reason}: …", and the reason can hold a word of the answer.
 - `TalkKey` should say nothing while paused; the icon sets `Paused`.
 
 ## For the owner
