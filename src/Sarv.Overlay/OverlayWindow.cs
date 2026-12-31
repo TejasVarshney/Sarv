@@ -16,7 +16,7 @@ namespace Sarv.Overlay;
 /// It has its own thread for Windows' messages, so any thread may use it. Drawing units are physical
 /// pixels, with (0, 0) at the monitor's top left corner.
 /// </summary>
-public sealed class OverlayWindow : IDisposable
+public sealed class OverlayWindow : ICaptureExcludable, IDisposable
 {
     private const string ClassName = "Sarv.Overlay";
     private const int DeviceRemoved = unchecked((int)0x887A0005);

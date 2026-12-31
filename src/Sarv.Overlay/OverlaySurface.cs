@@ -22,8 +22,7 @@ internal sealed class OverlaySurface : IDisposable
     {
         try
         {
-            var device = Own(MonitorGraphics.CreateDevice(monitorDeviceName, out var output));
-            output.Dispose();
+            var device = Own(MonitorGraphics.CreateDevice(monitorDeviceName));
             var dxgiDevice = Own(device.QueryInterface<IDXGIDevice>());
 
             using (var factory = DXGI.CreateDXGIFactory2<IDXGIFactory2>(false))

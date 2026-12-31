@@ -13,20 +13,8 @@ public static class Monitors
 {
     private const uint PrimaryFlag = 1;
 
-    public static IReadOnlyList<MonitorInfo> All() => InPhysicalPixels(() =>
-    {
-        var handles = new List<HMONITOR>();
-        unsafe
-        {
-            PInvoke.EnumDisplayMonitors(default, (RECT*)null, (monitor, _, _, _) =>
-            {
-                handles.Add(monitor);
-                return true;
-            }, default);
-        }
-
-        return handles.Select(Describe).OfType<MonitorInfo>().ToList();
-    });
+    public static IReadOnlyList<MonitorInfo> All() =>
+        InPhysicalPixels(() => Handles().Select(Describe).OfType<MonitorInfo>().ToList());
 
     public static MonitorInfo AtPointer() => InPhysicalPixels(() =>
     {
@@ -38,6 +26,31 @@ public static class Monitors
         return Describe(PInvoke.MonitorFromPoint(pointer, MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONEAREST))
             ?? throw new InvalidOperationException("The monitor under the pointer was just disconnected.");
     });
+
+    /// <summary>Windows' handle for the monitor, or null when it is not connected.</summary>
+    internal static nint? HandleOf(string deviceName) => InPhysicalPixels<nint?>(() =>
+    {
+        foreach (var handle in Handles())
+        {
+            if (Describe(handle)?.DeviceName == deviceName)
+            {
+                return handle;
+            }
+        }
+
+        return null;
+    });
+
+    private static unsafe List<HMONITOR> Handles()
+    {
+        var handles = new List<HMONITOR>();
+        PInvoke.EnumDisplayMonitors(default, (RECT*)null, (monitor, _, _, _) =>
+        {
+            handles.Add(monitor);
+            return true;
+        }, default);
+        return handles;
+    }
 
     /// <summary>Null when the monitor was disconnected between being listed and being asked about.</summary>
     private static unsafe MonitorInfo? Describe(HMONITOR monitor)

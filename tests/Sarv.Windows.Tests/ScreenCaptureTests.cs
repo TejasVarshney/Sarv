@@ -1,0 +1,171 @@
+using System.Diagnostics;
+using Sarv.Core.Geometry;
+using Windows.Graphics.Imaging;
+using Windows.Storage.Streams;
+
+namespace Sarv.Windows.Tests;
+
+public class ScreenCaptureTests
+{
+    private static MonitorInfo Left => new("L", new RectD(-2560, 100, 2560, 1440), 1.5, false);
+
+    [Fact]
+    public void Capture_reopens_once_after_access_is_lost()
+    {
+        var opened = 0;
+        using var capture = new ScreenCapture(m => new FakeSource(++opened == 1 ? FrameStatus.AccessLost : FrameStatus.Ok, m));
+        Assert.NotNull(capture.Capture(Left));
+        Assert.Equal(2, opened);
+    }
+
+    [Fact]
+    public void No_change_returns_the_previous_frame()
+    {
+        using var capture = new ScreenCapture(m => new FakeSource([FrameStatus.Ok, FrameStatus.NoChange], m));
+        Assert.Same(capture.Capture(Left), capture.Capture(Left));
+    }
+
+    [Fact]
+    public void A_screen_that_stays_away_is_reported_and_the_next_capture_works()
+    {
+        var opened = 0;
+        using var capture = new ScreenCapture(m => new FakeSource(++opened <= 2 ? FrameStatus.AccessLost : FrameStatus.Ok, m));
+        Assert.Throws<ScreenUnavailableException>(() => capture.Capture(Left));
+        Assert.NotNull(capture.Capture(Left));
+    }
+
+    [Fact]
+    public void A_screen_that_cannot_be_opened_is_reported_and_the_next_capture_works()
+    {
+        var opened = 0;
+        using var capture = new ScreenCapture(m => ++opened <= 2 ? throw new InvalidOperationException("asleep") : new FakeSource(FrameStatus.Ok, m));
+        Assert.Throws<ScreenUnavailableException>(() => capture.Capture(Left));
+        Assert.NotNull(capture.Capture(Left));
+    }
+
+    [Fact]
+    public void Another_monitor_opens_its_own_source_and_closes_the_old_one()
+    {
+        var sources = new List<FakeSource>();
+        using var capture = new ScreenCapture(m =>
+        {
+            sources.Add(new FakeSource(FrameStatus.Ok, m));
+            return sources[^1];
+        });
+        capture.Capture(Left);
+        var right = Left with { DeviceName = "R" };
+        Assert.Equal(right, capture.Capture(right).Monitor);
+        Assert.True(sources[0].Disposed);
+    }
+
+    [Fact]
+    public void Drawings_are_hidden_only_while_capturing()
+    {
+        var drawings = new FakeDrawings();
+        using var capture = new ScreenCapture(m => new FakeSource(FrameStatus.Ok, m)
+        {
+            OnNext = () => drawings.Log.Add("capture"),
+            ComposedAt = _ => Stopwatch.GetElapsedTime(0) + TimeSpan.FromMilliseconds(100),
+        });
+        capture.CaptureWithout(drawings, Left);
+        Assert.Equal(["hidden", "capture", "shown"], drawings.Log);
+    }
+
+    [Fact]
+    public void A_picture_from_before_the_drawings_were_hidden_is_not_used()
+    {
+        var old = Stopwatch.GetElapsedTime(0) - TimeSpan.FromSeconds(1);
+        using var capture = new ScreenCapture(m => new FakeSource(FrameStatus.Ok, m) { ComposedAt = n => n <= 2 ? old : Stopwatch.GetElapsedTime(0) });
+        Assert.True(capture.CaptureWithout(new FakeDrawings(), Left).ComposedAt > old);
+    }
+
+    [Fact]
+    public void A_picture_already_being_put_together_when_the_drawings_were_hidden_is_not_used()
+    {
+        var asked = 0;
+        using var capture = new ScreenCapture(m => new FakeSource(FrameStatus.Ok, m)
+        {
+            ComposedAt = n => Stopwatch.GetElapsedTime(0) + TimeSpan.FromMilliseconds((asked = n) == 1 ? 1 : 100),
+        });
+        capture.CaptureWithout(new FakeDrawings(), Left);
+        Assert.Equal(2, asked);
+    }
+
+    [Fact]
+    public void A_screen_without_drawings_does_not_change_when_they_are_hidden()
+    {
+        var old = Stopwatch.GetElapsedTime(0) - TimeSpan.FromSeconds(1);
+        using var capture = new ScreenCapture(m => new FakeSource([FrameStatus.Ok, FrameStatus.NoChange], m) { ComposedAt = _ => old });
+        Assert.Equal(old, capture.CaptureWithout(new FakeDrawings(), Left).ComposedAt);
+    }
+
+    [Fact]
+    public void Drawings_come_back_when_the_capture_fails()
+    {
+        var drawings = new FakeDrawings();
+        using var capture = new ScreenCapture(m => new FakeSource(FrameStatus.AccessLost, m));
+        Assert.Throws<ScreenUnavailableException>(() => capture.CaptureWithout(drawings, Left));
+        Assert.Equal("shown", drawings.Log[^1]);
+    }
+
+    [Fact]
+    public async Task A_frame_becomes_a_png_of_the_asked_size_with_the_same_colours()
+    {
+        // Left half blue, right half red, with four unused bytes at the end of each row.
+        const int width = 40, height = 20, stride = (width * 4) + 4;
+        var pixels = new byte[stride * height];
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                pixels[(y * stride) + (x * 4) + (x < width / 2 ? 0 : 2)] = 255;
+            }
+        }
+
+        var png = new CapturedFrame(pixels, width, height, stride, Left).ToPng(20, 10);
+
+        using var stream = new InMemoryRandomAccessStream();
+        await stream.WriteAsync(global::System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.AsBuffer(png));
+        stream.Seek(0);
+        var decoder = await BitmapDecoder.CreateAsync(stream);
+        Assert.Equal((20u, 10u), (decoder.PixelWidth, decoder.PixelHeight));
+        var decoded = (await decoder.GetPixelDataAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore, new BitmapTransform(),
+            ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage)).DetachPixelData();
+        Assert.Equal(new byte[] { 255, 0, 0 }, decoded[((5 * 20 * 4) + (3 * 4))..][..3]);
+        Assert.Equal(new byte[] { 0, 0, 255 }, decoded[((5 * 20 * 4) + (16 * 4))..][..3]);
+    }
+
+    private sealed class FakeSource(FrameStatus[] statuses, MonitorInfo monitor) : IFrameSource
+    {
+        private int _next;
+
+        public FakeSource(FrameStatus status, MonitorInfo monitor)
+            : this([status], monitor)
+        {
+        }
+
+        public bool Disposed { get; private set; }
+
+        public Action? OnNext { get; init; }
+
+        /// <summary>When the first, second, ... frame was put together by Windows.</summary>
+        public Func<int, TimeSpan> ComposedAt { get; init; } = _ => Stopwatch.GetElapsedTime(0);
+
+        public FrameStatus TryNext(TimeSpan timeout, out CapturedFrame? frame)
+        {
+            OnNext?.Invoke();
+            var status = statuses[Math.Min(_next++, statuses.Length - 1)];
+            frame = status == FrameStatus.Ok ? new CapturedFrame(new byte[4], 1, 1, 4, monitor) { ComposedAt = ComposedAt(_next) } : null;
+            return status;
+        }
+
+        public void Dispose() => Disposed = true;
+    }
+
+    private sealed class FakeDrawings : ICaptureExcludable
+    {
+        public List<string> Log { get; } = [];
+
+        public void SetExcludedFromCapture(bool excluded) => Log.Add(excluded ? "hidden" : "shown");
+    }
+}

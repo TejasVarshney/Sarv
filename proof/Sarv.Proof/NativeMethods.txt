@@ -34,3 +34,4 @@ WM_DESTROY
 WM_QUIT
 WM_ERASEBKGND
 WM_KEYDOWN
+DwmGetCompositionTimingInfo

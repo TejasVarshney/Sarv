@@ -10,8 +10,8 @@ internal sealed class Report
     public void Check(string name, bool passed, string measured)
     {
         AllPassed &= passed;
-        Console.WriteLine($"{(passed ? "PASS" : "FAIL")}  {name,-14} {measured}");
+        Console.WriteLine($"{(passed ? "PASS" : "FAIL")}  {name,-19} {measured}");
     }
 
-    public static void Info(string name, string text) => Console.WriteLine($"info  {name,-14} {text}");
+    public static void Info(string name, string text) => Console.WriteLine($"info  {name,-19} {text}");
 }

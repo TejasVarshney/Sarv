@@ -7,6 +7,7 @@ using Sarv.Windows;
 using Vortice.Direct2D1;
 using Windows.Win32;
 using Windows.Win32.Foundation;
+using Windows.Win32.Graphics.Dwm;
 using Windows.Win32.UI.WindowsAndMessaging;
 
 namespace Sarv.Proof;
@@ -22,7 +23,7 @@ internal static class OverlayProof
     {
         var report = new Report();
         var monitor = Monitors.All().Single(m => m.IsPrimary);
-        Report.Info("monitor", $"{monitor.Bounds.Width}x{monitor.Bounds.Height} at {monitor.Scale:P0}");
+        Report.Info("monitor", $"{monitor.Bounds.Width}x{monitor.Bounds.Height} at {monitor.Scale:P0}, driven by {MonitorGraphics.AdapterName(monitor.DeviceName)}");
 
         using var below = new TestWindow.Remote(TestPicture.Changing);
         Thread.Sleep(700);
@@ -40,6 +41,7 @@ internal static class OverlayProof
         var inked = new[] { grid[0], grid[4], grid[8] };
 
         FrameTimes(overlay, inked, report);
+        ReportRefreshRate();
         ClickThrough(grid, inked, below, overlay, report);
 
         below.BringToFront();
@@ -70,7 +72,15 @@ internal static class OverlayProof
         var clock = Stopwatch.StartNew();
         while (clock.Elapsed < duration)
         {
-            overlay.Render(context => DrawStrokes(context, overlay.Monitor.Bounds, clock.Elapsed, []));
+            overlay.Render(context =>
+            {
+                var bounds = overlay.Monitor.Bounds;
+                DrawStrokes(context, bounds, clock.Elapsed, []);
+
+                // A frame along the very edge shows at once whether the overlay still fits the screen.
+                using var brush = context.CreateSolidColorBrush(Magenta);
+                context.DrawRectangle(new Vortice.Mathematics.Rect(4, 4, (float)bounds.Width - 8, (float)bounds.Height - 8), brush, 8);
+            });
         }
 
         Console.WriteLine("Finished");
@@ -98,6 +108,17 @@ internal static class OverlayProof
         var p95 = At(.95);
         report.Check("frame-time", p95 <= 17.5,
             $"95% within {p95:F1} ms; median {At(.5):F1}, 99% {At(.99):F1}, longest {sorted[^1]:F1} ms; {sorted.Length / 10.0:F0} frames a second");
+    }
+
+    private static unsafe void ReportRefreshRate()
+    {
+        var timing = new DWM_TIMING_INFO { cbSize = (uint)sizeof(DWM_TIMING_INFO) };
+        if (PInvoke.DwmGetCompositionTimingInfo(default, &timing).Succeeded)
+        {
+            Report.Info("refresh rate", $"screen {Rate(timing.rateRefresh):F0} Hz, Windows composes at {Rate(timing.rateCompose):F0} Hz");
+        }
+
+        static double Rate(UNSIGNED_RATIO r) => r.uiDenominator == 0 ? 0 : (double)r.uiNumerator / r.uiDenominator;
     }
 
     private static void ClickThrough(Pt[] grid, Pt[] inked, TestWindow.Remote below, OverlayWindow overlay, Report report)
