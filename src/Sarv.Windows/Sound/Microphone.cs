@@ -105,7 +105,7 @@ public sealed class Microphone : IMicrophone
             source?.Dispose();
             throw;
         }
-        catch (Exception e) when (e is COMException or InvalidOperationException or UnauthorizedAccessException or IOException or ArgumentException)
+        catch (Exception e) when (e is not OutOfMemoryException)
         {
             source?.Dispose();
             throw Explain(e);

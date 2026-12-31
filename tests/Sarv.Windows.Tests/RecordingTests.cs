@@ -133,10 +133,14 @@ public class RecordingTests
         Assert.Equal(problem, e.Problem);
     }
 
-    [Fact]
-    public async Task Failing_to_start_lets_the_device_go()
+    /// <summary>Whatever goes wrong, it must not stay on.</summary>
+    [Theory]
+    [InlineData(typeof(InvalidOperationException))]
+    [InlineData(typeof(NotSupportedException))]
+    [InlineData(typeof(InvalidCastException))]
+    public async Task Failing_to_start_lets_the_device_go(Type fault)
     {
-        var device = new FakeDevice { FailsToStart = true };
+        var device = new FakeDevice { Fault = (Exception)Activator.CreateInstance(fault)! };
         await Assert.ThrowsAsync<MicrophoneUnavailableException>(() => Start(device));
         Assert.True(device.IsOff);
     }
@@ -365,11 +369,11 @@ public class RecordingTests
 
         public bool IsOff { get; private set; }
 
-        public bool FailsToStart { get; init; }
+        public Exception? Fault { get; init; }
 
         public void Start()
         {
-            _started = !FailsToStart ? true : throw new InvalidOperationException("no");
+            _started = Fault is null ? true : throw Fault;
         }
 
         public void Hear(short[] samples, TimeSpan? heardUntil = null)
