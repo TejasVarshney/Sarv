@@ -102,7 +102,8 @@ public sealed class ScriptParser
         }
     }
 
-    private ScriptCommand? TryRead(JsonElement line)
+    /// <summary>Reads one command, or records why it was skipped and returns null.</summary>
+    internal ScriptCommand? TryRead(JsonElement line)
     {
         try
         {

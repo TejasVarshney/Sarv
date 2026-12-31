@@ -11,6 +11,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Sarv.Core\Sarv.Core.csproj" />
+    <ProjectReference Include="..\Sarv.Ink\Sarv.Ink.csproj" />
     <ProjectReference Include="..\Sarv.Windows\Sarv.Windows.csproj" />
   </ItemGroup>
 </Project>

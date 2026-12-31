@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(WindowsTargetFramework)</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Vortice.Direct2D1" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Sarv.Core\Sarv.Core.csproj" />
+  </ItemGroup>
+</Project>

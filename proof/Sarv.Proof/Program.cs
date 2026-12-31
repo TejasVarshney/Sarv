@@ -20,6 +20,12 @@ switch (args)
         return ScrollProof.SelfTest();
     case ["scroll"]:
         return ScrollProof.Run(TimeSpan.FromSeconds(40));
+    case ["draw"]:
+        return DrawProof.OnScreen();
+    case ["draw", "--file", var path, var seconds]:
+        return DrawProof.ToFile(path, TimeSpan.FromSeconds(double.Parse(seconds, System.Globalization.CultureInfo.InvariantCulture)));
+    case ["speech", "--record", .. var names] when names.Length > 0:
+        return SpeechProof.Record(names);
     case ["test-window", var picture]:
         return TestWindow.Run(Enum.Parse<TestPicture>(picture, ignoreCase: true));
     default:
@@ -31,6 +37,9 @@ switch (args)
               capture --watch            Take 20 pictures slowly, so a person can look for flicker
               scroll --self-test         Follow a test page that scrolls itself, with known positions (about 30 s)
               scroll                     Follow the spot under the pointer for 40 s while a person scrolls
+              draw                       Draw one of each screen command, for a person to judge (35 s)
+              draw --file <png> <s>      The same drawing after <s> seconds, into a picture file
+              speech --record <name>...  Record 5 seconds from the microphone for each name
             """);
         return 2;
 }

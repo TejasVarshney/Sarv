@@ -61,3 +61,10 @@ positions, so every stop can be checked exactly.
 | Owner: browser article | On its spot within 100 ms, never on the wrong thing | | Pending |
 | Owner: PDF | Same | | Pending |
 | Owner: code editor | Same | | Pending |
+
+## Drawing by hand
+
+| Check | Goal | Measured | Result |
+|---|---|---|---|
+| Hindi letters joined correctly, finished and half-written | No broken letters | Checked in rendered pictures of क्षेत्र, हिन्दी, केंद्रक, प्रकाश संश्लेषण | Pass |
+| Owner: looks hand-drawn, Hindi correct | Yes | | Pending |
