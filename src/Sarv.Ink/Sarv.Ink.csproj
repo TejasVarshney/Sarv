@@ -4,6 +4,15 @@
     <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Sarv.Ink.Tests" />
+    <InternalsVisibleTo Include="Sarv.Overlay" />
+    <InternalsVisibleTo Include="Sarv.Overlay.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The handwriting font lies beside the program, with its licence. -->
+    <None Include="..\..\assets\fonts\*" Link="fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Vortice.Direct2D1" />
   </ItemGroup>
   <ItemGroup>

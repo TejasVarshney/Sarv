@@ -11,131 +11,204 @@ namespace Sarv.Ink;
 
 /// <summary>
 /// Draws scene items as if by hand. Items are in screen pixels; set the context's transform to move them to
-/// where they belong on the surface. It keeps what it prepared for each item, so use one renderer per context
-/// and make a new one when the context changes.
+/// where they belong on the surface. It keeps what it prepared for each item until <see cref="Forget"/>, so use one
+/// renderer per context and make a new one when the context changes.
 /// </summary>
-public sealed class InkRenderer(ID2D1DeviceContext context) : IDisposable
+public sealed class InkRenderer : IDisposable
 {
-    private const string LatinFont = "Segoe Print";
-    private const string DevanagariFont = "Nirmala UI";
-    private const double UnitsPerSecond = 14;
     private const float HighlightOpacity = 0.35f;
     private const float Gap = 6;
+    private const float Exactness = 0.25f;
 
-    private static readonly Color4 Pen = new(1f, 0.23f, 0.42f, 1f);
+    private readonly Dictionary<Guid, Kept> _prepared = [];
+    private readonly InkStyle _style;
+    private readonly ID2D1DeviceContext1 _context;
+    private readonly ID2D1Factory _shapes;
+    private readonly ID2D1SolidColorBrush _ink;
+    private readonly ID2D1SolidColorBrush _arriving;
+    private readonly ID2D1SolidColorBrush _unwritten;
 
-    private readonly Dictionary<Guid, Prepared> _prepared = [];
-    private readonly IDWriteFactory _writing = DWrite.DWriteCreateFactory<IDWriteFactory>();
-    private readonly ID2D1Factory _shapes = context.Factory;
-    private readonly ID2D1SolidColorBrush _ink = context.CreateSolidColorBrush(Pen);
-    private readonly ID2D1SolidColorBrush _arriving = context.CreateSolidColorBrush(Pen);
-    private readonly ID2D1SolidColorBrush _unwritten = context.CreateSolidColorBrush(new Color4(0, 0, 0, 0));
-    private readonly ID2D1StrokeStyle _round = context.Factory.CreateStrokeStyle(new StrokeStyleProperties
+    /// <summary>With the normal pen, for a drawing that belongs to no monitor.</summary>
+    public InkRenderer(ID2D1DeviceContext context)
+        : this(context, InkStyle.Normal)
     {
-        StartCap = CapStyle.Round, EndCap = CapStyle.Round, LineJoin = LineJoin.Round,
-    });
+    }
+
+    public InkRenderer(ID2D1DeviceContext context, InkStyle style)
+    {
+        _style = style;
+        _context = context.QueryInterface<ID2D1DeviceContext1>();
+        _shapes = _context.Factory;
+        _ink = _context.CreateSolidColorBrush(style.Pen);
+        _arriving = _context.CreateSolidColorBrush(style.Pen);
+        _unwritten = _context.CreateSolidColorBrush(new Color4(0, 0, 0, 0));
+    }
+
+    /// <summary>How many items it keeps something for.</summary>
+    internal int Prepared => _prepared.Count;
 
     /// <summary>How long the item takes to be drawn in full. Nothing changes after that.</summary>
-    public TimeSpan Duration(SceneItem item) => Prepare(item).Duration;
+    public TimeSpan Duration(SceneItem item) => Prepare(item).Ink.Duration;
 
-    /// <summary>Draws the item as far as the hand has got after <paramref name="sinceStart"/>.</summary>
+    /// <summary>The size of the item's text, or zero when it has none.</summary>
+    public Vector2 LabelSize(SceneItem item) => Prepare(item).Ink.LabelSize;
+
+    /// <summary>Draws the item with its label right above it.</summary>
     public void Draw(SceneItem item, TimeSpan sinceStart, float opacity)
     {
-        var prepared = Prepare(item);
-        var highlight = item.Command is Box { Filled: true };
-        _ink.Opacity = highlight ? opacity * HighlightOpacity : opacity;
-        for (var i = 0; i < prepared.Strokes.Count; i++)
+        var size = LabelSize(item);
+        Draw(item, sinceStart, opacity, item.Command switch
         {
-            var visible = prepared.Clock.VisibleLength(i, sinceStart);
+            Circle c => new((float)c.Center.X - (size.X / 2), (float)(c.Center.Y - c.Ry) - size.Y - Gap),
+            Box b => new((float)b.Rect.X, (float)b.Rect.Y - size.Y - Gap),
+            Polyline p => At(p.Points[0]) - new Vector2(size.X / 2, size.Y + Gap),
+            _ => default,
+        });
+    }
+
+    /// <summary>Draws the item as far as the hand has got after <paramref name="sinceStart"/>.</summary>
+    /// <param name="labelAt">The top left corner of a shape's label. Texts and pointed labels have their own place.</param>
+    public void Draw(SceneItem item, TimeSpan sinceStart, float opacity, Vector2 labelAt)
+    {
+        var prepared = Prepare(item);
+        var ink = prepared.Ink;
+        _ink.Opacity = ink.IsHighlight ? opacity * HighlightOpacity : opacity;
+        for (var i = 0; i < ink.Strokes.Count; i++)
+        {
+            var visible = ink.VisibleLength(i, sinceStart);
             if (visible > 0)
             {
-                DrawStroke(prepared, i, visible, highlight ? null : _round);
+                DrawStroke(prepared, i, visible);
             }
         }
 
         _ink.Opacity = opacity;
-        if (prepared.Text is { } text)
+        if (ink.Text is { } text && ink.UnitsWritten(sinceStart) is > 0 and var written)
         {
-            DrawText(text, sinceStart - prepared.Clock.Duration, opacity);
+            DrawText(text, ink.TextAt(labelAt), written, opacity);
+        }
+    }
+
+    /// <summary>Lets go of what was prepared for items that are gone.</summary>
+    public void Forget(IEnumerable<Guid> gone)
+    {
+        foreach (var id in gone)
+        {
+            if (_prepared.Remove(id, out var prepared))
+            {
+                prepared.Dispose();
+            }
         }
     }
 
     public void Dispose()
     {
-        foreach (var prepared in _prepared.Values)
-        {
-            foreach (var whole in prepared.Whole)
-            {
-                whole?.Dispose();
-            }
-
-            prepared.Text?.Layout.Dispose();
-        }
-
-        _prepared.Clear();
-        _round.Dispose();
+        Forget([.. _prepared.Keys]);
         _unwritten.Dispose();
         _arriving.Dispose();
         _ink.Dispose();
         _shapes.Dispose();
-        _writing.Dispose();
+        _context.Dispose();
     }
 
-    private void DrawStroke(Prepared prepared, int index, double visible, ID2D1StrokeStyle? style)
+    private void DrawStroke(Kept prepared, int index, double visible)
     {
-        var stroke = prepared.Strokes[index];
+        var stroke = prepared.Ink.Strokes[index];
         if (visible >= stroke.Length)
         {
-            prepared.Whole[index] ??= Shape(stroke, stroke.Length);
-            context.DrawGeometry(prepared.Whole[index]!, _ink, (float)stroke.Width, style!);
+            // Finished strokes are drawn again and again, so the graphics card keeps their shape.
+            if (prepared.Whole[index] is not { } whole)
+            {
+                using var shape = Shape(stroke, stroke.Length);
+                prepared.Whole[index] = whole = _context.CreateFilledGeometryRealization(shape, Exactness);
+            }
+
+            _context.DrawGeometryRealization(whole, _ink);
             return;
         }
 
         using var part = Shape(stroke, visible);
-        context.DrawGeometry(part, _ink, (float)stroke.Width, style!);
+        _context.FillGeometry(part, _ink);
     }
 
-    private ID2D1PathGeometry Shape(Stroke stroke, double visible)
+    /// <summary>
+    /// The line as one filled shape, made of a piece for each bit of the stroke and a disc at its ends and corners. All
+    /// pieces turn the same way round, so where they overlap the shape stays filled and is painted once.
+    /// </summary>
+    private ID2D1PathGeometry Shape(PenMotion stroke, double visible)
     {
+        const double corner = 0.35;
+        var points = stroke.UpTo(visible);
         var shape = _shapes.CreatePathGeometry();
         using var sink = shape.Open();
-        sink.BeginFigure(At(stroke.Points[0]), FigureBegin.Hollow);
-        var left = visible;
-        for (var i = 1; i < stroke.Points.Count && left > 0; i++)
+        sink.SetFillMode(FillMode.Winding);
+        var sides = Sides(points);
+        for (var i = 1; i < points.Length; i++)
         {
-            var (from, to) = (stroke.Points[i - 1], stroke.Points[i]);
-            var length = Stroke.Distance(from, to);
-            var share = length <= left ? 1 : left / length;
-            sink.AddLine(new Vector2((float)(from.X + ((to.X - from.X) * share)), (float)(from.Y + ((to.Y - from.Y) * share))));
-            left -= length;
+            Fill(sink, [
+                At(points[i - 1].At) + sides[i - 1], At(points[i].At) + sides[i],
+                At(points[i].At) - sides[i], At(points[i - 1].At) - sides[i - 1]]);
         }
 
-        sink.EndFigure(FigureEnd.Open);
+        for (var i = 0; i < points.Length && !stroke.IsMarker; i++)
+        {
+            if (i == 0 || i == points.Length - 1 || Math.Abs(PenMotion.Turn(points[i - 1].At, points[i].At, points[i + 1].At)) > corner)
+            {
+                Fill(sink, Disc(At(points[i].At), (float)points[i].Width / 2));
+            }
+        }
+
         sink.Close();
         return shape;
+    }
+
+    private static void Fill(ID2D1GeometrySink sink, Vector2[] corners)
+    {
+        sink.BeginFigure(corners[0], FigureBegin.Filled);
+        sink.AddLines(corners[1..]);
+        sink.EndFigure(FigureEnd.Closed);
+    }
+
+    /// <summary>From each point to the edge of the line beside it.</summary>
+    private static Vector2[] Sides((Pt At, double Width)[] points)
+    {
+        var sides = new Vector2[points.Length];
+        for (var i = 0; i < points.Length; i++)
+        {
+            var along = At(points[Math.Min(i + 1, points.Length - 1)].At) - At(points[Math.Max(i - 1, 0)].At);
+            sides[i] = along.LengthSquared() > 0 ? Vector2.Normalize(new(-along.Y, along.X)) * (float)(points[i].Width / 2) : default;
+        }
+
+        return sides;
+    }
+
+    private static Vector2[] Disc(Vector2 centre, float radius)
+    {
+        var corners = new Vector2[16];
+        for (var i = 0; i < corners.Length; i++)
+        {
+            var (sin, cos) = MathF.SinCos(-MathF.Tau * i / corners.Length);
+            corners[i] = centre + (new Vector2(cos, sin) * radius);
+        }
+
+        return corners;
     }
 
     /// <summary>
     /// The whole text is laid out once and the part not yet written is made invisible, so letters that join never
     /// change shape or move while the text is being written.
     /// </summary>
-    private void DrawText(Written text, TimeSpan sinceStart, float opacity)
+    private void DrawText(PreparedInk.Written text, Vector2 at, double written, float opacity)
     {
-        var written = sinceStart.TotalSeconds * UnitsPerSecond;
-        if (written <= 0)
-        {
-            return;
-        }
-
-        var whole = Math.Min((int)written, text.Units.Count);
+        var whole = (int)written;
         var end = (uint)text.Starts[^1];
         var arrivingFrom = (uint)text.Starts[whole];
         var arrivingTo = (uint)text.Starts[Math.Min(whole + 1, text.Units.Count)];
         Colour(0, arrivingFrom, _ink);
-        _arriving.Opacity = opacity * (float)(written - Math.Truncate(written));
+        _arriving.Opacity = opacity * (float)(written - whole);
         Colour(arrivingFrom, arrivingTo, _arriving);
         Colour(arrivingTo, end, _unwritten);
-        context.DrawTextLayout(text.At, text.Layout, _ink, DrawTextOptions.None);
+        _context.DrawTextLayout(at, text.Layout, _ink, DrawTextOptions.None);
 
         void Colour(uint from, uint to, ID2D1SolidColorBrush brush)
         {
@@ -146,55 +219,29 @@ public sealed class InkRenderer(ID2D1DeviceContext context) : IDisposable
         }
     }
 
-    private Prepared Prepare(SceneItem item)
+    private Kept Prepare(SceneItem item)
     {
-        if (_prepared.TryGetValue(item.Id, out var known))
+        if (!_prepared.TryGetValue(item.Id, out var prepared))
         {
-            return known;
+            var ink = new PreparedInk(item.Command, item.Id.GetHashCode(), _style);
+            _prepared[item.Id] = prepared = new(ink, new ID2D1GeometryRealization?[ink.Strokes.Count]);
         }
 
-        var strokes = StrokeBuilder.Build(item.Command, item.Id.GetHashCode());
-        var clock = new StrokeClock(strokes);
-        var text = item.Command switch
-        {
-            WrittenText t => Write(t.Text, _ => At(t.At)),
-            PointedLabel l => Write(l.Text, _ => At(l.At)),
-            Circle { Label: { } label } c => Write(label, size => new((float)c.Center.X - (size.X / 2), (float)(c.Center.Y - c.Ry) - size.Y - Gap)),
-            Box { Label: { } label } b => Write(label, size => new((float)b.Rect.X, (float)b.Rect.Y - size.Y - Gap)),
-            Polyline { Label: { } label } p => Write(label, size => At(p.Points[0]) - new Vector2(size.X / 2, size.Y + Gap)),
-            _ => null,
-        };
-        var duration = clock.Duration + TimeSpan.FromSeconds(text is null ? 0 : (text.Units.Count + 1) / UnitsPerSecond);
-        return _prepared[item.Id] = new(strokes, clock, new ID2D1PathGeometry?[strokes.Count], text, duration);
-    }
-
-    private Written Write(string text, Func<Vector2, Vector2> place)
-    {
-        using var format = _writing.CreateTextFormat(LatinFont, null!, FontWeight.Normal, FontStyle.Normal, FontStretch.Normal, (float)StrokeBuilder.TextSize, "en-us");
-        var layout = _writing.CreateTextLayout(text, format, 4000, 1000);
-        for (var i = 0; i < text.Length; i++)
-        {
-            if (text[i] is >= '\u0900' and <= '\u097F' or '\u200C' or '\u200D')
-            {
-                layout.SetFontFamilyName(DevanagariFont, new TextRange((uint)i, 1));
-            }
-        }
-
-        var units = TextReveal.Units(text);
-        var starts = new int[units.Count + 1];
-        for (var i = 0; i < units.Count; i++)
-        {
-            starts[i + 1] = starts[i] + units[i].Length;
-        }
-
-        var size = new Vector2(layout.Metrics.Width, layout.Metrics.Height);
-        return new(layout, units, starts, place(size));
+        return prepared;
     }
 
     private static Vector2 At(Pt p) => new((float)p.X, (float)p.Y);
 
-    private sealed record Written(IDWriteTextLayout Layout, IReadOnlyList<string> Units, int[] Starts, Vector2 At);
+    private sealed record Kept(PreparedInk Ink, ID2D1GeometryRealization?[] Whole) : IDisposable
+    {
+        public void Dispose()
+        {
+            foreach (var whole in Whole)
+            {
+                whole?.Dispose();
+            }
 
-    private sealed record Prepared(
-        IReadOnlyList<Stroke> Strokes, StrokeClock Clock, ID2D1PathGeometry?[] Whole, Written? Text, TimeSpan Duration);
+            Ink.Dispose();
+        }
+    }
 }
