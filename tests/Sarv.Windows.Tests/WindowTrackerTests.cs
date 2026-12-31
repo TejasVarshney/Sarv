@@ -105,29 +105,56 @@ public sealed class WindowTrackerTests : IDisposable
     }
 
     [Fact]
-    public void Our_own_windows_do_not_count()
+    public void Our_window_is_in_Ours_and_nowhere_else()
     {
         using var tracker = new WindowTracker();
         var window = _windows.Open(Left);
         _windows.PutOnTop(window);
         Assert.DoesNotContain(tracker.All(), w => w.Id == window);
         Assert.NotEqual(window, tracker.WindowAt(new(350, 320)));
+        Assert.Equal(0, tracker.VisibleShare(window, Left));
         Assert.Contains(Left, tracker.Ours());
+
+        // For a tracker that takes the window for someone else's.
         Assert.DoesNotContain(Left, _tracker.Ours());
     }
 
-    /// <summary>It is asked at every frame while drawings follow a window.</summary>
     [Fact]
-    public void Looking_is_quick()
+    public void A_click_through_window_of_ours_is_not_in_it()
     {
-        _tracker.All();
+        using var tracker = new WindowTracker();
+        var window = _windows.Open(Left);
+        Assert.Contains(Left, tracker.Ours());
+        _windows.LetClicksThrough(window);
+        Assert.DoesNotContain(Left, tracker.Ours());
+    }
+
+    [Fact]
+    public void A_hidden_window_of_ours_is_not_in_it()
+    {
+        using var tracker = new WindowTracker();
+        var window = _windows.Open(Left);
+        Assert.Contains(Left, tracker.Ours());
+        _windows.Hide(window);
+        Assert.DoesNotContain(Left, tracker.Ours());
+    }
+
+    /// <summary>Both are asked many times a second while drawings follow a window.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Looking_is_quick(bool ours)
+    {
+        using var tracker = new WindowTracker();
+        _windows.Open(Left);
+        tracker.All();
         var times = Enumerable.Range(0, 200).Select(_ =>
         {
             var from = Stopwatch.GetTimestamp();
-            _tracker.All();
+            _ = ours ? tracker.Ours().Count : tracker.All().Count;
             return Stopwatch.GetElapsedTime(from).TotalMilliseconds;
         }).Order().ToList();
-        TestContext.Current.TestOutputHelper?.WriteLine($"{_tracker.All().Count} windows: median {times[100]:F2} ms, 95% within {times[190]:F2} ms");
+        TestContext.Current.TestOutputHelper?.WriteLine($"{(ours ? "Ours" : "All")} with {tracker.All().Count} windows of others: median {times[100]:F2} ms, 95% within {times[190]:F2} ms");
         Assert.True(times[100] < 5, $"{times[100]} ms");
     }
 }

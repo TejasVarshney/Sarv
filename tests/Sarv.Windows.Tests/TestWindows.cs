@@ -48,6 +48,17 @@ internal sealed class TestWindows : IDisposable
         Assert.True(SetLayeredWindowAttributes((nint)window, 0, alpha, 2));
     });
 
+    /// <summary>As the drawings are.</summary>
+    public void LetClicksThrough(long window) => Do(() =>
+    {
+        const int extendedStyle = -20;
+        const nint transparent = 0x20;
+        SetWindowLongPtrW((nint)window, extendedStyle, GetWindowLongPtrW((nint)window, extendedStyle) | transparent);
+    });
+
+    public void Hide(long window) => Do(() => PInvoke.SetWindowPos((HWND)(nint)window, default, 0, 0, 0, 0,
+        SET_WINDOW_POS_FLAGS.SWP_HIDEWINDOW | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE | SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER));
+
     public void Close(long window) => Do(() => PInvoke.DestroyWindow((HWND)(nint)window));
 
     /// <summary>From now on the windows' thread answers nobody, as when a program hangs, until this is disposed.</summary>
