@@ -555,8 +555,7 @@ internal sealed class PageFollower : IDisposable
             return new(track.From, FollowState.Following);
         }
 
-        // ScrollFollower keeps the pixels it is given, so they must not be used again.
-        var state = group.Track.Follower.Update(new((byte[])crop.Grey.Clone(), crop.Width, crop.Height, crop.Ignore));
+        var state = group.Track.Follower.Update(new(crop.Grey, crop.Width, crop.Height, crop.Ignore));
         var moved = group.Track.Follower.Offset;
         return new(new(group.Track.From.X + (moved.X / scale), group.Track.From.Y + (moved.Y / scale)), state);
     }
@@ -607,7 +606,7 @@ internal sealed class PageFollower : IDisposable
         var there = new RectD(
             (group.Bounds.X - group.Region.X + from.X) * scale, (group.Bounds.Y - group.Region.Y + from.Y) * scale,
             group.Bounds.Width * scale, group.Bounds.Height * scale).Inflate(Surroundings * scale);
-        return new(scale, new(new((byte[])crop.Grey.Clone(), crop.Width, crop.Height, (bool[])crop.Ignore.Clone()), there), from);
+        return new(scale, new(new(crop.Grey, crop.Width, crop.Height, crop.Ignore), there), from);
 
         double Likeness(int atX, int atY)
         {

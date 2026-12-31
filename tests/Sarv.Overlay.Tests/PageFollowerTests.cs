@@ -336,6 +336,32 @@ public sealed class PageFollowerTests : TwoPages
         Assert.Equal((new Pt(250, 200), new Pt(300, 300)), (Centre(0), Centre(1)));
     }
 
+    /// <summary>The pictures themselves come from the frame source. What is made of them here is used again.</summary>
+    [Fact]
+    public void Following_takes_no_large_memory_for_each_picture()
+    {
+        using var follower = new PageFollower(_screen.Open, _windows, _time, new InkMask());
+        follower.Want([Monitor], [], [Followed(OnFirst)]);
+        long Scroll(int from)
+        {
+            long most = 0;
+            for (var i = 0; i < 12; i++)
+            {
+                _time.Advance(TimeSpan.FromMilliseconds(16));
+                Show(from + (i * 25), 0);
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                follower.Step(TimeSpan.Zero);
+                most = Math.Max(most, GC.GetAllocatedBytesForCurrentThread() - before);
+                Assert.Equal(new Follow(new(0, -from - (i * 25)), FollowState.Following), follower.Find(Drawing).Follow);
+            }
+
+            return most;
+        }
+
+        Scroll(0);
+        Assert.InRange(Scroll(10), 0, 200_000); // one picture of this part is 390 000 bytes
+    }
+
     /// <summary>
     /// Pictures of the student's screen stay in memory. This looks at everything the code that handles them calls.
     /// </summary>
