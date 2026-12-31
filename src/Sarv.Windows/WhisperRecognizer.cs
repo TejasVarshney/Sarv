@@ -7,8 +7,8 @@ using Whisper.net.LibraryLoader;
 namespace Sarv.Windows;
 
 /// <summary>
-/// Turns speech into text on this PC with Whisper. It finds out the language by itself. It uses the graphics card
-/// where it can, and the processor otherwise.
+/// Turns speech into text on this PC with Whisper. It finds out by itself whether it hears English or Hindi. It uses the
+/// graphics card where it can, and the processor otherwise.
 /// </summary>
 public sealed partial class WhisperRecognizer : ISpeechRecognizer
 {
@@ -16,6 +16,11 @@ public sealed partial class WhisperRecognizer : ISpeechRecognizer
 
     /// <summary>Whisper makes up words when it hears nothing, so quieter sound than this is not given to it.</summary>
     private const float Silence = 0.01f;
+
+    /// <summary>What students speak here. Whisper knows many more, and sometimes takes Hindi for Urdu.</summary>
+    private static readonly string[] Languages = ["en", "hi"];
+
+    private const string FindOut = "auto";
 
     /// <summary>The engine's own default is 4, however many the processor has.</summary>
     private static readonly int Threads = Math.Clamp(Environment.ProcessorCount / 2, 1, 12);
@@ -112,12 +117,39 @@ public sealed partial class WhisperRecognizer : ISpeechRecognizer
         {
             RuntimeOptions.RuntimeLibraryOrder = [RuntimeLibrary.Vulkan, RuntimeLibrary.Cpu];
             _factory = await Task.Run(() => WhisperFactory.FromPath(_modelPath, new WhisperFactoryOptions { UseGpu = _useGraphicsCard }), ct);
-            _processor = _factory.CreateBuilder().WithLanguageDetection().WithNoContext().WithTemperatureInc(0).WithThreads(Threads).Build();
+            _processor = _factory.CreateBuilder().WithLanguage(FindOut).WithNoContext().WithTemperatureInc(0).WithThreads(Threads).Build();
         }
 
-        var text = new StringBuilder();
-        await foreach (var segment in _processor.ProcessAsync(samples, ct))
+        if (await ReadAsync(_processor, samples, anyLanguage: false, ct) is { } text)
         {
+            return text;
+        }
+
+        // Asking only about these two languages first would take 180 ms longer every time.
+        var processor = _processor;
+        var (likelier, _) = await Task.Run(() => processor.DetectLanguageWithProbability(samples.Span, Languages), ct);
+        processor.ChangeLanguage(likelier ?? Languages[0]);
+        try
+        {
+            return await ReadAsync(processor, samples, anyLanguage: true, ct) ?? "";
+        }
+        finally
+        {
+            processor.ChangeLanguage(FindOut);
+        }
+    }
+
+    /// <summary>Null when it was heard as a language that students do not speak here.</summary>
+    private static async Task<string?> ReadAsync(WhisperProcessor processor, ReadOnlyMemory<float> samples, bool anyLanguage, CancellationToken ct)
+    {
+        var text = new StringBuilder();
+        await foreach (var segment in processor.ProcessAsync(samples, ct))
+        {
+            if (!anyLanguage && !Languages.Contains(segment.Language))
+            {
+                return null;
+            }
+
             text.Append(segment.Text);
         }
 
