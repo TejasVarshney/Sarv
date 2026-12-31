@@ -114,7 +114,8 @@ public sealed class GraphicsCaptureFrameSource : IFrameSource
             var left = timeout - clock.Elapsed;
             if (left <= TimeSpan.Zero || !_arrived.WaitOne(left))
             {
-                return _lost ? FrameStatus.AccessLost : FrameStatus.NoChange;
+                // After the graphics card was reset, pictures may just stop coming. That is not an unchanged screen.
+                return _lost || _device.DeviceRemovedReason.Failure ? FrameStatus.AccessLost : FrameStatus.NoChange;
             }
         }
 

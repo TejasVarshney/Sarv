@@ -91,6 +91,20 @@ public class ScreenCaptureTests
         Assert.Equal(2, asked);
     }
 
+    /// <summary>A slow second screen beside a fast one, and a screen so slow that two refreshes take 67 ms.</summary>
+    [Theory]
+    [InlineData(60)]
+    [InlineData(30)]
+    public void The_wait_follows_the_refresh_rate_of_the_screen_itself(int refreshRate)
+    {
+        // A picture every half refresh. The drawings can still be in those dated within one refresh of hiding them.
+        var refresh = TimeSpan.FromSeconds(1.0 / refreshRate);
+        var drawings = new FakeDrawings();
+        using var capture = new ScreenCapture(
+            m => new FakeSource(FrameStatus.Ok, m) { ComposedAt = n => drawings.HiddenAt + (refresh * n / 2) }, _ => refresh);
+        Assert.True(capture.CaptureWithout(drawings, Left).ComposedAt > drawings.HiddenAt + refresh);
+    }
+
     [Fact]
     public void A_screen_without_drawings_does_not_change_when_they_are_hidden()
     {
@@ -177,6 +191,12 @@ public class ScreenCaptureTests
     {
         public List<string> Log { get; } = [];
 
-        public void SetExcludedFromCapture(bool excluded) => Log.Add(excluded ? "hidden" : "shown");
+        public TimeSpan HiddenAt { get; private set; }
+
+        public void SetExcludedFromCapture(bool excluded)
+        {
+            Log.Add(excluded ? "hidden" : "shown");
+            HiddenAt = excluded ? Stopwatch.GetElapsedTime(0) : HiddenAt;
+        }
     }
 }

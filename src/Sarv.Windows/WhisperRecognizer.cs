@@ -83,8 +83,13 @@ public sealed partial class WhisperRecognizer : IAsyncDisposable
         return text.Any(char.IsLetterOrDigit) ? text : "";
     }
 
-    /// <summary>Notes such as [BLANK_AUDIO] or (music), which Whisper writes for sounds that are not words.</summary>
-    [GeneratedRegex(@"\[[^\]]*\]|\([^)]*\)|♪")]
+    /// <summary>
+    /// Notes such as [BLANK_AUDIO] or (music), which Whisper writes for sounds that are not words: the well-known ones
+    /// anywhere, and any words in brackets that are all there is. Other brackets may be maths or part of a question.
+    /// </summary>
+    [GeneratedRegex(
+        @"[\[(]\s*(blank_audio|silence|(\w+ )?(music|noise|applause|laughter)( playing)?|laugh(s|ing)|cough(s|ing)|sigh(s|ing)|inaudible|speaking( in)?( a)? foreign language|foreign)\s*[\])]"
+        + @"|^\s*[\[(][\p{L}\p{M}_\s]{4,}[\])]\s*$|♪", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex NotSpeech();
 
     private static bool IsSilent(ReadOnlySpan<float> samples)
