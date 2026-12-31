@@ -62,3 +62,5 @@ DestroyWindow
 SetWindowPos
 HWND_TOPMOST
 DispatchMessage
+GetWindowDisplayAffinity
+WINDOW_DISPLAY_AFFINITY

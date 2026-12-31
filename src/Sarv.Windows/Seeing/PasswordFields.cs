@@ -81,7 +81,7 @@ internal sealed class PasswordFields(IWindowTracker windows) : IPasswordFields
         var isPassword = automation.CreatePropertyCondition(UIA_PROPERTY_ID.UIA_IsPasswordPropertyId, true);
         var wanted = Wanted(automation);
         var everything = true;
-        foreach (var window in windows.All().Where(w => !w.Minimised && windows.VisibleShare(w.Id, monitor.Bounds) > 0))
+        foreach (var window in windows.All().Where(w => MayBeInPicture(w.Id, monitor.Bounds)))
         {
             try
             {
@@ -90,7 +90,7 @@ internal sealed class PasswordFields(IWindowTracker windows) : IPasswordFields
                 {
                     // Programs disagree on whether a field that is half scrolled away is still in sight, so that is not asked.
                     var place = Automation.ToRect(fields!.GetElement(i).CachedBoundingRectangle).Intersect(window.Bounds);
-                    if (windows.VisibleShare(window.Id, place) > 0)
+                    if (MayBeInPicture(window.Id, place))
                     {
                         finds.Add(place);
                     }
@@ -109,6 +109,12 @@ internal sealed class PasswordFields(IWindowTracker windows) : IPasswordFields
 
         return everything;
     }
+
+    /// <summary>Counts only the windows above that surely hide it.</summary>
+    private bool MayBeInPicture(long id, RectD area) =>
+        new WindowOrder([.. windows.All()
+            .Where(w => w.Id == id || !WindowTracker.MayShowBelow(w.Id))
+            .Select(w => new ListedWindow(w.Id, w.Bounds) { IsMinimised = w.Minimised })]).VisibleShare(id, area) > 0;
 
     private sealed class Finds : IPasswordSearch
     {

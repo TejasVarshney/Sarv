@@ -51,6 +51,29 @@ public sealed class PasswordFieldsTests : IDisposable
         Assert.DoesNotContain(new RectD(321, 381, 100, 25), await Find());
     }
 
+    /// <summary>The picture shows what is under it. The second one hides our whole window, not only the field.</summary>
+    [Theory]
+    [InlineData(310, 370, 200, 60)]
+    [InlineData(290, 290, 420, 320)]
+    public async Task A_field_under_a_window_that_is_left_out_of_pictures_is_found(int x, int y, int width, int height)
+    {
+        var above = _windows.Open(new(x, y, width, height));
+        _windows.LeaveOutOfPictures(above);
+        _windows.PutOnTop(above);
+        Assert.Contains(new RectD(321, 381, 100, 25), await Find());
+    }
+
+    [Theory]
+    [InlineData(128, true)]
+    [InlineData(255, false)]
+    public async Task A_field_under_a_window_is_found_if_that_can_be_seen_through(byte alpha, bool expected)
+    {
+        var above = _windows.Open(new(310, 370, 200, 60));
+        _windows.MakeSeeThrough(above, alpha);
+        _windows.PutOnTop(above);
+        Assert.Equal(expected, (await Find()).Contains(new RectD(321, 381, 100, 25)));
+    }
+
     [Fact]
     public async Task A_field_reaching_out_of_its_window_ends_at_the_window()
     {

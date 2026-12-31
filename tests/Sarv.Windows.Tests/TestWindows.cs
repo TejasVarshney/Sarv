@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
 using Sarv.Core.Geometry;
 using Windows.Win32;
 using Windows.Win32.Foundation;
@@ -35,6 +36,18 @@ internal sealed class TestWindows : IDisposable
     public void PutOnTop(long window) => Do(() => PInvoke.SetWindowPos((HWND)(nint)window, HWND.HWND_TOPMOST, 0, 0, 0, 0,
         SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE | SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE));
 
+    /// <summary>Seen on the screen, but not in pictures of it, as the windows of some recorders and chat programs.</summary>
+    public void LeaveOutOfPictures(long window) => Do(() => Assert.True(SetWindowDisplayAffinity((nint)window, 0x11)));
+
+    /// <param name="alpha">From 0, which cannot be seen, to 255.</param>
+    public void MakeSeeThrough(long window, byte alpha) => Do(() =>
+    {
+        const int extendedStyle = -20;
+        const nint layered = 0x80000;
+        SetWindowLongPtrW((nint)window, extendedStyle, GetWindowLongPtrW((nint)window, extendedStyle) | layered);
+        Assert.True(SetLayeredWindowAttributes((nint)window, 0, alpha, 2));
+    });
+
     public void Close(long window) => Do(() => PInvoke.DestroyWindow((HWND)(nint)window));
 
     /// <summary>From now on the windows' thread answers nobody, as when a program hangs, until this is disposed.</summary>
@@ -52,6 +65,20 @@ internal sealed class TestWindows : IDisposable
         PInvoke.PostThreadMessage(_started.Task.Result, PInvoke.WM_QUIT, default, default);
         _thread.Join();
     }
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowDisplayAffinity(nint window, uint affinity);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetLayeredWindowAttributes(nint window, uint colour, byte alpha, uint flags);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern nint GetWindowLongPtrW(nint window, int index);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern nint SetWindowLongPtrW(nint window, int index, nint value);
 
     private void Do(Action act) => Do(() =>
     {

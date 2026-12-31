@@ -109,6 +109,32 @@ public sealed class WindowTracker : IWindowTracker
             && known.HasFlag(LAYERED_WINDOW_ATTRIBUTES_FLAGS.LWA_ALPHA) && alpha == 0;
     }
 
+    /// <summary>
+    /// A picture of the screen may show what is below this window: it is left out of pictures, as some recorders and chat
+    /// programs are, or parts of it can be seen through.
+    /// </summary>
+    internal static unsafe bool MayShowBelow(long id)
+    {
+        var window = (HWND)(nint)id;
+        uint affinity;
+        if (PInvoke.GetWindowDisplayAffinity(window, &affinity) && affinity == (uint)WINDOW_DISPLAY_AFFINITY.WDA_EXCLUDEFROMCAPTURE)
+        {
+            return true;
+        }
+
+        if (!((WINDOW_EX_STYLE)PInvoke.GetWindowLong(window, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE)).HasFlag(WINDOW_EX_STYLE.WS_EX_LAYERED))
+        {
+            return false;
+        }
+
+        // Windows does not tell for those that bring a transparency for each pixel.
+        byte alpha;
+        LAYERED_WINDOW_ATTRIBUTES_FLAGS known;
+        return !PInvoke.GetLayeredWindowAttributes(window, null, &alpha, &known)
+            || known.HasFlag(LAYERED_WINDOW_ATTRIBUTES_FLAGS.LWA_COLORKEY)
+            || (known.HasFlag(LAYERED_WINDOW_ATTRIBUTES_FLAGS.LWA_ALPHA) && alpha < 255);
+    }
+
     private unsafe bool IsOurs(HWND window)
     {
         uint process = 0;
