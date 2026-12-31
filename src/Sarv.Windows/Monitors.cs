@@ -72,7 +72,7 @@ public static class Monitors
     }
 
     /// <summary>Windows reports scaled-down numbers to threads that have not said they handle scaling.</summary>
-    private static T InPhysicalPixels<T>(Func<T> read)
+    internal static T InPhysicalPixels<T>(Func<T> read)
     {
         var before = PInvoke.SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         try

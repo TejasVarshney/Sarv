@@ -30,6 +30,7 @@ public sealed class GraphicsCaptureFrameSource : IFrameSource
     private readonly ID3D11Texture2D _readable;
     private readonly int _width;
     private readonly int _height;
+    private readonly FrameMemory _memory;
     private Direct3D11CaptureFrame? _latest;
     private volatile bool _lost;
     private bool _disposed;
@@ -56,6 +57,7 @@ public sealed class GraphicsCaptureFrameSource : IFrameSource
             _item = ItemFor(monitor);
             var size = _item.Size;
             (_width, _height) = (size.Width, size.Height);
+            _memory = new FrameMemory(_width * 4 * _height);
             _readable = Own(_device.CreateTexture2D(new Texture2DDescription
             {
                 Width = (uint)_width,
@@ -122,6 +124,8 @@ public sealed class GraphicsCaptureFrameSource : IFrameSource
         return FrameStatus.AccessLost;
     }
 
+    public void Recycle(CapturedFrame frame) => _memory.Recycle(frame);
+
     public void Dispose()
     {
         lock (_gate)
@@ -144,6 +148,7 @@ public sealed class GraphicsCaptureFrameSource : IFrameSource
             _latest = null;
         }
 
+        _memory.Close();
         _readable.Dispose();
         _captureDevice.Dispose();
         _device.Dispose();
@@ -236,7 +241,7 @@ public sealed class GraphicsCaptureFrameSource : IFrameSource
             try
             {
                 var stride = _width * 4;
-                var pixels = GC.AllocateUninitializedArray<byte>(stride * _height);
+                var pixels = _memory.Take();
                 fixed (byte* to = pixels)
                 {
                     for (var y = 0; y < _height; y++)
@@ -245,7 +250,7 @@ public sealed class GraphicsCaptureFrameSource : IFrameSource
                     }
                 }
 
-                frame = new(pixels, _width, _height, stride, _monitor) { ComposedAt = latest.SystemRelativeTime };
+                frame = _memory.Keep(new(pixels, _width, _height, stride, _monitor) { ComposedAt = latest.SystemRelativeTime });
                 return FrameStatus.Ok;
             }
             finally

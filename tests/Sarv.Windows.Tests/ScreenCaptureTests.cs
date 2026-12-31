@@ -106,12 +106,48 @@ public class ScreenCaptureTests
         Assert.True(capture.CaptureWithout(drawings, Left).ComposedAt > drawings.HiddenAt + refresh);
     }
 
+    /// <summary>Hiding what nobody sees changes nothing, so no new picture comes until the screen is opened again.</summary>
     [Fact]
-    public void A_screen_without_drawings_does_not_change_when_they_are_hidden()
+    public void A_still_screen_is_opened_again_for_a_new_picture()
     {
-        var old = Stopwatch.GetElapsedTime(0) - TimeSpan.FromSeconds(1);
-        using var capture = new ScreenCapture(m => new FakeSource([FrameStatus.Ok, FrameStatus.NoChange], m) { ComposedAt = _ => old });
-        Assert.Equal(old, capture.CaptureWithout(new FakeDrawings(), Left).ComposedAt);
+        var (opened, drawings) = (0, new FakeDrawings());
+        using var capture = new ScreenCapture(m =>
+        {
+            opened++;
+            drawings.Log.Add("open");
+            return new FakeSource([FrameStatus.Ok, FrameStatus.NoChange], m)
+            {
+                ComposedAt = _ => Stopwatch.GetElapsedTime(0) + TimeSpan.FromMilliseconds(opened == 1 ? -1000 : 30),
+            };
+        });
+        capture.Capture(Left);
+        Assert.True(capture.CaptureWithout(drawings, Left).ComposedAt > drawings.HiddenAt);
+        Assert.Equal(["open", "hidden", "open", "shown"], drawings.Log);
+        Assert.Equal(1, capture.Reopened);
+    }
+
+    /// <summary>Seen on 2026-12-31: Windows took longer than the wait, and the picture from before the hiding was returned.</summary>
+    [Fact]
+    public void A_picture_that_may_show_the_drawings_is_never_returned()
+    {
+        var drawings = new FakeDrawings();
+        using var capture = new ScreenCapture(m => new FakeSource([FrameStatus.Ok, FrameStatus.NoChange], m) { ComposedAt = _ => drawings.HiddenAt });
+        capture.Capture(Left);
+        Assert.Throws<ScreenUnavailableException>(() => capture.CaptureWithout(drawings, Left));
+        Assert.Equal("shown", drawings.Log[^1]);
+    }
+
+    /// <summary>Hiding is a call to Windows, which can take its time. Pictures from during the call still show the drawings.</summary>
+    [Fact]
+    public void Time_counts_from_when_the_drawings_are_hidden_not_from_when_that_was_asked()
+    {
+        var drawings = new FakeDrawings { Takes = TimeSpan.FromMilliseconds(80) };
+        var asked = 0;
+        using var capture = new ScreenCapture(
+            m => new FakeSource(FrameStatus.Ok, m) { ComposedAt = n => drawings.HiddenAt + TimeSpan.FromMilliseconds((asked = n) == 1 ? -20 : 40) },
+            _ => TimeSpan.FromMilliseconds(16));
+        Assert.True(capture.CaptureWithout(drawings, Left).ComposedAt > drawings.HiddenAt);
+        Assert.Equal(2, asked);
     }
 
     [Fact]
@@ -194,8 +230,11 @@ public class ScreenCaptureTests
 
         public TimeSpan HiddenAt { get; private set; }
 
+        public TimeSpan Takes { get; init; }
+
         public void SetExcludedFromCapture(bool excluded)
         {
+            Thread.Sleep(Takes);
             Log.Add(excluded ? "hidden" : "shown");
             HiddenAt = excluded ? Stopwatch.GetElapsedTime(0) : HiddenAt;
         }

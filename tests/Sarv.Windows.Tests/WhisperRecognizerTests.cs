@@ -19,6 +19,28 @@ public class WhisperRecognizerTests
         Assert.Equal("", await recognizer.TranscribeAsync(new float[16000 * 2], stop));
     }
 
+    /// <summary>The small model took one of the owner's Hindi questions for Urdu. The recordings are only on their PC.</summary>
+    [Fact]
+    public async Task Speech_is_only_ever_read_as_English_or_Hindi()
+    {
+        var models = Environment.GetEnvironmentVariable("SARV_MODELS") ?? "";
+        var model = Path.Combine(models, "ggml-small-q5_1.bin");
+        var recordings = Path.Combine(models, "..", "recordings");
+        Assert.SkipUnless(File.Exists(model) && Directory.Exists(recordings), "The speech model or the recordings are not on this PC.");
+        await using var recognizer = new WhisperRecognizer(model);
+        foreach (var hindi in Directory.GetFiles(recordings, "*hindi.wav"))
+        {
+            var samples = MemoryMarshal.Cast<byte, short>((await File.ReadAllBytesAsync(hindi, TestContext.Current.CancellationToken)).AsSpan(44)).ToArray();
+            var text = await recognizer.TranscribeAsync(samples.Select(s => s / 32768f).ToArray(), TestContext.Current.CancellationToken);
+            Assert.Contains(text, c => c is >= '\u0900' and <= '\u097F');
+            Assert.DoesNotContain(text, c => c is >= '\u0600' and <= '\u06FF');
+
+            // Reading it again as Hindi must not make the next sentence Hindi.
+            Assert.Contains("nucleus", await recognizer.TranscribeAsync(
+                await Speak("Where is the nucleus of this cell?"), TestContext.Current.CancellationToken), StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
     [Theory]
     [InlineData(" What does the nucleus do? ", "What does the nucleus do?")]
     [InlineData(" कोशिका भित्ति क्या है?", "कोशिका भित्ति क्या है?")]
