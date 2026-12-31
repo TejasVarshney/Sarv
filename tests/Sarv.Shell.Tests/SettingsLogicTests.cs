@@ -1,0 +1,250 @@
+using Sarv.Core.Settings;
+using Sarv.Fakes;
+using Sarv.Shell.Logic;
+
+namespace Sarv.Shell.Tests;
+
+public sealed class SettingsLogicTests : IDisposable
+{
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), "Sarv.Shell.Tests", Guid.NewGuid().ToString("N"));
+    private readonly FakeAiChecks _checks = new();
+    private readonly SecretsThatMayNotBeRead _secrets = new();
+    private readonly FakeSettings _store = new(new() { Age = AgeBand.Adult });
+
+    public SettingsLogicTests()
+    {
+        ResourceFile.Use();
+        Directory.CreateDirectory(Private);
+        Directory.CreateDirectory(Saved);
+    }
+
+    private string Private => Path.Combine(_folder, "private");
+
+    private string Saved => Path.Combine(_folder, "saved");
+
+    private SettingsLogic Logic(ISettingsStore? store = null) => new(store ?? _store, _secrets, _checks, new(Private, Saved));
+
+    public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    [Theory]
+    [InlineData(AgeBand.NotAsked)]
+    [InlineData(AgeBand.Under13, "anthropic-api")]
+    [InlineData(AgeBand.From13To17, "anthropic-api", "codex")]
+    [InlineData(AgeBand.Adult, "claude-code", "codex", "anthropic-api")]
+    public void Only_allowed_connections_are_offered(AgeBand age, params string[] connections) =>
+        Assert.Equal(connections, Logic(new FakeSettings(new() { Age = age })).Offers.Select(o => o.ConnectionId));
+
+    [Fact]
+    public void Changing_the_age_to_one_that_forbids_the_AI_picks_the_first_allowed_with_its_normal_model()
+    {
+        _store.Save(_store.Current with { Quick = new("claude-code", "claude-haiku-5-5") });
+        Logic().SetAge(AgeBand.From13To17);
+        Assert.Equal((AgeBand.From13To17, new AiChoice("anthropic-api", "claude-sonnet-5-6")), (_store.Current.Age, _store.Current.Quick));
+    }
+
+    [Fact]
+    public void Changing_the_age_keeps_an_AI_that_is_still_allowed()
+    {
+        var chosen = new AiChoice("codex", "fake-codex");
+        _store.Save(_store.Current with { Quick = chosen });
+        Logic().SetAge(AgeBand.From13To17);
+        Assert.Equal(chosen, _store.Current.Quick);
+    }
+
+    [Fact]
+    public void Choosing_an_AI_takes_its_normal_model_and_a_model_can_be_chosen_after_that()
+    {
+        var logic = Logic();
+        logic.ChooseAi("codex");
+        Assert.Equal(new("codex", "fake-codex"), _store.Current.Quick);
+        logic.ChooseAi("claude-code");
+        logic.ChooseModel("claude-haiku-5-5");
+        Assert.Equal(new("claude-code", "claude-haiku-5-5"), _store.Current.Quick);
+    }
+
+    [Fact]
+    public void An_AI_that_the_age_forbids_cannot_be_chosen()
+    {
+        _store.Save(_store.Current with { Age = AgeBand.Under13, Quick = new("anthropic-api", "claude-sonnet-5-6") });
+        Logic().ChooseAi("claude-code");
+        Assert.Equal("anthropic-api", _store.Current.Quick.ConnectionId);
+    }
+
+    [Fact]
+    public void A_stored_key_is_never_given_to_the_page()
+    {
+        var logic = Logic();
+        Assert.False(logic.HasKey);
+        logic.SaveKey("  sk-ant-secret\r\n");
+        Assert.True(logic.HasKey);
+        Assert.Equal("sk-ant-secret", _secrets.Written["anthropic-api-key"]);
+        Assert.Equal(0, _secrets.Reads);
+        Assert.DoesNotContain(typeof(SettingsLogic).GetProperties(), p => p.PropertyType == typeof(string) && p.Name.Contains("Key", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void An_empty_key_does_not_replace_the_stored_one()
+    {
+        var logic = Logic();
+        logic.SaveKey("sk-ant-secret");
+        logic.SaveKey("   ");
+        Assert.Equal("sk-ant-secret", _secrets.Written["anthropic-api-key"]);
+        logic.RemoveKey();
+        Assert.False(logic.HasKey);
+    }
+
+    [Fact]
+    public void A_key_that_Windows_does_not_store_or_remove_is_said_without_showing_it()
+    {
+        var logic = new SettingsLogic(_store, new RefusingSecrets(), _checks, new(Private, Saved));
+        Assert.Null(Logic().SaveKey("sk-ant-secret"));
+        foreach (var said in new[] { logic.SaveKey("sk-ant-secret"), logic.RemoveKey() })
+        {
+            Assert.False(string.IsNullOrWhiteSpace(said));
+            Assert.DoesNotContain("sk-ant-secret", said, StringComparison.Ordinal);
+        }
+
+        // Everything else still goes, and the student hears that the key is still there.
+        File.WriteAllText(Path.Combine(Private, "log.txt"), "x");
+        Assert.Single(logic.DeleteEverything(false));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Private));
+    }
+
+    [Fact]
+    public void Each_change_is_saved_at_once()
+    {
+        var path = Path.Combine(Private, "settings.json");
+        var logic = Logic(new SettingsFile(path));
+        Assert.Null(logic.Change(s => s with { Level = Level.PhD }));
+        Assert.Equal(Level.PhD, new SettingsFile(path).Current.Level);
+        logic.SetAge(AgeBand.Adult);
+        Assert.Equal(AgeBand.Adult, new SettingsFile(path).Current.Age);
+    }
+
+    [Fact]
+    public void A_change_that_cannot_be_saved_is_said_and_does_not_count()
+    {
+        var logic = Logic(new FullDisk());
+        Assert.False(string.IsNullOrWhiteSpace(logic.Change(s => s with { Muted = true })));
+        Assert.False(logic.Settings.Muted);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Delete_everything_removes_settings_keys_and_private_files_but_asks_about_saved_drawings(bool drawingsToo)
+    {
+        var path = Path.Combine(Private, "settings.json");
+        var store = new SettingsFile(path);
+        var logic = Logic(store);
+        logic.SetAge(AgeBand.Adult);
+        logic.SaveKey("sk-ant-secret");
+        Directory.CreateDirectory(Path.Combine(Private, "models"));
+        File.WriteAllText(Path.Combine(Private, "models", "speech.bin"), "x");
+        File.WriteAllText(Path.Combine(Private, "log.txt"), "x");
+        File.WriteAllText(Path.Combine(Saved, "today.sarv"), "x");
+        File.WriteAllText(Path.Combine(Saved, "today.png"), "x");
+        File.WriteAllText(Path.Combine(Saved, "homework.docx"), "the student's own");
+
+        Assert.Equal(1, logic.SavedDrawings);
+        Assert.Empty(logic.DeleteEverything(drawingsToo));
+
+        Assert.Equal(new SarvSettings(), store.Current);
+        Assert.Empty(_secrets.Written);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Private));
+        Assert.Equal(!drawingsToo, File.Exists(Path.Combine(Saved, "today.sarv")));
+        Assert.Equal(!drawingsToo, File.Exists(Path.Combine(Saved, "today.png")));
+        Assert.True(File.Exists(Path.Combine(Saved, "homework.docx")));
+    }
+
+    [Fact]
+    public void Delete_everything_says_what_another_program_holds_and_removes_the_rest()
+    {
+        var held = Path.Combine(Private, "a-held.bin");
+        var other = Path.Combine(Private, "b-other.bin");
+        File.WriteAllText(other, "x");
+        using var hold = new FileStream(held, FileMode.Create, FileAccess.Write, FileShare.None);
+        Assert.Equal([held], Logic().DeleteEverything(false));
+        Assert.False(File.Exists(other));
+    }
+
+    [Fact]
+    public void The_students_picture_of_who_gets_what_names_the_chosen_AI()
+    {
+        Assert.Contains("Claude Code", Logic().WhatIsSent, StringComparison.Ordinal);
+        Logic().ChooseAi("codex");
+        Assert.Contains("Codex", Logic().WhatIsSent, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("#FF3B6B", 0xFF3B6B)]
+    [InlineData("#00ff00", 0x00FF00)]
+    [InlineData("red", 0xFF3B6B)]
+    [InlineData("", 0xFF3B6B)]
+    [InlineData("#12345", 0xFF3B6B)]
+    [InlineData("#GG0000", 0xFF3B6B)]
+    public void A_pen_colour_that_was_spoilt_by_hand_is_the_normal_one(string saved, int colour) => Assert.Equal(colour, PenColours.Read(saved));
+
+    /// <summary>At least 3 to 1 against white and against black, the least for things that are not text.</summary>
+    [Fact]
+    public void Every_pen_colour_shows_on_light_and_dark()
+    {
+        Assert.Equal(6, PenColours.All.Count);
+        Assert.Contains(PenColours.All, p => p.Colour == new SarvSettings().PenColour);
+        foreach (var (colour, _) in PenColours.All)
+        {
+            var light = Brightness(PenColours.Read(colour));
+            Assert.True(1.05 / (light + 0.05) >= 3, $"{colour} on white");
+            Assert.True((light + 0.05) / 0.05 >= 3, $"{colour} on black");
+        }
+
+        static double Brightness(int c)
+        {
+            static double Part(int v) => v / 255.0 is var s && s <= 0.04045 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
+            return (0.2126 * Part((c >> 16) & 0xFF)) + (0.7152 * Part((c >> 8) & 0xFF)) + (0.0722 * Part(c & 0xFF));
+        }
+    }
+
+    private sealed class SecretsThatMayNotBeRead : ISecretStore
+    {
+        public Dictionary<string, string> Written { get; } = [];
+
+        public int Reads { get; private set; }
+
+        public bool Has(string name) => Written.ContainsKey(name);
+
+        public string? Read(string name)
+        {
+            Reads++;
+            return Written.GetValueOrDefault(name);
+        }
+
+        public void Write(string name, string secret) => Written[name] = secret;
+
+        public void Delete(string name) => Written.Remove(name);
+    }
+
+    private sealed class RefusingSecrets : ISecretStore
+    {
+        public bool Has(string name) => true;
+
+        public string? Read(string name) => null;
+
+        public void Write(string name, string secret) => throw new InvalidOperationException($"No room for {secret}.");
+
+        public void Delete(string name) => throw new InvalidOperationException("Not allowed.");
+    }
+
+    private sealed class FullDisk : ISettingsStore
+    {
+        public event Action<SarvSettings>? Changed
+        {
+            add { }
+            remove { }
+        }
+
+        public SarvSettings Current { get; } = new();
+
+        public void Save(SarvSettings settings) => throw new IOException("There is not enough space on the disk.");
+    }
+}

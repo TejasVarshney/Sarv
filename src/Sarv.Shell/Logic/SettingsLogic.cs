@@ -1,0 +1,159 @@
+using Sarv.Core.Settings;
+
+namespace Sarv.Shell.Logic;
+
+/// <param name="Private">The app's own folder: settings, log, speech models.</param>
+/// <param name="Saved">Where the student's saved drawings go. They may keep other things there.</param>
+internal sealed record SarvFolders(string Private, string Saved)
+{
+    public static SarvFolders Real { get; } = new(
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sarv"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Sarv"));
+
+    public string Settings => Path.Combine(Private, "settings.json");
+
+    public string Log => Path.Combine(Private, "log.txt");
+
+    /// <summary>How far the first start came.</summary>
+    public string FirstStart => Path.Combine(Private, "first-start.txt");
+}
+
+/// <summary>Everything the settings window does. Each change counts at once; there is no Save button.</summary>
+internal sealed class SettingsLogic(ISettingsStore store, ISecretStore secrets, IAiChecks checks, SarvFolders folders)
+{
+    /// <summary>The name under which the connection to the Anthropic API looks for its key.</summary>
+    private const string KeyName = "anthropic-api-key";
+
+    public SarvSettings Settings => store.Current;
+
+    public SarvFolders Folders => folders;
+
+    /// <summary>The AIs this student may use, best first.</summary>
+    public IReadOnlyList<AiOffer> Offers => OffersFor(store.Current.Age);
+
+    public AiOffer? Chosen => Offers.FirstOrDefault(o => o.ConnectionId == store.Current.Quick.ConnectionId);
+
+    /// <summary>Whether a key is stored. The key itself is never shown again, so there is no way to get it here.</summary>
+    public bool HasKey => secrets.Has(KeyName);
+
+    public string WhatIsSent => Texts.Get(Text.WhatIsSent, Chosen?.Name ?? Texts.Get(Text.YourAi));
+
+    public int SavedDrawings => SavedFiles().Count(f => Path.GetExtension(f) == ".sarv");
+
+    /// <returns>Null when it was saved, or what to tell the student.</returns>
+    public string? Change(Func<SarvSettings, SarvSettings> change)
+    {
+        try
+        {
+            store.Save(change(store.Current));
+            return null;
+        }
+        catch (IOException e)
+        {
+            return Texts.Get(Text.NotSaved, e.Message);
+        }
+    }
+
+    public string? SetAge(AgeBand age) => Change(s =>
+    {
+        var offers = OffersFor(age);
+        var stays = offers.Count == 0 || offers.Any(o => o.ConnectionId == s.Quick.ConnectionId);
+        return s with { Age = age, Quick = stays ? s.Quick : new(offers[0].ConnectionId, offers[0].Normal) };
+    });
+
+    public string? ChooseAi(string connection) => Offers.FirstOrDefault(o => o.ConnectionId == connection) is { } offer
+        ? Change(s => s with { Quick = new(offer.ConnectionId, offer.Normal) })
+        : null;
+
+    public string? ChooseModel(string model) => Change(s => s with { Quick = s.Quick with { Model = model } });
+
+    /// <returns>Null when it is stored, or what to tell the student.</returns>
+    public string? SaveKey(string key)
+    {
+        // Pasted keys often bring a line end along.
+        var clean = key.Trim();
+        return clean.Length == 0 ? null : WithKeys(() => secrets.Write(KeyName, clean), Text.KeyNotSaved);
+    }
+
+    /// <returns>Null when it is gone, or what to tell the student.</returns>
+    public string? RemoveKey() => WithKeys(() => secrets.Delete(KeyName), Text.KeyNotRemoved);
+
+    /// <summary>Removes what Sarv has stored on this PC. After that it starts as on the first day.</summary>
+    /// <param name="savedDrawingsToo">Only drawings Sarv saved; anything else in that folder stays.</param>
+    /// <returns>What is still there: files another program holds, or the key.</returns>
+    public IReadOnlyList<string> DeleteEverything(bool savedDrawingsToo)
+    {
+        var left = new List<string>();
+        if (RemoveKey() is not null)
+        {
+            left.Add(Texts.Get(Text.KeyBox));
+        }
+
+        // First forget what is in memory: that writes a new file, which then goes with the others.
+        _ = Change(_ => new());
+        foreach (var file in FilesIn(folders.Private).Concat(savedDrawingsToo ? SavedFiles() : []))
+        {
+            try
+            {
+                File.Delete(file);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                left.Add(file);
+            }
+        }
+
+        foreach (var folder in Directory.Exists(folders.Private) ? Directory.GetDirectories(folders.Private) : [])
+        {
+            try
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // Something in it is held, and that is in the list already; an empty folder says nothing about the student.
+            }
+        }
+
+        return left;
+    }
+
+    /// <summary>The fault itself is not passed on, not even to the log: its message could have the key in it.</summary>
+    private static string? WithKeys(Action act, Text otherwise)
+    {
+        try
+        {
+            act();
+            return null;
+        }
+        catch (Exception e)
+        {
+            System.Diagnostics.Trace.TraceWarning($"Windows' password store refused: {e.GetType().FullName}");
+            return Texts.Get(otherwise);
+        }
+    }
+
+    private static List<string> FilesIn(string folder) =>
+        Directory.Exists(folder) ? [.. Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Order()] : [];
+
+    private IReadOnlyList<AiOffer> OffersFor(AgeBand age) =>
+        [.. AgeRules.Allowed(age).Select(id => checks.Offers.FirstOrDefault(o => o.ConnectionId == id)).OfType<AiOffer>()];
+
+    /// <summary>Each saved drawing, and the pictures that were saved with it under the same name.</summary>
+    private List<string> SavedFiles()
+    {
+        if (!Directory.Exists(folders.Saved))
+        {
+            return [];
+        }
+
+        var drawings = Directory.GetFiles(folders.Saved, "*.sarv");
+        var names = drawings.Select(d => Path.GetFileNameWithoutExtension(d)!).ToArray();
+        var pictures = Directory.GetFiles(folders.Saved, "*.png").Where(p => names.Any(n => IsPictureOf(Path.GetFileNameWithoutExtension(p), n)));
+        return [.. drawings, .. pictures];
+
+        // "today.png", or "today-2.png" for the second page.
+        static bool IsPictureOf(string picture, string drawing) =>
+            picture == drawing || (picture.StartsWith(drawing + "-", StringComparison.Ordinal) && picture[(drawing.Length + 1)..].All(char.IsAsciiDigit));
+    }
+}

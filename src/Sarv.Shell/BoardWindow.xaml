@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="Sarv.Shell.BoardWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid x:Name="Root" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="184" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Grid Background="{StaticResource SlateBrush}" RequestedTheme="Dark">
+            <StackPanel Margin="12,18,12,0" Spacing="18">
+                <TextBlock
+                    Margin="12,0,0,0"
+                    FontFamily="{StaticResource HandFont}"
+                    FontSize="22"
+                    Foreground="{StaticResource ChalkFaintBrush}"
+                    Text="Sarv" />
+                <ListView
+                    x:Name="Rail"
+                    ItemContainerStyle="{StaticResource RailItemStyle}"
+                    SelectionChanged="OnChosen"
+                    SelectionMode="Single" />
+            </StackPanel>
+        </Grid>
+        <Grid Grid.Column="1" Margin="0,32,0,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <InfoBar
+                x:Name="Trouble"
+                Margin="36,0,36,8"
+                Severity="Warning" />
+            <ScrollViewer x:Name="Scroll" Grid.Row="1">
+                <StackPanel
+                    x:Name="Page"
+                    MaxWidth="540"
+                    Margin="36,0,36,28"
+                    HorizontalAlignment="Left"
+                    Spacing="24" />
+            </ScrollViewer>
+            <Border x:Name="Bottom" Grid.Row="2" Padding="36,12,36,20" />
+        </Grid>
+    </Grid>
+</Window>
