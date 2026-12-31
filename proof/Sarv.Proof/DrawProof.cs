@@ -7,8 +7,6 @@ using Sarv.Ink;
 using Sarv.Overlay;
 using Sarv.Windows;
 using Vortice.Direct2D1;
-using Vortice.Direct3D11;
-using Vortice.DXGI;
 
 namespace Sarv.Proof;
 
@@ -72,38 +70,11 @@ internal static class DrawProof
     /// <summary>The drawing at one moment, on a plain light background.</summary>
     public static int ToFile(string path, TimeSpan at)
     {
-        using var device = MonitorGraphics.CreateDevice(Monitors.All().Single(m => m.IsPrimary).DeviceName);
-        using var dxgi = device.QueryInterface<IDXGIDevice>();
-        using var factory = D2D1.D2D1CreateFactory<ID2D1Factory1>();
-        using var d2d = factory.CreateDevice(dxgi);
-        using var context = d2d.CreateDeviceContext(DeviceContextOptions.None);
-        var description = new Texture2DDescription
+        PictureFile.Save(path, Width, Height, context =>
         {
-            Width = Width, Height = Height, MipLevels = 1, ArraySize = 1, Format = Format.B8G8R8A8_UNorm,
-            SampleDescription = new(1, 0), BindFlags = BindFlags.RenderTarget,
-        };
-        using var texture = device.CreateTexture2D(description);
-        using var surface = texture.QueryInterface<IDXGISurface>();
-        using var target = context.CreateBitmapFromDxgiSurface(surface);
-        context.Target = target;
-        context.BeginDraw();
-        context.Clear(new Vortice.Mathematics.Color4(0.97f, 0.97f, 0.95f, 1));
-        using (var ink = new InkRenderer(context))
-        {
+            using var ink = new InkRenderer(context);
             Draw(ink, MakeScene(), at);
-        }
-
-        context.EndDraw().CheckError();
-        context.Target = null;
-
-        using var readable = device.CreateTexture2D(description with { BindFlags = BindFlags.None, Usage = ResourceUsage.Staging, CPUAccessFlags = CpuAccessFlags.Read });
-        device.ImmediateContext.CopyResource(readable, texture);
-        device.ImmediateContext.Map(readable, 0, MapMode.Read, Vortice.Direct3D11.MapFlags.None, out var mapped).CheckError();
-        var pixels = new byte[mapped.RowPitch * Height];
-        System.Runtime.InteropServices.Marshal.Copy(mapped.DataPointer, pixels, 0, pixels.Length);
-        device.ImmediateContext.Unmap(readable, 0);
-        var frame = new CapturedFrame(pixels, Width, Height, (int)mapped.RowPitch, new("file", new(0, 0, Width, Height), 1, true));
-        File.WriteAllBytes(path, frame.ToPng(Width, Height));
+        });
         return 0;
     }
 

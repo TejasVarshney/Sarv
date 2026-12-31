@@ -24,6 +24,9 @@ switch (args)
         return DrawProof.OnScreen();
     case ["draw", "--file", var path, var seconds]:
         return DrawProof.ToFile(path, TimeSpan.FromSeconds(double.Parse(seconds, System.Globalization.CultureInfo.InvariantCulture)));
+    case ["make-picture", var path]:
+        PictureFile.Save(path, PlantCell.Width, PlantCell.Height, PlantCell.Draw);
+        return 0;
     case ["speech", "--record", .. var names] when names.Length > 0:
         return SpeechProof.Record(names);
     case ["test-window", var picture]:
@@ -39,6 +42,7 @@ switch (args)
               scroll                     Follow the spot under the pointer for 40 s while a person scrolls
               draw                       Draw one of each screen command, for a person to judge (35 s)
               draw --file <png> <s>      The same drawing after <s> seconds, into a picture file
+              make-picture <png>         Draw the plant cell used by the ask proof
               speech --record <name>...  Record 5 seconds from the microphone for each name
             """);
         return 2;

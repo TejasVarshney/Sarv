@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Sarv.Core\Sarv.Core.csproj" />
+    <InternalsVisibleTo Include="Sarv.AI.Tests" />
+  </ItemGroup>
+</Project>

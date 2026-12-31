@@ -1,0 +1,3 @@
+{"type": "system", "subtype": "init", "claude_code_version": "2.1.358", "tools": []}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "You've hit your session limit · resets 3pm"}]}, "error": "rate_limit", "is_api_error_message": true}
+{"type": "result", "subtype": "success", "is_error": true, "result": "You've hit your session limit · resets 3pm", "stop_reason": "stop_sequence", "terminal_reason": "api_error"}

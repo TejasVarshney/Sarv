@@ -3,12 +3,14 @@
     <Project Path="proof/Sarv.Proof/Sarv.Proof.csproj" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/Sarv.AI/Sarv.AI.csproj" />
     <Project Path="src/Sarv.Core/Sarv.Core.csproj" />
     <Project Path="src/Sarv.Ink/Sarv.Ink.csproj" />
     <Project Path="src/Sarv.Overlay/Sarv.Overlay.csproj" />
     <Project Path="src/Sarv.Windows/Sarv.Windows.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Sarv.AI.Tests/Sarv.AI.Tests.csproj" />
     <Project Path="tests/Sarv.Core.Tests/Sarv.Core.Tests.csproj" />
     <Project Path="tests/Sarv.Ink.Tests/Sarv.Ink.Tests.csproj" />
     <Project Path="tests/Sarv.Windows.Tests/Sarv.Windows.Tests.csproj" />

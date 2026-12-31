@@ -1,0 +1,4 @@
+{"type": "system", "subtype": "init", "claude_code_version": "2.1.358", "tools": []}
+{"type": "system", "subtype": "status", "status": "requesting"}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Not logged in · Please run /login"}]}, "error": "authentication_failed", "is_api_error_message": true, "api_error": "no_credential"}
+{"type": "result", "subtype": "success", "is_error": true, "result": "Not logged in · Please run /login", "stop_reason": "stop_sequence", "terminal_reason": "api_error"}

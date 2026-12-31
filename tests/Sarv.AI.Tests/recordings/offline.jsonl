@@ -1,0 +1,9 @@
+{"type": "system", "subtype": "init", "claude_code_version": "2.1.358", "tools": []}
+{"type": "system", "subtype": "status", "status": "requesting"}
+{"type": "system", "subtype": "api_retry", "attempt": 1, "max_retries": 10, "retry_delay_ms": 572, "error_status": null, "error": "unknown"}
+{"type": "system", "subtype": "api_retry", "attempt": 2, "max_retries": 10, "retry_delay_ms": 1211, "error_status": null, "error": "unknown"}
+{"type": "system", "subtype": "api_retry", "attempt": 3, "max_retries": 10, "retry_delay_ms": 2016, "error_status": null, "error": "unknown"}
+{"type": "system", "subtype": "api_retry", "attempt": 4, "max_retries": 10, "retry_delay_ms": 4674, "error_status": null, "error": "unknown"}
+{"type": "system", "subtype": "api_retry", "attempt": 5, "max_retries": 10, "retry_delay_ms": 8015, "error_status": null, "error": "unknown"}
+{"type": "system", "subtype": "api_retry", "attempt": 6, "max_retries": 10, "retry_delay_ms": 19846, "error_status": null, "error": "unknown"}
+{"type": "system", "subtype": "api_retry", "attempt": 7, "max_retries": 10, "retry_delay_ms": 37415, "error_status": null, "error": "unknown"}
