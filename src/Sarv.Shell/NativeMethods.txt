@@ -70,3 +70,4 @@ WM_NULL
 PostMessage
 AllowSetForegroundWindow
 TRACK_POPUP_MENU_FLAGS
+IsWindowVisible

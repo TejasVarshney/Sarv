@@ -181,6 +181,8 @@ internal enum Text
 
     KeyNotSaved,
     KeyNotRemoved,
+
+    CannotStart,
 }
 
 internal static class Texts

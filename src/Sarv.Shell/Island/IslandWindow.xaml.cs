@@ -52,6 +52,7 @@ internal sealed partial class IslandWindow : Window
     private RectD? _cut;
     private long _lastFrame;
     private HWND _before;
+    private HWND _students;
 
     /// <param name="isCaptured">Only for checks that have to see the island. Students' islands are never in a picture.</param>
     public IslandWindow(MonitorInfo monitor, bool isCaptured)
@@ -206,15 +207,39 @@ internal sealed partial class IslandWindow : Window
         }
     }
 
-    /// <summary>The student clicked to type. Windows allows this only right after a click on the island.</summary>
-    public void TakeKeyboard()
+    /// <summary>
+    /// Notes the window the student works in. When they click Sarv's icon, the taskbar is in front, and that is not where
+    /// they want to go on typing.
+    /// </summary>
+    public void RememberFront()
     {
+        // The icon's window is in front while its menu is open, but cannot be seen.
         var front = PInvoke.GetForegroundWindow();
-        if (front != _window)
+        if (front.IsNull || front == _window || !PInvoke.IsWindowVisible(front))
         {
-            _before = front;
-            PInvoke.SetForegroundWindow(_window);
+            return;
         }
+
+        Span<char> name = stackalloc char[64];
+        if (name[..PInvoke.GetClassName(front, name)] is not ("Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "NotifyIconOverflowWindow" or "TopLevelWindowForOverflowXamlIsland"))
+        {
+            _students = front;
+        }
+    }
+
+    /// <summary>The student clicked to type. Windows allows this only right after a click on something of ours.</summary>
+    /// <returns>Whether the island has the keyboard now.</returns>
+    public bool TakeKeyboard()
+    {
+        if (PInvoke.GetForegroundWindow() == _window)
+        {
+            return true;
+        }
+
+        RememberFront();
+        _before = _students;
+        PInvoke.SetForegroundWindow(_window);
+        return PInvoke.GetForegroundWindow() == _window;
     }
 
     /// <summary>The student's window gets the keyboard back, unless they went elsewhere themselves.</summary>
@@ -469,11 +494,14 @@ internal sealed partial class IslandWindow : Window
             case PInvoke.WM_DPICHANGED:
                 // Windows proposes a size, and WinUI takes it. The island's size follows from its monitor.
                 var scaled = PInvoke.DefSubclassProc(window, message, wParam, lParam);
-                Place();
-                DisplayChanged?.Invoke();
+                Safely.Do(() =>
+                {
+                    Place();
+                    DisplayChanged?.Invoke();
+                });
                 return scaled;
             case PInvoke.WM_DISPLAYCHANGE:
-                DisplayChanged?.Invoke();
+                Safely.Do(() => DisplayChanged?.Invoke());
                 return PInvoke.DefSubclassProc(window, message, wParam, lParam);
             case PInvoke.WM_MOUSEACTIVATE:
                 return new((nint)PInvoke.MA_NOACTIVATE);

@@ -1,3 +1,6 @@
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using Sarv.Core.Settings;
 using Sarv.Fakes;
 using Sarv.Shell.Logic;
@@ -166,6 +169,38 @@ public sealed class SettingsLogicTests : IDisposable
         using var hold = new FileStream(held, FileMode.Create, FileAccess.Write, FileShare.None);
         Assert.Equal([held], Logic().DeleteEverything(false));
         Assert.False(File.Exists(other));
+    }
+
+    [Fact]
+    public void Delete_everything_does_not_claim_to_be_done_when_the_settings_could_not_be_forgotten() =>
+        Assert.Equal([Path.Combine(Private, "settings.json")], Logic(new FullDisk()).DeleteEverything(false));
+
+    [Fact]
+    [SupportedOSPlatform("windows")]
+    public void Delete_everything_names_a_folder_that_Windows_does_not_let_it_read()
+    {
+        var closed = Directory.CreateDirectory(Path.Combine(Private, "closed"));
+        File.WriteAllText(Path.Combine(closed.FullName, "x.bin"), "x");
+        var rule = new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, FileSystemRights.ListDirectory, AccessControlType.Deny);
+        var rights = closed.GetAccessControl();
+        rights.AddAccessRule(rule);
+        closed.SetAccessControl(rights);
+        try
+        {
+            Assert.Equal([Private], Logic().DeleteEverything(false));
+        }
+        finally
+        {
+            rights.RemoveAccessRule(rule);
+            closed.SetAccessControl(rights);
+        }
+    }
+
+    [Fact]
+    public void What_is_sent_leaves_nothing_out()
+    {
+        Assert.Contains("last answer you heard", Logic().WhatIsSent, StringComparison.Ordinal);
+        Assert.Contains("Test", Logic().WhatIsSent, StringComparison.Ordinal);
     }
 
     [Fact]

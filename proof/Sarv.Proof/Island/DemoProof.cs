@@ -60,10 +60,11 @@ internal static class DemoProof
         var early = Idle(app);
         GoesThroughEveryState(app, back, report);
         Keyboard(app, back, report);
+        Typing(app, back, report);
         app.Ask("step dot");
         var late = Idle(app);
         app.Process.Refresh();
-        report.Check("idle", late < 1, $"{late:F2}% of one processor core while nothing goes on, goal 1; {early:F2}% in the first seconds of the program; " +
+        report.Check("idle", Math.Max(early, late) < 1, $"{late:F2}% of one processor core while nothing goes on, goal 1; {early:F2}% in the first seconds of the program, before all the states; " +
             $"{app.Process.PrivateMemorySize64 / 1048576.0:F0} MB of memory of its own");
         // Some states are failures on purpose, and the core reports those as warnings.
         var faults = app.Complaints.Split('\n').Where(l => l.Contains(" Error: ", StringComparison.Ordinal) || l.Contains("Exception", StringComparison.Ordinal)).ToArray();
@@ -95,12 +96,22 @@ internal static class DemoProof
     {
         WaitFor(app, "Dot|Idle||");
         Thread.Sleep(1000);
-        var process = app.Process;
-        process.Refresh();
-        var (from, clock) = (process.TotalProcessorTime, Stopwatch.StartNew());
+
+        // Windows counts processor time in steps of 15.6 ms, far too coarse here. Cycles are exact, and a loop of our own
+        // that does nothing else tells how many of them one core makes.
+        var app0 = Cycles(app.Process);
         Thread.Sleep(10_000);
-        process.Refresh();
-        return (process.TotalProcessorTime - from).TotalMilliseconds / clock.Elapsed.TotalMilliseconds * 100;
+        var used = Cycles(app.Process) - app0;
+        using var self = Process.GetCurrentProcess();
+        var self0 = Cycles(self);
+        for (var clock = Stopwatch.StartNew(); clock.ElapsedMilliseconds < 500;)
+        {
+        }
+
+        return used / ((Cycles(self) - self0) * 20.0) * 100;
+
+        static ulong Cycles(Process of) =>
+            IslandNative.QueryProcessCycleTime(of.Handle, out var cycles) ? cycles : throw new InvalidOperationException("Windows does not count.");
     }
 
     private static void GoesThroughEveryState(RemoteIsland app, BackWindow.Remote back, Report report)
@@ -108,6 +119,7 @@ internal static class DemoProof
         var losses = back.Losses;
         var wrong = new List<string>();
         var taker = "";
+        var clear = new List<string>();
         foreach (var (step, expected) in Expected)
         {
             app.Ask($"step {step}");
@@ -115,6 +127,12 @@ internal static class DemoProof
             if (!isRight)
             {
                 wrong.Add($"{step} shows {shown}");
+            }
+
+            if (step is "drawings" or "open")
+            {
+                Thread.Sleep(600);
+                clear.Add(app.Ask("button Clear"));
             }
 
             if (taker.Length == 0 && back.Losses != losses)
@@ -125,6 +143,7 @@ internal static class DemoProof
 
         report.Check("states", wrong.Count == 0 && app.Ask("steps").Split(' ').Length == Expected.Length,
             $"{Expected.Length - wrong.Count} of {Expected.Length} as they should be{string.Concat(wrong.Select(w => "; " + w))}");
+        report.Check("buttons-stay", clear.Distinct().Count() == 1 && clear[0].Length > 1, $"Clear is at {string.Join(", and once the island opened under the pointer at ", clear)}");
         report.Check("states-focus", back.Losses == losses, $"the test window lost the front or the keyboard {back.Losses - losses} times during them{taker}");
     }
 
@@ -152,6 +171,49 @@ internal static class DemoProof
         var given = PInvoke.GetForegroundWindow() == (HWND)back.Handle;
         report.Check("keyboard", hasKeyboard && names is ["Ask anything…", "Settings", "Ask anything…"], $"the Tab key reaches: {string.Join(", ", names)}");
         report.Check("esc", closed.Ok && given, $"closes the island: {closed.Ok}; the window that had the keyboard has it again: {given}");
+    }
+
+    private static void Typing(RemoteIsland app, BackWindow.Remote back, Report report)
+    {
+        const string half = "Why is the sky";
+        Click("dot", "Dot|Idle||");
+        app.Ask($"type {half}");
+        app.Ask($"go-to {back.Handle}");
+        WaitFor(app, "Dot|Idle||");
+        Click("dot", "Dot|Idle||");
+        var kept = app.Ask("typed");
+        report.Check("draft", kept == half, $"after a look at another window the text box has \"{kept}\"");
+
+        // Done without an AI, so it is over almost before it began.
+        var (rounds, right) = (12, 0);
+        for (var i = 0; i < rounds; i++)
+        {
+            Click("dot", "Dot|Idle||");
+            app.Ask("type clear that");
+            Press(0x0D);
+            Thread.Sleep(350);
+            right += app.Ask("shown").StartsWith("Dot|Idle", StringComparison.Ordinal) && PInvoke.GetForegroundWindow() == (HWND)back.Handle ? 1 : 0;
+            Press(0x1B);
+            Thread.Sleep(100);
+        }
+
+        report.Check("short-question", right == rounds, $"after \"clear that\" the island closes and gives the keyboard back {right} of {rounds} times");
+
+        Click("nothing-heard", "Problem|*");
+        var box = app.Ask("shown").Split('|')[4];
+        var typing = app.Ask("focused");
+        report.Check("message-typing", box == "True" && typing == "Ask anything…", $"a click on \"I didn't catch that\" gives a text box: {box}; the keyboard is in: {typing}");
+        Press(0x1B);
+
+        void Click(string step, string shown)
+        {
+            app.Ask($"step {step}");
+            WaitFor(app, shown);
+            back.Ask("front");
+            back.Ask($"allow {app.ProcessId}");
+            app.Ask("click");
+            Thread.Sleep(350);
+        }
     }
 
     /// <summary>A key as a message to our own window, not as a real key press.</summary>

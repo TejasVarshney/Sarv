@@ -13,6 +13,12 @@ internal static class Samples
     private const string HindiShort = "यह केंद्रक है।";
     private const string HindiLong = "केंद्रक में कोशिका का DNA होता है, और यही DNA कोशिका के हर हिस्से को बताता है कि क्या बनाना है और कब बनाना है। इसलिए क्षेत्र के वैज्ञानिक इसे नियंत्रण केंद्र कहते हैं।";
 
+    /// <summary>Different words, so that a picture shows which lines are in sight.</summary>
+    private const string HindiEnd = " इसके बिना कोशिका न बढ़ सकती है, न अपनी मरम्मत कर सकती है, और न ही दो नई कोशिकाओं में बँट सकती है। यही आख़िरी पंक्ति है।";
+
+    /// <summary>How long the sentence takes that is too long to be seen at once.</summary>
+    private static readonly TimeSpan Moves = TimeSpan.FromSeconds(2);
+
     public static IReadOnlyDictionary<string, IslandView> All { get; } = Make();
 
     private static Dictionary<string, IslandView> Make()
@@ -34,6 +40,7 @@ internal static class Samples
             ["answer-very-long"] = Answer(VeryLong),
             ["answer-hindi-short"] = Answer(HindiShort),
             ["answer-hindi-long"] = Answer(HindiLong),
+            ["answer-moving"] = Show(new(TeacherState.Answering, new(HindiLong + HindiEnd, true, Moves))),
             ["answer-no-captions"] = Show(new(TeacherState.Answering, new(Short, true, TimeSpan.FromSeconds(2))), settings: new() { Captions = false }),
         };
         foreach (var problem in Enum.GetValues<TeacherProblem>())

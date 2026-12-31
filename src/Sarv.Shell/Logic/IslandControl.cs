@@ -23,7 +23,7 @@ internal sealed class IslandControl(TimeProvider time, Action<Action> onThread)
     private bool _hasKeyboard;
     private bool _isBusy;
 
-    /// <summary><see cref="IsOpen"/> changed.</summary>
+    /// <summary><see cref="IsOpen"/> or <see cref="IsTyping"/> changed.</summary>
     public event Action? Changed;
 
     /// <summary>The student clicked and wants to type.</summary>
@@ -36,6 +36,9 @@ internal sealed class IslandControl(TimeProvider time, Action<Action> onThread)
     public event Action? ProblemOver;
 
     public bool IsOpen { get; private set; }
+
+    /// <summary>The student clicked and has the keyboard here.</summary>
+    public bool IsTyping => _hasKeyboard;
 
     /// <param name="shown">What the island shows of it.</param>
     public void Follow(TeacherView teacher, IslandView shown)
@@ -91,31 +94,38 @@ internal sealed class IslandControl(TimeProvider time, Action<Action> onThread)
 
         Cancel(ref _pointer);
         Cancel(ref _ending);
-        SetOpen(true);
-        if (!_hasKeyboard)
+        var wantsKeyboard = !_hasKeyboard;
+        Set(open: true, keyboard: true);
+        if (wantsKeyboard)
         {
-            _hasKeyboard = true;
             KeyboardWanted?.Invoke();
         }
     }
 
     public void Close()
     {
-        if (_hasKeyboard)
+        var hadKeyboard = _hasKeyboard;
+        Set(open: false, keyboard: false);
+        if (hadKeyboard)
         {
-            _hasKeyboard = false;
             KeyboardDone?.Invoke();
         }
 
-        SetOpen(false);
         CountDown();
     }
 
     /// <summary>The student went to another window, which has the keyboard now.</summary>
     public void KeyboardLost()
     {
-        _hasKeyboard = false;
-        Close();
+        Set(open: false, keyboard: false);
+        CountDown();
+    }
+
+    /// <summary>Windows did not let the island have the keyboard.</summary>
+    public void KeyboardRefused()
+    {
+        Set(IsOpen, keyboard: false);
+        CountDown();
     }
 
     /// <summary>The student may want to type instead of talking. They have to click first.</summary>
@@ -148,11 +158,13 @@ internal sealed class IslandControl(TimeProvider time, Action<Action> onThread)
         }
     }
 
-    private void SetOpen(bool open)
+    private void SetOpen(bool open) => Set(open, _hasKeyboard);
+
+    private void Set(bool open, bool keyboard)
     {
-        if (IsOpen != open)
+        if ((IsOpen, _hasKeyboard) != (open, keyboard))
         {
-            IsOpen = open;
+            (IsOpen, _hasKeyboard) = (open, keyboard);
             Changed?.Invoke();
         }
     }

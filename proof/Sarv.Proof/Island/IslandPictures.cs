@@ -6,7 +6,10 @@ namespace Sarv.Proof.Island;
 /// <summary>One picture per state of the island, for a person to look at, put together on one sheet for each scale and background.</summary>
 internal static class IslandPictures
 {
-    /// <param name="only">One scale, such as "1.25"; null for all three.</param>
+    /// <summary>A laptop of 1366x768 at 200%: the narrowest island.</summary>
+    private const string Small = "small";
+
+    /// <param name="only">One scale, such as "1.25", or "small"; null for all.</param>
     public static int Run(string? only)
     {
         var report = new Report();
@@ -16,9 +19,10 @@ internal static class IslandPictures
         Thread.Sleep(500);
         string[] names = [.. island.Ask("samples").Split(' '), "problem-Unknown more"];
         var folder = Pictures.Folder("island", only is null ? "*.png" : $"{only}-*.png");
-        foreach (var scale in only is null ? ["1", "1.25", "2"] : new[] { only })
+        foreach (var scale in only is null ? ["1", "1.25", "2", Small] : new[] { only })
         {
-            island.Ask($"scale {scale}");
+            island.Ask(scale == Small ? "monitor 1366 768" : $"monitor {monitor.Bounds.Width} {monitor.Bounds.Height}");
+            island.Ask($"scale {(scale == Small ? "2" : scale)}");
             foreach (var colour in new[] { "light", "dark" })
             {
                 back.Ask($"colour {colour}");
@@ -34,7 +38,8 @@ internal static class IslandPictures
                             island.Ask("more");
                         }
 
-                        Thread.Sleep(140);
+                        // The long sentence of two seconds has moved to its last lines then.
+                        Thread.Sleep(name == "answer-moving" ? 2100 : 140);
                         var place = island.Where().Place;
                         if ((Pictures.Take(capture, back.Handle, island.Handle, monitor, place, 8) ?? Later(place)) is not { } crop)
                         {

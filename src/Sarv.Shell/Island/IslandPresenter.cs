@@ -29,6 +29,13 @@ internal sealed class IslandPresenter : IDisposable
     private IslandFace? _face;
     private bool _isFullScreen;
 
+    /// <summary>The face has the wrong size or colour now, whatever it shows.</summary>
+    private bool _isStale;
+    private string _penColour = "";
+
+    /// <summary>What the student typed and has not asked yet. They may look something up in another window meanwhile.</summary>
+    private string _draft = "";
+
     public IslandPresenter(IslandWindow window, IslandParts parts, TimeProvider time)
     {
         (_window, _parts) = (window, parts);
@@ -36,12 +43,24 @@ internal sealed class IslandPresenter : IDisposable
         _control.Changed += Refresh;
         _control.KeyboardWanted += () =>
         {
-            _window.TakeKeyboard();
+            if (!_window.TakeKeyboard())
+            {
+                _control.KeyboardRefused();
+                return;
+            }
+
             _face?.UpdateLayout();
             _face?.TextBox.Focus(FocusState.Programmatic);
         };
         _control.KeyboardDone += _window.GiveKeyboardBack;
-        _control.ProblemOver += parts.Teacher.Stop;
+        _control.ProblemOver += () =>
+        {
+            // The student may have begun to speak in this very moment.
+            if (parts.Teacher.View.State == TeacherState.Problem)
+            {
+                parts.Teacher.Stop();
+            }
+        };
 
         parts.Teacher.Changed += OnTeacher;
         parts.Teacher.Level += _meter.Hear;
@@ -69,13 +88,39 @@ internal sealed class IslandPresenter : IDisposable
 
     public IslandView? View => _face?.View;
 
-    /// <summary>For the icon and for a second copy of the app: the student wants the island now.</summary>
-    public void Open() => _control.OfferTextBox();
+    /// <summary>
+    /// For the icon and for a second copy of the app: the student wants the island now. That is as good as a click on it,
+    /// and the only way there without a mouse.
+    /// </summary>
+    public void Open() => _control.Click();
 
     /// <summary>What a screen reader calls the thing that has the keyboard.</summary>
     public string Focused() => FocusManager.GetFocusedElement(_window.Content.XamlRoot) is UIElement at
         ? FrameworkElementAutomationPeer.CreatePeerForElement(at)?.GetName() ?? at.GetType().Name
         : "";
+
+    /// <summary>As when the pointer rests on it: open, but the keyboard stays where it is.</summary>
+    public void OpenOnly() => _control.OfferTextBox();
+
+    /// <summary>For checks: what the student typed so far.</summary>
+    public string Typed
+    {
+        get => _face?.TextBox.Text ?? "";
+        set => _face!.TextBox.Text = value;
+    }
+
+    /// <summary>For checks: the left and top edge of one of its buttons, in screen pixels.</summary>
+    public (double X, double Y)? WhereIs(IslandAction action)
+    {
+        if (_face?.ButtonFor(action) is not { } button)
+        {
+            return null;
+        }
+
+        var at = button.TransformToVisual(_face).TransformPoint(default);
+        var pill = _window.PillOnScreen;
+        return (pill.X + (at.X * _window.Scale), pill.Y + (at.Y * _window.Scale));
+    }
 
     /// <summary>As after a click on the pill.</summary>
     public void Click() => _control.Click();
@@ -99,8 +144,7 @@ internal sealed class IslandPresenter : IDisposable
 
     private void OnSettings(SarvSettings settings) => OnThread(() =>
     {
-        // The pen may have another colour.
-        _face = null;
+        _isStale |= settings.PenColour != _penColour;
         Refresh();
     });
 
@@ -117,6 +161,7 @@ internal sealed class IslandPresenter : IDisposable
 
     private void OnLookAround()
     {
+        _window.RememberFront();
         var state = _parts.Teacher.View.State;
         if (state is TeacherState.Idle && !_control.IsOpen)
         {
@@ -139,7 +184,7 @@ internal sealed class IslandPresenter : IDisposable
         }
 
         _window.MoveTo(monitor);
-        _face = null;
+        _isStale = true;
         Refresh();
     }
 
@@ -147,27 +192,35 @@ internal sealed class IslandPresenter : IDisposable
     {
         var teacher = _parts.Teacher.View;
         var settings = _parts.Settings.Current;
-        IslandView View() => IslandLogic.Show(teacher, _parts.Stage.HasDrawings, _parts.Stage.Hidden, _control.IsOpen, _isFullScreen, settings);
+        IslandView View() => IslandLogic.Show(teacher, _parts.Stage.HasDrawings, _parts.Stage.Hidden, _control.IsOpen, _isFullScreen, settings, _control.IsTyping);
 
         // This may close the island, and then comes back here before it returns.
         _control.Follow(teacher, View());
         var view = View();
-        if (view == _face?.View)
+        if (!_isStale && view == _face?.View)
         {
             return;
         }
 
         var isMoving = _windows.AnimationsEnabled;
-        if (_face?.CanBecome(view) == true)
+        if (!_isStale && _face?.CanBecome(view) == true)
         {
             _face.Become(view);
             _window.ChangeTo(_face.Pill, atOnce: !isMoving);
             return;
         }
 
+        if (_face is { View.HasTextBox: true })
+        {
+            _draft = _face.TextBox.Text;
+        }
+
+        (_isStale, _penColour) = (false, settings.PenColour);
         var face = new IslandFace(view, new(Colours.Parse(settings.PenColour), _meter, _window.Widest, isMoving));
         face.Pressed += OnPressed;
-        face.Asked += _parts.Teacher.Ask;
+        face.TextBox.Text = _draft;
+        face.TextBox.SelectionStart = _draft.Length;
+        face.Asked += OnAsked;
         face.Resized += () => _window.ChangeTo(face.Pill, atOnce: !isMoving);
         _face = face;
         _window.Show(face, () => Fitted(face), isMoving);
@@ -182,6 +235,14 @@ internal sealed class IslandPresenter : IDisposable
     {
         face.Fit();
         return face.Pill;
+    }
+
+    private void OnAsked(string question)
+    {
+        // Not only when the teacher begins: "clear that" is done before the island hears that it began.
+        _draft = "";
+        _control.Close();
+        _parts.Teacher.Ask(question);
     }
 
     private void OnPressed(IslandAction action)
@@ -199,7 +260,10 @@ internal sealed class IslandPresenter : IDisposable
                 _parts.Stage.Hidden = action == IslandAction.Hide;
                 break;
             case IslandAction.Stop:
+                _parts.Teacher.Stop();
+                break;
             case IslandAction.Dismiss:
+                _control.Close();
                 _parts.Teacher.Stop();
                 break;
             case IslandAction.Retry:

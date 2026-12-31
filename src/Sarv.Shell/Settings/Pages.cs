@@ -19,8 +19,8 @@ internal sealed class Pages(SettingsLogic settings, Parts parts)
     /// <summary>Gets what went wrong with a change, or null when it went well.</summary>
     public Action<string?> Tell { get; set; } = _ => { };
 
-    /// <summary>The student deleted everything Sarv had stored.</summary>
-    public event Action? Emptied;
+    /// <summary>The student deleted everything Sarv had stored. False when something could not be deleted.</summary>
+    public event Action<bool>? Emptied;
 
     /// <summary>The page on show goes away: whatever it still does ends.</summary>
     public void Leave()
@@ -140,13 +140,10 @@ internal sealed class Pages(SettingsLogic settings, Parts parts)
         if (await dialog.ShowAsync() == ContentDialogResult.Primary)
         {
             var left = settings.DeleteEverything(too.IsChecked == true);
+            Emptied?.Invoke(left.Count == 0);
             if (left.Count > 0)
             {
                 Tell(Texts.Get(Text.NotDeleted, string.Join(", ", left)));
-            }
-            else
-            {
-                Emptied?.Invoke();
             }
         }
     }

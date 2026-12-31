@@ -62,6 +62,12 @@ internal sealed partial class IslandFace : UserControl
 
     public TextBox TextBox => Question;
 
+    public Button? ButtonFor(IslandAction action)
+    {
+        var label = View.Buttons.FirstOrDefault(b => b.Action == action)?.Label;
+        return new[] { Beside, Below, BesideQuestion }.SelectMany(r => r.Children).OfType<Button>().FirstOrDefault(b => AutomationProperties.GetName(b) == label);
+    }
+
     /// <summary>What the student typed so far must not be lost because a button changes.</summary>
     public bool CanBecome(IslandView next) => View.HasTextBox && next.HasTextBox && next.Kind == View.Kind;
 
@@ -122,9 +128,12 @@ internal sealed partial class IslandFace : UserControl
         BesideQuestion.Children.Clear();
         foreach (var button in view.Buttons)
         {
-            var row = view.Kind != IslandKind.Open ? Beside : button.Action == IslandAction.Settings ? BesideQuestion : Below;
+            var row = view.Kind == IslandKind.Open && button.Action == IslandAction.Settings ? BesideQuestion : Beside;
             row.Children.Add(Make(button));
         }
+
+        // The island opens while the pointer is on its way to one of the drawings' buttons, so they stay where they were.
+        First.HorizontalAlignment = view.Kind == IslandKind.Open ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
 
         Question.PlaceholderText = Texts.Get(Text.AskAnything);
         AutomationProperties.SetName(Question, Question.PlaceholderText);
@@ -191,6 +200,12 @@ internal sealed partial class IslandFace : UserControl
         {
             return;
         }
+
+        // In any other panel WinUI cuts off what does not fit, before it is moved, and nothing would come after the first
+        // two lines. A Canvas lets its contents be as large as they want.
+        Said.Width = Math.Ceiling(Said.DesiredSize.Width);
+        Words.Children.Clear();
+        Words.Children.Add(new Canvas { Width = Said.Width, Height = Words.Height, Children = { Said } });
 
         var move = new CaptionMove(_captionHeight, CaptionLines * LineHeight, caption.Length);
 

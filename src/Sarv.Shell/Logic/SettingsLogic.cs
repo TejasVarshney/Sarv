@@ -38,7 +38,20 @@ internal sealed class SettingsLogic(ISettingsStore store, ISecretStore secrets, 
 
     public string WhatIsSent => Texts.Get(Text.WhatIsSent, Chosen?.Name ?? Texts.Get(Text.YourAi));
 
-    public int SavedDrawings => SavedFiles().Count(f => Path.GetExtension(f) == ".sarv");
+    public int SavedDrawings
+    {
+        get
+        {
+            try
+            {
+                return SavedFiles().Count(f => Path.GetExtension(f) == ".sarv");
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return 0;
+            }
+        }
+    }
 
     /// <returns>Null when it was saved, or what to tell the student.</returns>
     public string? Change(Func<SarvSettings, SarvSettings> change)
@@ -90,8 +103,12 @@ internal sealed class SettingsLogic(ISettingsStore store, ISecretStore secrets, 
         }
 
         // First forget what is in memory: that writes a new file, which then goes with the others.
-        _ = Change(_ => new());
-        foreach (var file in FilesIn(folders.Private).Concat(savedDrawingsToo ? SavedFiles() : []))
+        if (Change(_ => new()) is not null)
+        {
+            left.Add(folders.Settings);
+        }
+
+        foreach (var file in Listed(folders.Private, () => FilesIn(folders.Private)).Concat(savedDrawingsToo ? Listed(folders.Saved, SavedFiles) : []))
         {
             try
             {
@@ -100,6 +117,20 @@ internal sealed class SettingsLogic(ISettingsStore store, ISecretStore secrets, 
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 left.Add(file);
+            }
+        }
+
+        // Windows may not let us look into a folder. That must not end this halfway, nor look as if all went well.
+        List<string> Listed(string folder, Func<List<string>> list)
+        {
+            try
+            {
+                return list();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                left.Add(folder);
+                return [];
             }
         }
 
@@ -115,7 +146,7 @@ internal sealed class SettingsLogic(ISettingsStore store, ISecretStore secrets, 
             }
         }
 
-        return left;
+        return [.. left.Distinct()];
     }
 
     /// <summary>The fault itself is not passed on, not even to the log: its message could have the key in it.</summary>

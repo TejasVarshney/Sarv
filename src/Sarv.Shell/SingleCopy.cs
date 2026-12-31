@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Windows.Win32;
 
 namespace Sarv.Shell;
 
@@ -24,6 +25,8 @@ internal sealed class SingleCopy : IDisposable
             return new(open, opened);
         }
 
+        // The student has just started this copy, so it may hand the front to the first one.
+        PInvoke.AllowSetForegroundWindow(uint.MaxValue);
         open.Set();
         open.Dispose();
         return null;

@@ -60,6 +60,9 @@ internal static class IslandNative
     [DllImport("user32.dll")]
     public static extern uint GetWindowThreadProcessId(nint window, out uint process);
 
+    [DllImport("kernel32.dll")]
+    public static extern bool QueryProcessCycleTime(nint process, out ulong cycles);
+
     [DllImport("user32.dll")]
     public static extern bool IsWindow(nint window);
 

@@ -1,3 +1,4 @@
+using Sarv.Core.Listening;
 using Sarv.Core.Settings;
 using Sarv.Core.Teaching;
 using Sarv.Fakes;
@@ -25,6 +26,13 @@ public sealed class FirstStartLogicTests : IDisposable
             Directory.Delete(_folder, recursive: true);
         }
     }
+
+    [Theory]
+    [InlineData(TalkKeyEvent.Started, TeacherState.Listening, nameof(Text.KeysHeld))]
+    [InlineData(TalkKeyEvent.Released, TeacherState.Listening, nameof(Text.KeysWork))]
+    [InlineData(TalkKeyEvent.Released, TeacherState.Problem, nameof(Text.TryTheKeys))]
+    public void Trying_the_keys_is_a_success_only_when_Sarv_could_listen(TalkKeyEvent e, TeacherState state, string said) =>
+        Assert.Equal(said, FirstStartLogic.AfterTrying(e, state).ToString());
 
     [Fact]
     public void It_asks_one_thing_after_another()

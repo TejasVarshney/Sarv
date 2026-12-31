@@ -1,4 +1,6 @@
+using Sarv.Core.Listening;
 using Sarv.Core.Settings;
+using Sarv.Core.Teaching;
 
 namespace Sarv.Shell.Logic;
 
@@ -55,6 +57,10 @@ internal sealed class FirstStartLogic
             Keep();
         }
     }
+
+    /// <summary>What to tell the student while they try the keys. When the microphone could not be used, the island says why.</summary>
+    public static Text AfterTrying(TalkKeyEvent e, TeacherState state) =>
+        e == TalkKeyEvent.Started ? Text.KeysHeld : state == TeacherState.Problem ? Text.TryTheKeys : Text.KeysWork;
 
     private static FirstStep? WhereItStopped(SettingsLogic settings)
     {

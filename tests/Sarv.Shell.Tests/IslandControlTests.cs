@@ -23,7 +23,9 @@ public class IslandControlTests
         _control.ProblemOver += () => _log.Add("problem over");
     }
 
-    private void Teach(TeacherView view) => _control.Follow(view, IslandLogic.Show(view, false, false, _control.IsOpen, false, new()));
+    private void Teach(TeacherView view) => _control.Follow(view, Shown(view));
+
+    private IslandView Shown(TeacherView view) => IslandLogic.Show(view, false, false, _control.IsOpen, false, new(), _control.IsTyping);
 
     [Fact]
     public void Resting_the_pointer_opens_it_without_the_keyboard()
@@ -172,6 +174,44 @@ public class IslandControlTests
         _control.PointerWent();
         _time.Advance(8000 * Ms);
         Assert.Contains("problem over", _log);
+    }
+
+    [Theory]
+    [InlineData(TeacherProblem.NothingHeard)]
+    [InlineData(TeacherProblem.Offline)]
+    public void Clicking_a_message_lets_the_student_type_and_the_message_waits_for_them(TeacherProblem problem)
+    {
+        var view = new TeacherView(TeacherState.Problem, Problem: problem, CanRetry: true);
+        Teach(view);
+
+        // Resting on it opens nothing one could see, but must not swallow the change that the click brings.
+        _control.PointerCame();
+        _time.Advance(300 * Ms);
+        Assert.False(Shown(view).HasTextBox);
+        var changes = 0;
+        _control.Changed += () => changes++;
+        _control.Click();
+        Assert.True(Shown(view).HasTextBox);
+        Assert.Equal(1, changes);
+        _control.PointerWent();
+        _time.Advance(60_000 * Ms);
+        Assert.Equal(["take"], _log);
+
+        _control.KeyboardLost();
+        Assert.False(Shown(view).HasTextBox);
+        Assert.Equal(2, changes);
+    }
+
+    [Fact]
+    public void When_Windows_refuses_the_keyboard_it_closes_like_an_offer_that_nobody_used()
+    {
+        _control.KeyboardWanted += _control.KeyboardRefused;
+        _control.Click();
+        Assert.True(_control.IsOpen);
+        Assert.False(_control.IsTyping);
+        _time.Advance(8000 * Ms);
+        Assert.False(_control.IsOpen);
+        Assert.Equal(["take"], _log);
     }
 
     [Fact]

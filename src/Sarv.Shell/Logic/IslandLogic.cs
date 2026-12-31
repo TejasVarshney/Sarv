@@ -8,13 +8,14 @@ internal static class IslandLogic
 {
     private static readonly TimeSpan ProblemStays = TimeSpan.FromSeconds(8);
 
-    public static IslandView Show(TeacherView teacher, bool hasDrawings, bool hidden, bool open, bool fullScreen, SarvSettings settings) => teacher.State switch
+    /// <param name="typing">The student clicked the island to type.</param>
+    public static IslandView Show(TeacherView teacher, bool hasDrawings, bool hidden, bool open, bool fullScreen, SarvSettings settings, bool typing = false) => teacher.State switch
     {
         TeacherState.Listening => View(IslandKind.Listening, Text.Listening),
         TeacherState.Thinking => View(IslandKind.Thinking, Text.Thinking, IslandAction.Stop),
         TeacherState.StillThinking => View(IslandKind.Thinking, Text.StillThinking, IslandAction.Stop),
         TeacherState.Answering => Answer(teacher.Caption, settings.Captions),
-        TeacherState.Problem => Problem(teacher),
+        TeacherState.Problem => Problem(teacher, typing),
         _ when open => View(IslandKind.Open, null, [.. hasDrawings ? ForDrawings(hidden) : [], IslandAction.Settings]) with { HasTextBox = true },
         _ when fullScreen => View(IslandKind.Line, null),
         _ when hasDrawings => View(IslandKind.Drawings, null, ForDrawings(hidden)),
@@ -31,7 +32,7 @@ internal static class IslandLogic
         _ => View(IslandKind.Caption, null, IslandAction.Stop, IslandAction.Clear) with { Caption = caption },
     };
 
-    private static IslandView Problem(TeacherView teacher)
+    private static IslandView Problem(TeacherView teacher, bool typing)
     {
         var problem = teacher.Problem ?? TeacherProblem.Unknown;
         IslandAction[] retry = teacher.CanRetry ? [IslandAction.Retry] : [];
@@ -67,7 +68,7 @@ internal static class IslandLogic
         {
             Text = problem == TeacherProblem.UsageLimit && detail is not null ? detail : view.Text,
             Detail = hasMore ? detail : null,
-            HasTextBox = problem is TeacherProblem.NoMicrophone or TeacherProblem.MicrophoneInUse or TeacherProblem.MicrophoneBlocked,
+            HasTextBox = typing || problem is TeacherProblem.NoMicrophone or TeacherProblem.MicrophoneInUse or TeacherProblem.MicrophoneBlocked,
             GoesAwayAfter = stays ? null : ProblemStays,
         };
     }

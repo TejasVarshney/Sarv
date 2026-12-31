@@ -114,10 +114,10 @@ internal sealed class TrayIcon : IDisposable
             {
                 case PInvoke.NIN_SELECT:
                 case PInvoke.NIN_SELECT | 1: // with the keyboard
-                    OpenWanted?.Invoke();
+                    Safely.Do(() => OpenWanted?.Invoke());
                     break;
                 case PInvoke.WM_CONTEXTMENU:
-                    ShowMenu((short)(wParam.Value & 0xFFFF), (short)((wParam.Value >> 16) & 0xFFFF));
+                    Safely.Do(() => ShowMenu((short)(wParam.Value & 0xFFFF), (short)((wParam.Value >> 16) & 0xFFFF)));
                     break;
             }
 

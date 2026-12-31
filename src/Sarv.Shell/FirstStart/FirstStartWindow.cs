@@ -113,7 +113,9 @@ internal sealed class FirstStartWindow
             return;
         }
 
-        if (e == TalkKeyEvent.Released)
+        // What went wrong with the microphone stays on the island.
+        var state = _teacher.View.State;
+        if (e == TalkKeyEvent.Released && state != TeacherState.Problem)
         {
             // Trying is not asking. The gate would stop it too, but then with a message about the AI.
             _teacher.Stop();
@@ -125,7 +127,7 @@ internal sealed class FirstStartWindow
             {
                 if (_tried is { } tried)
                 {
-                    tried.Text = Texts.Get(e == TalkKeyEvent.Started ? Text.KeysHeld : Text.KeysWork);
+                    tried.Text = Texts.Get(FirstStartLogic.AfterTrying(e, state), Pages.NameOf(_settings.Settings.Shortcut));
                 }
             });
         }

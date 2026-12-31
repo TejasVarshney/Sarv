@@ -22,8 +22,7 @@ internal sealed class SarvApp
     private FirstStartWindow? _firstStart;
     private bool _isQuitting;
 
-    /// <param name="isCaptured">Only for checks that have to see the island.</param>
-    public SarvApp(Parts parts, SarvFolders folders, AppLog log, IDesktop desktop, bool isCaptured)
+    public SarvApp(Parts parts, SarvFolders folders, AppLog log, IDesktop desktop)
     {
         (_parts, _log) = (parts, log);
         _settings = new(parts.Settings, parts.Secrets, parts.Checks, folders);
@@ -33,7 +32,7 @@ internal sealed class SarvApp
         parts.Key.Shortcut = parts.Settings.Current.Shortcut;
 
         var monitor = desktop.MonitorAtPointer() ?? Monitors.All().First(m => m.IsPrimary);
-        Island = new(new(monitor, isCaptured), new(_teacher, parts.Stage, parts.Settings, desktop, Do), TimeProvider.System);
+        Island = new(new(monitor, isCaptured: false), new(_teacher, parts.Stage, parts.Settings, desktop, Do), TimeProvider.System);
 
         _icon = new(PenColours.Read(parts.Settings.Current.PenColour));
         _icon.OpenWanted += Open;
@@ -53,6 +52,9 @@ internal sealed class SarvApp
         // From here on the speech model may be loaded; before, it would end up on the slow graphics card.
         Graphics.LetTheDriverChooseAgainOnceDrawn();
     }
+
+    /// <summary>From here on a new copy may start.</summary>
+    public event Action? IsQuitting;
 
     public IslandPresenter Island { get; }
 
@@ -101,6 +103,7 @@ internal sealed class SarvApp
         }
 
         _isQuitting = true;
+        IsQuitting?.Invoke();
         _parts.Settings.Changed -= OnSettings;
         _icon.Dispose();
         _firstStart?.Window.Close();
@@ -160,11 +163,20 @@ internal sealed class SarvApp
         {
             var window = new SettingsWindow(_settings, _parts);
             window.Window.Closed += (_, _) => _settingsWindow = null;
-            window.Pages.Emptied += () =>
+            window.Pages.Emptied += isAllGone =>
             {
                 _teacher.Clear();
-                window.Window.Close();
-                GoOnWithFirstStart();
+                _firstStart?.Window.Close();
+                if (isAllGone)
+                {
+                    window.Window.Close();
+                    GoOnWithFirstStart();
+                }
+                else
+                {
+                    // What is left stands here. The first start comes when the student wants Sarv the next time.
+                    window.Show(SettingsPage.Privacy);
+                }
             };
             _settingsWindow = window;
             page ??= SettingsPage.Ai;

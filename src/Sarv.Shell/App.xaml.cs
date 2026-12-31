@@ -22,7 +22,6 @@ public partial class App : Application
         var texts = new ResourceManager().MainResourceMap.GetSubtree("Resources");
         Texts.Source = name => texts.GetValue(name).ValueAsString;
         var words = Environment.GetCommandLineArgs().Skip(1).ToArray();
-        var isCaptured = words.Contains("--visible-to-capture");
         if (words.Contains("--obey") || words is ["--test-island", ..])
         {
             UnhandledException += (_, e) => Console.Error.WriteLine(e.Exception);
@@ -32,24 +31,25 @@ public partial class App : Application
         switch (words)
         {
             case ["--test-island", ..]:
-                _running.Add(new TestIsland(new(Monitors.All().Single(m => m.IsPrimary), isCaptured)));
+                // The only way to an island that can be in a picture.
+                _running.Add(new TestIsland(new(Monitors.All().Single(m => m.IsPrimary), isCaptured: words.Contains("--visible-to-capture"))));
                 break;
             case ["--test-windows", ..]:
                 _running.Add(new TestWindows());
                 break;
             case ["--demo", ..]:
-                _running.Add(new Demo(isCaptured, words.Contains("--obey")));
+                _running.Add(new Demo(words.Contains("--obey")));
                 break;
             default:
                 // Another folder is for checks, so that they never touch what the student has.
                 StartForStudent(words is ["--folder", var folder, ..]
                     ? new(Path.Combine(folder, "private"), Path.Combine(folder, "saved"))
-                    : SarvFolders.Real, isCaptured, words.Contains("--obey"));
+                    : SarvFolders.Real, words.Contains("--obey"));
                 break;
         }
     }
 
-    private void StartForStudent(SarvFolders folders, bool isCaptured, bool obeys)
+    private void StartForStudent(SarvFolders folders, bool obeys)
     {
         var thread = DispatcherQueue.GetForCurrentThread();
         SarvApp? app = null;
@@ -79,7 +79,21 @@ public partial class App : Application
             return;
         }
 
-        app = new(Parts.StandIns(settings), folders, log, new RealDesktop(), isCaptured);
+        try
+        {
+            app = new(Parts.StandIns(settings), folders, log, new RealDesktop());
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            // Without this it would run on unseen, and every later start would only call this one.
+            log.Fault(e);
+            single.Dispose();
+            PInvoke.MessageBox(default, Texts.Get(Text.CannotStart), Texts.Get(Text.TrayName), MESSAGEBOX_STYLE.MB_ICONERROR | MESSAGEBOX_STYLE.MB_SETFOREGROUND);
+            Exit();
+            return;
+        }
+
+        app.IsQuitting += single.Dispose;
         _running.AddRange([single, app]);
         app.GoOnWithFirstStart();
         if (obeys)

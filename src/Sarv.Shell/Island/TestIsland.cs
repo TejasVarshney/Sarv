@@ -93,6 +93,10 @@ internal sealed class TestIsland
             case "scale":
                 _window.MoveTo(_window.Monitor with { Scale = Number(words[1]) });
                 break;
+            case "monitor":
+                // As if it were a smaller one.
+                _window.MoveTo(_window.Monitor with { Bounds = new(0, 0, Number(words[1]), Number(words[2])) });
+                break;
             case "open":
                 Show("open", isMoving: false);
                 _window.TakeKeyboard();

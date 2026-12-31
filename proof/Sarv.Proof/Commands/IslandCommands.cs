@@ -10,7 +10,7 @@ internal static class IslandCommands
     [
         new("island", "[window|motion]", "Check the island's window by measurement, or one half of it (about 40 s)", true,
             Now(typed => IslandProof.Run(typed.FirstOrDefault()))),
-        new("island --pictures", "[1|1.25|2]", "Save a picture of every state of the island, for all scalings or one (about 20 s each)", true,
+        new("island --pictures", "[1|1.25|2|small]", "Save a picture of every state of the island, for all scalings or one (about 20 s each)", true,
             Now(typed => IslandPictures.Run(typed.FirstOrDefault()))),
         new("island --windows", "", "Save pictures of the settings and the first start (about 30 s)", true, Now(_ => WindowPictures.Run())),
         new("island --demo", "", "Lead the app through every state of the island, also in full screen and with the keyboard (about 60 s)", true,

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.UI.Dispatching;
 using Sarv.Core.Ai;
 using Sarv.Core.Listening;
@@ -8,6 +9,8 @@ using Sarv.Core.Teaching;
 using Sarv.Fakes;
 using Sarv.Shell.Island;
 using Sarv.Shell.Logic;
+using Windows.Win32;
+using Windows.Win32.Foundation;
 
 namespace Sarv.Shell;
 
@@ -34,11 +37,11 @@ internal sealed class Demo
     private double _time;
     private int _at;
 
-    public Demo(bool isCaptured, bool obeys)
+    public Demo(bool obeys)
     {
         var parts = new Parts(_key, _microphone, _recognizer, _screen, new FakeElementFinder(), _speaker, _stage, _tutor, _settings, new FakeSecretStore(), new FakeAiChecks());
         var folder = Path.Combine(AppContext.BaseDirectory, "demo");
-        App = new(parts, new(folder, folder), new(Path.Combine(folder, "log.txt"), TimeProvider.System), new RealDesktop(), isCaptured);
+        App = new(parts, new(folder, folder), new(Path.Combine(folder, "log.txt"), TimeProvider.System), new RealDesktop());
         _teacher = App.Teacher;
         _steps = Steps();
 
@@ -70,6 +73,7 @@ internal sealed class Demo
     [
         ("dot", () =>
         {
+            _voice.Stop();
             _teacher.Stop();
             _teacher.Clear();
         }),
@@ -99,7 +103,7 @@ internal sealed class Demo
         ("open", () =>
         {
             _stage.Hidden = false;
-            App.Island.Open();
+            App.Island.OpenOnly();
         }),
         ("without-captions", () =>
         {
@@ -187,6 +191,17 @@ internal sealed class Demo
             case ["click"]:
                 App.Island.Click();
                 break;
+            case ["button", var name]:
+                var at = App.Island.WhereIs(Enum.Parse<IslandAction>(name));
+                return FormattableString.Invariant($"{at?.X:F0} {at?.Y:F0}");
+            case ["type", .. var words]:
+                App.Island.Typed = string.Join(' ', words);
+                break;
+            case ["typed"]:
+                return App.Island.Typed;
+            case ["go-to", var window]:
+                // As when the student clicks another window. Only the program in front may do this.
+                return PInvoke.SetForegroundWindow((HWND)nint.Parse(window, CultureInfo.InvariantCulture)) ? "yes" : "no";
             case ["focused"]:
                 return App.Island.Focused();
             default:

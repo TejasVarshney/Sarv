@@ -46,7 +46,7 @@
   <data name="PenViolet" xml:space="preserve"><value>Violet</value></data>
   <data name="NotSaved" xml:space="preserve"><value>This change could not be saved. {0}</value></data>
   <data name="YourAi" xml:space="preserve"><value>your AI</value></data>
-  <data name="WhatIsSent" xml:space="preserve"><value>When you hold the key or send a typed question, {0} gets a picture of the screen under your pointer, your question as text, your level, and what is already drawn. Password fields are blacked out first. Nothing is sent at any other time.</value></data>
+  <data name="WhatIsSent" xml:space="preserve"><value>When you hold the key or send a typed question, {0} gets a picture of the screen under your pointer, your question as text, your level, what is already drawn, and which part of the last answer you heard. Password fields are blacked out first. The Test button sends a small built-in picture. Nothing is sent at any other time.</value></data>
   <data name="AiReady" xml:space="preserve"><value>Ready</value></data>
   <data name="AiChecking" xml:space="preserve"><value>Checking…</value></data>
   <data name="AiNotReachable" xml:space="preserve"><value>It can't be reached right now. {0}</value></data>
@@ -165,4 +165,5 @@
   <data name="SettingsHeldTitle" xml:space="preserve"><value>Sarv</value></data>
   <data name="KeyNotSaved" xml:space="preserve"><value>Windows did not store the key. Try again.</value></data>
   <data name="KeyNotRemoved" xml:space="preserve"><value>Windows did not remove the key. Try again, or remove it in Windows' Credential Manager.</value></data>
+  <data name="CannotStart" xml:space="preserve"><value>Sarv could not start. Start it again. If that does not help, restart the PC.</value></data>
 </root>
