@@ -56,7 +56,8 @@ public sealed class DrawingStageTests : IDisposable
         Eventually(() => Shown(Left) is [{ SinceStart.TotalSeconds: > 0.2 }]);
         Assert.False(drawing.IsCompleted);
         Advance(5);
-        await drawing.WaitAsync(Long);
+        Eventually(() => drawing.IsCompleted);
+        await drawing;
         var item = Assert.Single(_stage.Items);
         Assert.Equal((answer, (ScriptCommand)C, (ScriptCommand)C, DrawnState.Visible), (item.Answer, item.Command, item.AsMade, item.State));
         Assert.True(_stage.HasDrawings);
@@ -179,7 +180,8 @@ public sealed class DrawingStageTests : IDisposable
         var drawing = _stage.DrawAsync(second, C, default);
         Eventually(() => _stage.Items.Count == 2);
         _stage.Remove(second);
-        await drawing.WaitAsync(Long);
+        Eventually(() => drawing.IsCompleted);
+        await drawing;
         Assert.Equal([first], _stage.Items.Select(i => i.Answer));
     }
 
@@ -193,7 +195,8 @@ public sealed class DrawingStageTests : IDisposable
         Advance(0.1);
         var clock = Stopwatch.StartNew();
         cancel.Cancel();
-        await drawing.WaitAsync(Long);
+        Eventually(() => drawing.IsCompleted);
+        await drawing;
         Assert.InRange(clock.ElapsedMilliseconds, 0, 50);
 
         // The clock stands still, and yet the whole drawing is there.
@@ -231,7 +234,8 @@ public sealed class DrawingStageTests : IDisposable
         _stage.Clear();
         Assert.False(_stage.HasDrawings);
         Assert.Empty(_stage.Items);
-        await drawing.WaitAsync(Long);
+        Eventually(() => drawing.IsCompleted);
+        await drawing;
         Eventually(() => Advanced(0.05) && Shown(Left).Count == 0 && Canvas(Left).Forgotten.Count == 1);
     }
 
@@ -256,7 +260,8 @@ public sealed class DrawingStageTests : IDisposable
         Eventually(() => _stage.Items.Count == 2);
         Assert.False(second.IsCompleted);
         Advance(5);
-        await second.WaitAsync(Long);
+        Eventually(() => second.IsCompleted);
+        await second;
         Assert.Empty(Shown(Left));
         _stage.Hidden = false;
         Eventually(() => Advanced(0.05) && Shown(Left) is [{ Opacity: 1 }, { Opacity: 1 }]);
@@ -382,7 +387,8 @@ public sealed class DrawingStageTests : IDisposable
         var drawing = _stage.DrawAsync(Begin(), C, default);
         Eventually(() => Shown(Left).Count == 1);
         _stage.Dispose();
-        await drawing.WaitAsync(Long);
+        Eventually(() => drawing.IsCompleted);
+        await drawing;
         Assert.All(Canvases, c => Assert.True(c.IsDisposed));
         _stage.Clear();
         await _stage.DrawAsync(Begin(), C, default).WaitAsync(Long);
@@ -431,10 +437,12 @@ public sealed class DrawingStageTests : IDisposable
         return true;
     }
 
-    private static bool Soon(Func<bool> done)
+    private bool Soon(Func<bool> done)
     {
         for (var clock = Stopwatch.StartNew(); clock.Elapsed < Long; Thread.Sleep(2))
         {
+            // A timer that was set too late rings at once on a real clock. This clock has to be told.
+            Advance(0);
             if (done())
             {
                 return true;
@@ -444,7 +452,7 @@ public sealed class DrawingStageTests : IDisposable
         return false;
     }
 
-    private static void Eventually(Func<bool> done) => Assert.True(Soon(done), "It did not happen within 5 s.");
+    private void Eventually(Func<bool> done) => Assert.True(Soon(done), "It did not happen within 5 s.");
 
     /// <summary>A screen that cannot be read, so that only the windows count.</summary>
     private sealed class NoFrames : IFrameSource
