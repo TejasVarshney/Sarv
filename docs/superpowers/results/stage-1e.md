@@ -2,6 +2,7 @@
 
 Measured on 2026-12-31 on the owner's laptop: Windows 11, 1920x1200 at 125% and 165 Hz, Intel graphics driving the screen,
 plus an RTX 5050. Numbers are as measured, failures included. Unless it says otherwise they come from the final code.
+The times for speech on the two graphics cards and the look at stage 0's overlay are from an earlier run of the same day.
 
 Shell tests: 139 of 139 pass. The whole solution builds without warnings, and all 473 of its tests pass.
 
@@ -65,9 +66,10 @@ Shell tests: 139 of 139 pass. The whole solution builds without warnings, and al
 | Nothing going on | 0.19% of one core at the end of the run, 0.13% at its start; goal below 1% | Pass |
 | Memory of its own | 91 MB, without the speech model; goal 250 | Pass |
 
-The idle load first came out between 0.62 and 2.18%, twice above the goal. The cause was the demo itself: its timer for a
-pretended voice went on after the voice. Windows' processor times are also too coarse for this (steps of 15.6 ms), so the
-check now counts processor cycles, and measures at the start and at the end.
+The idle load first came out between 0.62 and 2.18%, twice above the goal. Two things were wrong with that check: the
+demo's timer for a pretended voice went on after the voice, and Windows' processor times are too coarse (steps of
+15.6 ms). Both were changed together, so which of them caused the high readings was not measured. The check now counts
+processor cycles, at the start of the run and at the end.
 
 **Faults this found**
 
@@ -109,6 +111,8 @@ Left as they are:
 - A saved model or voice that no longer exists looks like the first one in the list.
 - When `first-start.txt` cannot be read, some cards come again, and the last one switches "Start with Windows" on again.
 - A second start while the message about held settings is open does nothing.
+- A click on the opened details of a problem closes them, because it counts as a click on the island to type. Seen in the
+  code, not tried. The details can be opened again, and then copied. Better settled in part B.
 
 ## Settings
 
@@ -146,6 +150,8 @@ and cards in light and dark (`Sarv.Proof island --windows`, 38) were looked at.
 - The first start with a real microphone, real keys and a real AI. All parts but the settings file are stand-ins until part B.
 - "Delete everything" was tested on folders of its own, never on the owner's.
 - High contrast themes, and Windows 10.
+- No picture shows a message after a click gave it a text box. The microphone messages look the same, but a long message
+  with its buttons below the text box was never seen.
 
 ## Decisions the plan did not settle
 
@@ -181,6 +187,20 @@ What was decided, why, and what it costs if it was wrong.
 - "Open" on the icon and a second start take the keyboard like a click on the pill: it is the student's own act, and the only way without a mouse — cost if wrong: their window loses the keyboard until they press Esc.
 - Ten of the review's minor points were fixed with the important ones, because they told the student something untrue, broke the plan's word, or were one line in code that was being changed anyway — cost if wrong: more change than was asked for.
 
+What the reviewer set aside, and what holds:
+
+- Pause does not show on the island and does not stop typed questions: a typed question is the student's own act, and the
+  icon shows the pause — cost if wrong: one more state on the island.
+- "Your AI isn't connected" offers no Retry after connecting: the plan's table has only Connect; the student asks again —
+  cost if wrong: one button.
+- The talk key works on the other cards of the first start once the age is known: the plan forbids it only before that —
+  cost if wrong: one flag.
+- The line in a full-screen app opens when the pointer rests on it: stays as decided above — cost if wrong: one case.
+- Whether a minimised settings window comes back when it is asked for again was not tried — cost if wrong: one line.
+- Save, the entry in Windows' start-up list, getting the speech model, and letting the AI forget its conversation on
+  "Delete everything" belong to part B; a PIN or a parent's proof to stage 5.
+- Real clicks, real apps, a second monitor, Narrator and the look need a person; see "Not tested" and "For the owner".
+
 ## For part B
 
 - `Parts.StandIns` is the one place to replace. `SarvApp.Do` has an empty case for Save.
@@ -189,6 +209,8 @@ What was decided, why, and what it costs if it was wrong.
 - `AppLog` keeps the fixed words before the first ": " of what the core and other parts write to `Trace`. Nobody may put
   text of the student's before that colon. The AI branch does: `Tutor.cs` writes "A line of an answer was skipped, because
   {Reason}: …", and the reason can hold a word of the answer.
+- `ScreenTurn` (not mine to change) quietly uses a file of its own when `SARV_MODELS` is missing. In `Shared`, replace
+  `?? Path.GetTempPath()` with `?? throw new InvalidOperationException("Run . .\\tools\\dev.ps1 first: without SARV_MODELS the screen turn is not shared.")`.
 - `TalkKey` should say nothing while paused; the icon sets `Paused`.
 
 ## For the owner
