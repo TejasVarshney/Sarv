@@ -37,6 +37,12 @@
     <PackageReference Include="Microsoft.Windows.CsWin32" PrivateAssets="all" />
     <PackageReference Include="Microsoft.WindowsAppSDK" />
   </ItemGroup>
+  <ItemDefinitionGroup>
+    <!-- Otherwise the libraries would be built once more for the other build, at the same time and into the same files. -->
+    <ProjectReference>
+      <GlobalPropertiesToRemove>WithStandIns</GlobalPropertiesToRemove>
+    </ProjectReference>
+  </ItemDefinitionGroup>
   <ItemGroup>
     <ProjectReference Include="..\Sarv.AI\Sarv.AI.csproj" />
     <ProjectReference Include="..\Sarv.Core\Sarv.Core.csproj" />

@@ -10,10 +10,17 @@ namespace Sarv.Proof;
 /// <summary>Draws into a PNG file instead of on the screen.</summary>
 internal static class PictureFile
 {
-    public static unsafe CapturedFrame Load(string path)
+    public static CapturedFrame Load(string path)
+    {
+        using var file = File.OpenRead(path);
+        return Load(file);
+    }
+
+    /// <summary>In memory only: what is in it may be the owner's screen.</summary>
+    public static unsafe CapturedFrame Load(Stream png)
     {
         using var factory = new IWICImagingFactory();
-        using var decoder = factory.CreateDecoderFromFileName(path);
+        using var decoder = factory.CreateDecoderFromStream(png, DecodeOptions.CacheOnLoad);
         using var page = decoder.GetFrame(0);
         using var plain = factory.CreateFormatConverter();
         plain.Initialize(page, Vortice.WIC.PixelFormat.Format32bppBGR, BitmapDitherType.None, null!, 0, BitmapPaletteType.Custom);

@@ -3,6 +3,7 @@ using Sarv.AI.AnthropicApi;
 using Sarv.AI.ClaudeCode;
 using Sarv.AI.Codex;
 using Sarv.AI.Tutoring;
+using Sarv.Core.Geometry;
 using Sarv.Core.Listening;
 using Sarv.Core.Scenes;
 using Sarv.Core.Seeing;
@@ -35,17 +36,20 @@ internal sealed record Parts(
     /// </summary>
     /// <param name="key">In place of the keyboard, for measuring.</param>
     /// <param name="microphone">In place of the real one, for measuring.</param>
-    public static Parts Real(SarvFolders folders, ISettingsStore settings, ITalkKey? key = null, IMicrophone? microphone = null)
+    /// <param name="open">Opens the pictures of a monitor, for counting how often that happens.</param>
+    public static Parts Real(
+        SarvFolders folders, ISettingsStore settings, ITalkKey? key = null, IMicrophone? microphone = null, Func<MonitorInfo, IFrameSource>? open = null)
     {
         var time = TimeProvider.System;
+        open ??= m => new GraphicsCaptureFrameSource(m);
         var speech = new SpeechFiles(folders.Models, Environment.GetEnvironmentVariable("SARV_MODELS"));
         var secrets = new CredentialStore(folders.SecretPrefix);
         var windows = new WindowTracker();
-        var stage = new DrawingStage(windows, m => new GraphicsCaptureFrameSource(m), settings, time);
+        var stage = new DrawingStage(windows, open, settings, time);
         var tutor = new Tutor([new ClaudeCodeConnection(folders.Private), new CodexConnection(folders.Private), new AnthropicConnection(secrets)], settings);
         return new(
             key ?? new TalkKey { Paused = true }, microphone ?? new Microphone(), new SpeechModelHost(speech.Find, settings, time),
-            new ScreenReader(() => stage.InSight, m => new GraphicsCaptureFrameSource(m), windows, time), new ElementFinder(windows), new Speaker(),
+            new ScreenReader(() => stage.InSight, open, windows, time), new ElementFinder(windows), new Speaker(),
             stage, tutor, settings, secrets, tutor, speech)
         {
             Windows = windows, Forget = tutor.ForgetAsync,

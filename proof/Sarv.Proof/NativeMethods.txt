@@ -45,3 +45,4 @@ DwmGetWindowAttribute
 CreateCompatibleBitmap
 DestroyWindow
 GetWindowThreadProcessId
+StretchBlt

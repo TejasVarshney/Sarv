@@ -1,4 +1,5 @@
 using Sarv.Proof.Island;
+using Sarv.Proof.Whole;
 using static Sarv.Proof.Commands.ProofCommand;
 
 namespace Sarv.Proof.Commands;
@@ -18,6 +19,11 @@ internal static class IslandCommands
             Now(_ => DemoProof.Run())),
         new("island --start", "", "Start the app twice, with its settings held, and quit it, in a folder of its own (about 30 s)", true,
             Now(_ => StartProof.Run())),
+        new("whole", "", "Everything together with prepared answers: sound, drawings, saving, a page that scrolls (about 75 s, speaks aloud)", true,
+            _ => WholeProof.WithoutAi()),
+        new("whole --live", "<connection> <model> [questions|scroll]", "Fifteen recorded questions about our test page to an AI, timed (uses the plan, about 5 min, speaks aloud)", true,
+            typed => WholeProof.Live(typed[0], typed[1], typed.ElementAtOrDefault(2))),
+        new("whole --idle", "", "What the app costs while nothing goes on (about 2 min)", true, _ => WholeProof.Idle()),
 
         // Started by commands that hold the turn already.
         new("island-back", "", "The window behind the island in its checks", false, Now(_ => BackWindow.Run())),

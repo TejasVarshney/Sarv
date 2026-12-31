@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using Sarv.Core.Geometry;
 using Sarv.Core.Seeing;
+using Sarv.Windows;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Gdi;
@@ -17,6 +18,9 @@ namespace Sarv.Proof;
 /// </summary>
 internal static unsafe class StageWindow
 {
+    /// <summary>In place of a seed: the plant cell, and plain paper below it.</summary>
+    public const int Plant = -1;
+
     private const int PageHeight = 6000;
     private const int LineHeight = 26;
     private static readonly WNDPROC WindowProcedure = PInvoke.DefWindowProc;
@@ -112,7 +116,7 @@ internal static unsafe class StageWindow
             Volatile.Write(ref finished, true);
         }) { IsBackground = true }.Start();
 
-        var page = MakePage(width, seed);
+        var page = seed == Plant ? PlantPage(width) : MakePage(width, seed);
         var (shown, from, to, seconds, start) = (-1, 0, 0, 0.0, TimeSpan.Zero);
         var isMoving = false;
         var clock = Stopwatch.StartNew();
@@ -190,6 +194,45 @@ internal static unsafe class StageWindow
             }
         }
 
+        return page;
+    }
+
+    /// <summary>What the window shows of the plant cell's page when it is scrolled to there.</summary>
+    public static CapturedFrame PlantAt(int position)
+    {
+        var cell = PictureFile.Load(PlantCell.File);
+        var shown = new byte[cell.Bgra.Length];
+        for (var y = 0; y < cell.Height; y++)
+        {
+            var from = Math.Min(y + position, cell.Height - 1);
+            cell.Bgra.AsSpan(from * cell.Stride, cell.Stride).CopyTo(shown.AsSpan(y * cell.Stride));
+        }
+
+        return cell with { Bgra = shown };
+    }
+
+    /// <summary>The last row of the picture is plain, and goes on below it.</summary>
+    private static HDC PlantPage(int width)
+    {
+        var cell = PictureFile.Load(PlantCell.File);
+        if (cell.Width != width)
+        {
+            throw new InvalidOperationException("The plant cell needs a window as wide as its picture.");
+        }
+
+        var screen = PInvoke.GetDC(default);
+        var page = PInvoke.CreateCompatibleDC(screen);
+        PInvoke.SelectObject(page, (HGDIOBJ)PInvoke.CreateCompatibleBitmap(screen, width, PageHeight).Value);
+        PInvoke.ReleaseDC(default, screen);
+        var format = new BITMAPINFO();
+        format.bmiHeader.biSize = (uint)sizeof(BITMAPINFOHEADER);
+        (format.bmiHeader.biWidth, format.bmiHeader.biHeight, format.bmiHeader.biPlanes, format.bmiHeader.biBitCount) = (width, -cell.Height, 1, 32);
+        fixed (byte* pixels = cell.Bgra)
+        {
+            PInvoke.StretchDIBits(page, 0, 0, width, cell.Height, 0, 0, width, cell.Height, pixels, &format, DIB_USAGE.DIB_RGB_COLORS, ROP_CODE.SRCCOPY);
+        }
+
+        PInvoke.StretchBlt(page, 0, cell.Height, width, PageHeight - cell.Height, page, 0, cell.Height - 1, width, 1, ROP_CODE.SRCCOPY);
         return page;
     }
 

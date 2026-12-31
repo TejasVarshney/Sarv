@@ -20,6 +20,11 @@
     <ProjectReference Include="..\..\src\Sarv.Overlay\Sarv.Overlay.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- How the app makes and closes its parts, for measuring them together. It needs no WinUI. -->
+    <Compile Include="..\..\src\Sarv.Shell\Parts.cs" Link="Shell\Parts.cs" />
+    <Compile Include="..\..\src\Sarv.Shell\Logic\**\*.cs" LinkBase="Shell\Logic" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- The app itself, as students get it and with stand-ins. The proof starts both as programs of their own. -->
     <ProjectReference Include="..\..\src\Sarv.Shell\Sarv.Shell.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" Private="false" />
     <ProjectReference Include="..\..\src\Sarv.Shell\Sarv.Shell.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" Private="false" AdditionalProperties="WithStandIns=true" />
