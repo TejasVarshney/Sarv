@@ -1,5 +1,5 @@
-using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
 using Sarv.Core.Listening;
 using Sarv.Core.Settings;
 using Sarv.Fakes;
@@ -71,6 +71,14 @@ internal sealed class TestWindows
                 var first = Show(new FirstStartWindow(new(_settings), _settings, _parts, _parts.MakeTeacher(gate), gate).Window);
                 Directory.Delete(_folders.Private, recursive: true);
                 return first;
+            case ["open-list"]:
+                // Lists and hints are windows of their own.
+                var list = Find<Microsoft.UI.Xaml.Controls.ComboBox>(_window!.Everything)!;
+                var hint = new Microsoft.UI.Xaml.Controls.ToolTip { Content = "Hint" };
+                Microsoft.UI.Xaml.Controls.ToolTipService.SetToolTip(list, hint);
+                hint.IsOpen = true;
+                list.IsDropDownOpen = true;
+                break;
             case ["hold"]:
                 ((FakeTalkKey)_parts.Key).Raise(TalkKeyEvent.Started);
                 break;
@@ -81,17 +89,19 @@ internal sealed class TestWindows
         return "done";
     }
 
+    private static T? Find<T>(DependencyObject from)
+        where T : DependencyObject =>
+        from as T ?? Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(from))
+            .Select(i => Find<T>(VisualTreeHelper.GetChild(from, i))).FirstOrDefault(f => f is not null);
+
     private string Show(BoardWindow window)
     {
         window.Everything.RequestedTheme = _theme;
-        window.AppWindow.Show(activateWindow: false);
 
-        // Above the window behind it without taking the keyboard, but not above everything for good: these are ordinary
-        // windows, and one that was left open would lie over the checks of others.
-        var presenter = (OverlappedPresenter)window.AppWindow.Presenter;
-        presenter.IsAlwaysOnTop = true;
-        presenter.IsAlwaysOnTop = false;
+        // First, because when the window in front closes, Windows brings the one behind to the front, over the new one.
         _window?.Close();
+        window.AppWindow.Show(activateWindow: false);
+        window.PutAbove();
         _window = window;
         return $"{WinRT.Interop.WindowNative.GetWindowHandle(window)}";
     }

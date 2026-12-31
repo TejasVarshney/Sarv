@@ -58,6 +58,13 @@ internal sealed partial class IslandFace : UserControl
     /// <summary>The size this needs, and where it belongs. Known once <see cref="Fit"/> was called.</summary>
     public Pill Pill { get; private set; }
 
+    /// <summary>Whether the details of a problem are open. Set it before <see cref="Fit"/>.</summary>
+    public bool IsMoreOpen
+    {
+        get => More.Visibility == Visibility.Visible;
+        set => More.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private bool IsSmall => View.Kind is IslandKind.Dot or IslandKind.Line;
 
     public TextBox TextBox => Question;
@@ -73,8 +80,10 @@ internal sealed partial class IslandFace : UserControl
 
     public void Become(IslandView next)
     {
+        var keepsMore = IsMoreOpen && next.Detail == View.Detail;
         View = next;
         Fill();
+        IsMoreOpen = keepsMore;
         Fit();
     }
 
@@ -96,7 +105,7 @@ internal sealed partial class IslandFace : UserControl
     /// <summary>Shows the details of a problem, or hides them again.</summary>
     public void ShowMore()
     {
-        More.Visibility = More.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        IsMoreOpen = !IsMoreOpen;
         Resize();
         TakePlace();
         Resized?.Invoke();
@@ -138,7 +147,7 @@ internal sealed partial class IslandFace : UserControl
         Question.PlaceholderText = Texts.Get(Text.AskAnything);
         AutomationProperties.SetName(Question, Question.PlaceholderText);
         Asking.Visibility = view.HasTextBox ? Visibility.Visible : Visibility.Collapsed;
-        More.Visibility = Visibility.Collapsed;
+        IsMoreOpen = false;
         Detail.Text = view.Detail ?? "";
     }
 

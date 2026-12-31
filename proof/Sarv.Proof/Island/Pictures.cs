@@ -50,13 +50,16 @@ internal static class Pictures
 
         var around = new RectD(seen.X - invisibleFrame, seen.Y - invisibleFrame, seen.Width + (2 * invisibleFrame), seen.Height + (2 * invisibleFrame));
         using var capture = new ScreenCapture(m => new GraphicsCaptureFrameSource(m));
-        if (!IsOurs(around, back, window) || Take(capture, back, window, monitor, seen, 0) is not { } crop || !IsOurs(around, back, window))
+        if (!IsInFront() || Take(capture, back, window, monitor, seen, 0) is not { } crop || !IsInFront())
         {
             return false;
         }
 
         crop.Save(path);
         return true;
+
+        // The window behind is ours as well, but a picture of it is no picture of this window.
+        bool IsInFront() => IsOurs(seen, window, window) && IsOurs(around, back, window);
     }
 
     /// <returns>Null when a window that is not ours is in the way.</returns>

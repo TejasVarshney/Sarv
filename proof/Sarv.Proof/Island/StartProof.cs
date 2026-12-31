@@ -21,9 +21,16 @@ internal static class StartProof
         var startUp = StartUpList();
         string[] words = ["--folder", folder, "--obey"];
 
+        using (var back = new BackWindow.Remote())
         using (var app = new RemoteSarv(words))
         {
             var windows = app.Ask("windows").Split(' ');
+            Thread.Sleep(700);
+            var first = nint.Parse(windows[2]);
+            var isAbove = IslandNative.VisiblePart(first) is { } place && Pictures.IsOurs(place, first, first);
+            report.Check("first-in-front", isAbove, $"another program's window has the front; the first start is above it at every point: {isAbove}");
+            var seen = IslandNative.WindowsOf(app.ProcessId);
+            report.Check("out-of-pictures", seen.Count >= 2 && seen.All(w => w.IsLeftOut), $"{seen.Count(w => w.IsLeftOut)} of {seen.Count} windows of the app are left out of pictures");
             report.Check("first-start", windows[2] != "0" && app.Ask("settings") == "NotAsked False", $"asks who uses Sarv: {windows[2] != "0"}; settings: {app.Ask("settings")}");
             report.Check("quit-early", Quits(app), "ends when told to, in the middle of the first start");
         }

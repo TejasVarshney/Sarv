@@ -81,6 +81,34 @@ internal static class IslandNative
         return 0;
     }
 
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(nint window);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowDisplayAffinity(nint window, out uint affinity);
+
+    [DllImport("user32.dll", EntryPoint = "GetClassNameW", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(nint window, System.Text.StringBuilder name, int length);
+
+    /// <summary>Every window of this program that can be seen, and whether pictures of the screen leave it out.</summary>
+    public static List<(nint Window, string Class, bool IsLeftOut)> WindowsOf(int process)
+    {
+        const uint excludedFromCapture = 0x11;
+        var found = new List<(nint, string, bool)>();
+        for (var window = FindWindowEx(0, 0, null, null); window != 0; window = FindWindowEx(0, window, null, null))
+        {
+            GetWindowThreadProcessId(window, out var owner);
+            if (owner == process && IsWindowVisible(window) && VisiblePart(window) is { Width: > 1, Height: > 1 })
+            {
+                var name = new System.Text.StringBuilder(256);
+                _ = GetClassName(window, name, name.Capacity);
+                found.Add((window, name.ToString(), GetWindowDisplayAffinity(window, out var affinity) && affinity == excludedFromCapture));
+            }
+        }
+
+        return found;
+    }
+
     [DllImport("dwmapi.dll")]
     private static extern int DwmGetWindowAttribute(nint window, int what, out Rect value, int size);
 

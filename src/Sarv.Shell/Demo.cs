@@ -191,6 +191,11 @@ internal sealed class Demo
             case ["click"]:
                 App.Island.Click();
                 break;
+            case ["more"]:
+                App.Island.ShowMore();
+                break;
+            case ["details"]:
+                return $"{App.Island.ShowsMore}";
             case ["button", var name]:
                 var at = App.Island.WhereIs(Enum.Parse<IslandAction>(name));
                 return FormattableString.Invariant($"{at?.X:F0} {at?.Y:F0}");

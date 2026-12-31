@@ -32,7 +32,7 @@ internal sealed class SarvApp
         parts.Key.Shortcut = parts.Settings.Current.Shortcut;
 
         var monitor = desktop.MonitorAtPointer() ?? Monitors.All().First(m => m.IsPrimary);
-        Island = new(new(monitor, isCaptured: false), new(_teacher, parts.Stage, parts.Settings, desktop, Do), TimeProvider.System);
+        Island = new(new(monitor), new(_teacher, parts.Stage, parts.Settings, desktop, Do), TimeProvider.System);
 
         _icon = new(PenColours.Read(parts.Settings.Current.PenColour));
         _icon.OpenWanted += Open;
@@ -70,7 +70,7 @@ internal sealed class SarvApp
     {
         if (_firstStart is { } open)
         {
-            open.Window.Activate();
+            open.Window.ComeToFront();
             return true;
         }
 
@@ -82,7 +82,7 @@ internal sealed class SarvApp
 
         _firstStart = new(logic, _settings, _parts, _teacher, _gate);
         _firstStart.Window.Closed += (_, _) => _firstStart = null;
-        _firstStart.Window.Activate();
+        _firstStart.Window.ComeToFront();
         return true;
     }
 
@@ -155,7 +155,7 @@ internal sealed class SarvApp
         // Settings make sense once the first start has asked who uses Sarv.
         if (_firstStart is not null || (_parts.Settings.Current.Age == AgeBand.NotAsked && GoOnWithFirstStart()))
         {
-            _firstStart?.Window.Activate();
+            _firstStart?.Window.ComeToFront();
             return;
         }
 
@@ -187,6 +187,6 @@ internal sealed class SarvApp
             _settingsWindow.Show(wanted);
         }
 
-        _settingsWindow.Window.Activate();
+        _settingsWindow.Window.ComeToFront();
     }
 }

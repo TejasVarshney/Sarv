@@ -28,11 +28,13 @@ public partial class App : Application
             Trace.Listeners.Add(new TextWriterTraceListener(Console.Error));
         }
 
+        // Only the test modes know this switch.
+        OutOfPictures.IsOff = words is ["--test-windows" or "--test-island", ..] && words.Contains("--visible-to-capture");
+        OutOfPictures.WatchThisThread();
         switch (words)
         {
             case ["--test-island", ..]:
-                // The only way to an island that can be in a picture.
-                _running.Add(new TestIsland(new(Monitors.All().Single(m => m.IsPrimary), isCaptured: words.Contains("--visible-to-capture"))));
+                _running.Add(new TestIsland(new(Monitors.All().Single(m => m.IsPrimary))));
                 break;
             case ["--test-windows", ..]:
                 _running.Add(new TestWindows());

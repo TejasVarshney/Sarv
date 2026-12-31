@@ -129,6 +129,17 @@ public sealed class WindowTrackerTests : IDisposable
         Assert.DoesNotContain(Left, tracker.Ours());
     }
 
+    /// <summary>A picture shows the student's page beneath it, so it covers nothing there.</summary>
+    [Fact]
+    public void A_window_of_ours_that_is_left_out_of_pictures_is_not_in_it()
+    {
+        using var tracker = new WindowTracker();
+        var window = _windows.Open(Left);
+        Assert.Contains(Left, tracker.Ours());
+        _windows.LeaveOutOfPictures(window);
+        Assert.DoesNotContain(Left, tracker.Ours());
+    }
+
     [Fact]
     public void A_hidden_window_of_ours_is_not_in_it()
     {

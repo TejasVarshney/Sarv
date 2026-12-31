@@ -205,6 +205,22 @@ internal static class DemoProof
         report.Check("message-typing", box == "True" && typing == "Ask anything…", $"a click on \"I didn't catch that\" gives a text box: {box}; the keyboard is in: {typing}");
         Press(0x1B);
 
+        // Whoever wants to copy the details needs the keyboard, and clicks on them for that.
+        app.Ask("step dot");
+        WaitFor(app, "Dot|Idle||");
+        app.Ask("step unknown");
+        WaitFor(app, "Problem|*");
+        app.Ask("more");
+        Thread.Sleep(300);
+        var (open, low) = (app.Ask("details"), app.Where().Place.Height);
+        back.Ask("front");
+        back.Ask($"allow {app.ProcessId}");
+        app.Ask("click");
+        Thread.Sleep(600);
+        var (still, lower) = (app.Ask("details"), app.Where().Place.Height);
+        report.Check("details-stay", open == "True" && still == "True" && lower > low, $"open: {open}; after a click on them: {still}; the pill was {low:F0} px high and is {lower:F0} with the text box");
+        Press(0x1B);
+
         void Click(string step, string shown)
         {
             app.Ask($"step {step}");

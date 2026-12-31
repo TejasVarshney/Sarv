@@ -122,6 +122,11 @@ internal sealed class IslandPresenter : IDisposable
         return (pill.X + (at.X * _window.Scale), pill.Y + (at.Y * _window.Scale));
     }
 
+    /// <summary>For checks: as after a click on More.</summary>
+    public void ShowMore() => _face!.ShowMore();
+
+    public bool ShowsMore => _face?.IsMoreOpen == true;
+
     /// <summary>As after a click on the pill.</summary>
     public void Click() => _control.Click();
 
@@ -216,7 +221,11 @@ internal sealed class IslandPresenter : IDisposable
         }
 
         (_isStale, _penColour) = (false, settings.PenColour);
-        var face = new IslandFace(view, new(Colours.Parse(settings.PenColour), _meter, _window.Widest, isMoving));
+        var face = new IslandFace(view, new(Colours.Parse(settings.PenColour), _meter, _window.Widest, isMoving))
+        {
+            // Whoever clicks on the details wants to copy them, and gets the keyboard and a text box for that.
+            IsMoreOpen = _face is { IsMoreOpen: true } && view.Detail is not null && view.Detail == _face.View.Detail,
+        };
         face.Pressed += OnPressed;
         face.TextBox.Text = _draft;
         face.TextBox.SelectionStart = _draft.Length;

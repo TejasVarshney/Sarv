@@ -9,6 +9,9 @@ internal sealed record ListedWindow(long Id, RectD Bounds)
 
     public bool IsOurs { get; init; }
 
+    /// <summary>Pictures of the screen show what is below it. Asked for our own windows only.</summary>
+    public bool IsLeftOutOfPictures { get; init; }
+
     /// <summary>Clicks go through it, as with the overlays of games and recorders. The student sees what is below.</summary>
     public bool IsClickThrough { get; init; }
 
@@ -27,12 +30,12 @@ internal sealed class WindowOrder
         var counted = topFirst.Where(w => w is { IsOurs: false, IsClickThrough: false, IsCloaked: false }).ToList();
         All = [.. counted.Select(w => new WindowPlace(w.Id, w.Bounds, w.IsMinimised))];
         _shown = [.. counted.Where(w => !w.IsMinimised)];
-        Ours = [.. topFirst.Where(w => w is { IsOurs: true, IsClickThrough: false, IsCloaked: false, IsMinimised: false }).Select(w => w.Bounds)];
+        Ours = [.. topFirst.Where(w => w is { IsOurs: true, IsLeftOutOfPictures: false, IsClickThrough: false, IsCloaked: false, IsMinimised: false }).Select(w => w.Bounds)];
     }
 
     public IReadOnlyList<WindowPlace> All { get; }
 
-    /// <summary>What our own windows cover, without the drawings.</summary>
+    /// <summary>What our own windows cover in a picture of the screen, without the drawings.</summary>
     public IReadOnlyList<RectD> Ours { get; }
 
     public long? WindowAt(Pt point) => _shown.Find(w => w.Bounds.Contains(point))?.Id;

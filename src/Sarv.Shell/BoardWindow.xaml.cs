@@ -39,6 +39,7 @@ internal sealed partial class BoardWindow : Window
     public BoardWindow(string title, IReadOnlyList<BoardPage> pages, string penColour, bool canChoose)
     {
         InitializeComponent();
+        OutOfPictures.Keep(WinRT.Interop.WindowNative.GetWindowHandle(this));
         (_pages, _canChoose) = (pages, canChoose);
         Title = title;
         ExtendsContentIntoTitleBar = true;
@@ -89,6 +90,29 @@ internal sealed partial class BoardWindow : Window
 
     /// <summary>For checks that look at the lower part of a long page.</summary>
     public void ScrollToEnd() => Scroll.ChangeView(null, Scroll.ScrollableHeight, null, disableAnimation: true);
+
+    /// <summary>
+    /// The student asked for it, so it comes to the front. Windows allows that only right after a click on something of
+    /// ours; otherwise it would open below their windows, where nobody sees it.
+    /// </summary>
+    public void ComeToFront()
+    {
+        if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } small)
+        {
+            small.Restore();
+        }
+
+        Activate();
+        PutAbove();
+    }
+
+    /// <summary>Above the windows that are there now, without taking the keyboard. The next one that is clicked covers it.</summary>
+    public void PutAbove()
+    {
+        var presenter = (OverlappedPresenter)AppWindow.Presenter;
+        presenter.IsAlwaysOnTop = true;
+        presenter.IsAlwaysOnTop = false;
+    }
 
     public UIElement? Footer
     {

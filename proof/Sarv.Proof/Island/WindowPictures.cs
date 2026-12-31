@@ -60,7 +60,7 @@ internal static class WindowPictures
                     isSaved = Pictures.SaveWindow(Path.Combine(folder, $"{theme}-{name}.png"), back.Handle, window, monitor);
                 }
 
-                report.Check($"{theme} {name}", isSaved, isSaved ? "saved" : "another window was in the way");
+                report.Check($"{theme} {name}", isSaved, isSaved ? "saved" : "it was not in front, or another window was in the way");
             }
         }
 
@@ -71,6 +71,6 @@ internal static class WindowPictures
     private sealed class RemoteWindows : RemoteSarv
     {
         public RemoteWindows()
-            : base("--test-windows", "--obey") => Answer();
+            : base("--test-windows", "--obey", "--visible-to-capture") => Answer();
     }
 }

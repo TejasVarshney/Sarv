@@ -48,7 +48,10 @@ public sealed class WindowTracker : IWindowTracker
 
     public double VisibleShare(long windowId, RectD area) => Look().VisibleShare(windowId, area);
 
-    /// <summary>What our own windows cover now, without the drawings. <see cref="Changed"/> does not tell when they move.</summary>
+    /// <summary>
+    /// What our own windows cover now in a picture of the screen, without the drawings. Those that are left out of pictures
+    /// cover nothing there. <see cref="Changed"/> does not tell when they move.
+    /// </summary>
     public IReadOnlyList<RectD> Ours() => Look().Ours;
 
     /// <summary>One look at all windows, for asking several things about the same moment.</summary>
@@ -119,8 +122,7 @@ public sealed class WindowTracker : IWindowTracker
     internal static unsafe bool MayShowBelow(long id)
     {
         var window = (HWND)(nint)id;
-        uint affinity;
-        if (PInvoke.GetWindowDisplayAffinity(window, &affinity) && affinity == (uint)WINDOW_DISPLAY_AFFINITY.WDA_EXCLUDEFROMCAPTURE)
+        if (IsLeftOutOfPictures(window))
         {
             return true;
         }
@@ -138,6 +140,12 @@ public sealed class WindowTracker : IWindowTracker
             || (known.HasFlag(LAYERED_WINDOW_ATTRIBUTES_FLAGS.LWA_ALPHA) && alpha < 255);
     }
 
+    private static unsafe bool IsLeftOutOfPictures(HWND window)
+    {
+        uint affinity;
+        return PInvoke.GetWindowDisplayAffinity(window, &affinity) && affinity == (uint)WINDOW_DISPLAY_AFFINITY.WDA_EXCLUDEFROMCAPTURE;
+    }
+
     private unsafe bool IsOurs(HWND window)
     {
         uint process = 0;
@@ -152,9 +160,11 @@ public sealed class WindowTracker : IWindowTracker
         {
             if (PInvoke.IsWindowVisible(window) && !IsDesktop(window) && BoundsOf(window) is { Width: > 0, Height: > 0 } bounds)
             {
+                var isOurs = IsOurs(window);
                 windows.Add(new((nint)window, bounds)
                 {
-                    IsOurs = IsOurs(window),
+                    IsOurs = isOurs,
+                    IsLeftOutOfPictures = isOurs && IsLeftOutOfPictures(window),
                     IsClickThrough = IsClickThrough(window),
                     IsCloaked = IsCloaked(window),
                     IsMinimised = PInvoke.IsIconic(window),

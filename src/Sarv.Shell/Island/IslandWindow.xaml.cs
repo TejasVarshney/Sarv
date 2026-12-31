@@ -1,7 +1,5 @@
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Numerics;
-using System.Runtime.InteropServices;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -54,15 +52,14 @@ internal sealed partial class IslandWindow : Window
     private HWND _before;
     private HWND _students;
 
-    /// <param name="isCaptured">Only for checks that have to see the island. Students' islands are never in a picture.</param>
-    public IslandWindow(MonitorInfo monitor, bool isCaptured)
+    public IslandWindow(MonitorInfo monitor)
     {
         InitializeComponent();
         Monitor = monitor;
         _place = new(monitor.Bounds, monitor.Scale);
         _window = (HWND)WinRT.Interop.WindowNative.GetWindowHandle(this);
         _onMessage = OnMessage;
-        PrepareWindow(isCaptured);
+        PrepareWindow();
         SystemBackdrop = new NoBackdrop();
 
         var compositor = ElementCompositionPreview.GetElementVisual(Shape).Compositor;
@@ -320,14 +317,10 @@ internal sealed partial class IslandWindow : Window
         }
     }
 
-    private unsafe void PrepareWindow(bool isCaptured)
+    private unsafe void PrepareWindow()
     {
         // Before it can be seen for the first time.
-        if (!isCaptured && !PInvoke.SetWindowDisplayAffinity(_window, WINDOW_DISPLAY_AFFINITY.WDA_EXCLUDEFROMCAPTURE))
-        {
-            throw new Win32Exception(Marshal.GetLastPInvokeError(), "Windows refused to leave the island out of captures.");
-        }
-
+        OutOfPictures.Keep(_window);
         PInvoke.SetWindowSubclass(_window, _onMessage, 1, 0);
         var presenter = OverlappedPresenter.Create();
         presenter.SetBorderAndTitleBar(false, false);

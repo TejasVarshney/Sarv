@@ -35,7 +35,14 @@ internal class RemoteSarv : IDisposable
     public string Ask(string order)
     {
         _process.StandardInput.WriteLine(order);
-        return Answer();
+        var answer = Answer();
+        if (answer != "fault")
+        {
+            return answer;
+        }
+
+        Thread.Sleep(300);
+        throw new InvalidOperationException($"The app could not do '{order}'. {_complaints}");
     }
 
     public void Tell(string order) => _process.StandardInput.WriteLine(order);
