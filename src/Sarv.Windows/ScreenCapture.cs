@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using Sarv.Core.Geometry;
+using Sarv.Core.Seeing;
 using Windows.Win32;
 using Windows.Win32.Graphics.Dwm;
 using Windows.Win32.Graphics.Gdi;

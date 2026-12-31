@@ -23,5 +23,3 @@ public interface ICaptureExcludable
 {
     void SetExcludedFromCapture(bool excluded);
 }
-
-public sealed class ScreenUnavailableException(string message, Exception? inner = null) : Exception(message, inner);

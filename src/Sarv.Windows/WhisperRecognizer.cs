@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using Sarv.Core.Listening;
 using Whisper.net;
 using Whisper.net.LibraryLoader;
 
@@ -9,7 +10,7 @@ namespace Sarv.Windows;
 /// Turns speech into text on this PC with Whisper. It finds out the language by itself. It uses the graphics card
 /// where it can, and the processor otherwise.
 /// </summary>
-public sealed partial class WhisperRecognizer : IAsyncDisposable
+public sealed partial class WhisperRecognizer : ISpeechRecognizer
 {
     private const int SamplesPerSecond = 16_000;
 

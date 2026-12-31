@@ -5,6 +5,7 @@
   <Folder Name="/src/">
     <Project Path="src/Sarv.AI/Sarv.AI.csproj" />
     <Project Path="src/Sarv.Core/Sarv.Core.csproj" />
+    <Project Path="src/Sarv.Fakes/Sarv.Fakes.csproj" />
     <Project Path="src/Sarv.Ink/Sarv.Ink.csproj" />
     <Project Path="src/Sarv.Overlay/Sarv.Overlay.csproj" />
     <Project Path="src/Sarv.Shell/Sarv.Shell.csproj" />

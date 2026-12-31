@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Numerics;
 using Sarv.Core.Geometry;
+using Sarv.Core.Seeing;
 using Sarv.Core.Tracking;
 using Sarv.Overlay;
 using Sarv.Windows;

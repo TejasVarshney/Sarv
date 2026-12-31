@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Sarv.Core.Geometry;
+using Sarv.Core.Seeing;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
 
