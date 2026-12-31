@@ -10,6 +10,8 @@ The self-running proofs were then repeated on the fixed
 code; where both runs are given, the second is the later one. The owner's checks were made before the fixes unless a
 row says "final code".
 
+Decisions the plan did not settle, and small problems left for later, are in [stage-0-decisions.md](stage-0-decisions.md).
+
 ## Summary
 
 | Proof | Goal | Measured | Result | Decision |
@@ -17,7 +19,7 @@ row says "final code".
 | See-through overlay | 95% of frame gaps within 17.5 ms; clicks pass through; never takes focus | 6.7 ms; 9 of 9; focus unchanged | Pass, also by the owner | Win32 window with DirectComposition; no fallback needed |
 | Screen capture without the drawings | Clean every time, in 80 ms or less, no flicker | 400 of 400 clean in two runs, longest 35 ms | Pass, also by the owner | Windows Graphics Capture instead of desktop duplication |
 | Following a scrolling page | On its spot within 100 ms, never on the wrong thing | Self-test 12 of 12, longest 62 ms; owner's browser 49, PDF 18, code editor 51 ms | Self-test pass. By the owner, on the final code: browser and PDF pass, **code editor fail** (faint at 17 of 25 stops) | It never rests on a wrong place any more, but fades too often in code editors. The owner decided to leave it for now |
-| Clear button (added at the owner's request) | One click removes every drawing; never takes the keyboard; never in a capture | All six tests pass on a real window, with clicks sent to it as messages | Pass; a real click by the owner is **still to be done** | A small window of its own, top centre, shown while anything is drawn |
+| Clear button (added at the owner's request) | One click removes every drawing; never takes the keyboard; never in a capture | All six tests pass on a real window, with clicks sent to it as messages | Pass, also by the owner with a real click | A small window of its own, top centre, shown while anything is drawn |
 | Drawing by hand | Looks hand-drawn, Hindi correct | Owner: "can be better but we can take it"; Hindi correct | Pass | Keep the engine, improve the look |
 | Claude Code connection | Unmodified, tools off, cancel works | Works on 2.1.358; cancel in under 10 ms | Pass | Keep one process running per conversation |
 | Speech to text | Words accepted by the owner, 800 ms or less on the graphics card | 709 to 789 ms; accepted 5 of 5 | Pass; 16.2 s without a graphics card | `ggml-large-v3-turbo-q5_0.bin` |
@@ -130,7 +132,7 @@ positions, so every stop can be checked exactly.
 | Check | Goal | Measured | Result |
 |---|---|---|---|
 | Hindi letters joined correctly, finished and half-written | No broken letters | Checked in rendered pictures of क्षेत्र, हिन्दी, केंद्रक, प्रकाश संश्लेषण | Pass |
-| Owner: looks hand-drawn | Yes | "sure but it can be better but we can take it" | Pass, improve in stage 1 |
+| Owner: looks hand-drawn | Yes | "sure but it can be better but we can take it"; asked again with the Clear button: "yes" | Pass, improve in stage 1 |
 | Owner: Hindi correct, also while being written | Yes | "yes" | Pass |
 
 ## Understanding speech
