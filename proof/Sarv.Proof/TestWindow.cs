@@ -92,6 +92,21 @@ internal static class TestWindow
         }
     }
 
+    /// <summary>
+    /// Over all ordinary windows, but not over those that always stay on top. Windows does not give the front to a program
+    /// that the owner did not start, so asking for it is not enough while another program has it.
+    /// </summary>
+    private static void PutAbove(nint window)
+    {
+        const uint noSizeNoMoveNoActivate = 0x1 | 0x2 | 0x10;
+        const nint topmost = -1, notTopmost = -2;
+        SetWindowPos(window, topmost, 0, 0, 0, 0, noSizeNoMoveNoActivate);
+        SetWindowPos(window, notTopmost, 0, 0, 0, 0, noSizeNoMoveNoActivate);
+    }
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
+
     public static unsafe int Run(TestPicture picture)
     {
         HWND window;
@@ -115,6 +130,7 @@ internal static class TestWindow
 
         PInvoke.ShowWindow(window, picture == TestPicture.PlantCell ? SHOW_WINDOW_CMD.SW_SHOW : SHOW_WINDOW_CMD.SW_SHOWMAXIMIZED);
         PInvoke.SetForegroundWindow(window);
+        PutAbove(window);
 
         var bringToFront = false;
         var finished = false;
@@ -181,6 +197,7 @@ internal static class TestWindow
                 Volatile.Write(ref bringToFront, false);
                 PInvoke.BringWindowToTop(window);
                 PInvoke.SetForegroundWindow(window);
+                PutAbove(window);
                 Console.WriteLine("done");
             }
         }
