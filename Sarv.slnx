@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Sarv.Core/Sarv.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Sarv.Core.Tests/Sarv.Core.Tests.csproj" />
+  </Folder>
+</Solution>
