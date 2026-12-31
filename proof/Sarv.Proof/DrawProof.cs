@@ -15,6 +15,7 @@ internal static class DrawProof
 {
     private const int Width = 1400;
     private const int Height = 800;
+    private static readonly TimeSpan Longest = TimeSpan.FromMinutes(2);
 
     private static readonly ScriptCommand[] Commands =
     [
@@ -44,10 +45,20 @@ internal static class DrawProof
         using var overlay = new OverlayWindow(monitor);
         InkRenderer? ink = null;
         ID2D1DeviceContext? madeFor = null;
+        using var button = new ClearButton(monitor);
+        using var clicked = new ManualResetEventSlim();
+        button.Clicked += clicked.Set;
+        scene.Changed += () => (scene.Items.Count > 0 ? (Action)button.Show : button.Hide)();
         overlay.Show();
+        button.Show();
         var clock = Stopwatch.StartNew();
-        while (clock.Elapsed < TimeSpan.FromSeconds(35))
+        while (scene.Items.Count > 0 && clock.Elapsed < Longest)
         {
+            if (clicked.IsSet)
+            {
+                scene.Clear();
+            }
+
             overlay.Render(context =>
             {
                 if (madeFor != context)
@@ -63,6 +74,12 @@ internal static class DrawProof
         }
 
         ink?.Dispose();
+        if (scene.Items.Count == 0)
+        {
+            Console.WriteLine("Cleared by the button");
+            Thread.Sleep(2000); // the overlay is still there, so anything left behind would be seen
+        }
+
         Console.WriteLine("Finished");
         return 0;
     }

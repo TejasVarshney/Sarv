@@ -50,7 +50,7 @@ switch (args)
               capture --watch            Take 20 pictures slowly, so a person can look for flicker
               scroll --self-test         Follow a test page that scrolls itself, with known positions (about 30 s)
               scroll                     Follow the spot under the pointer for 30 s while a person scrolls
-              draw                       Draw one of each screen command, for a person to judge (35 s)
+              draw                       Draw one of each screen command, until a person clicks Clear (2 minutes at most)
               draw --file <png> <s>      The same drawing after <s> seconds, into a picture file
               make-picture <png>         Draw the plant cell used by the ask proof
               speech --record            Record five questions, and ask the person whether they were heard right

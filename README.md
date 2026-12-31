@@ -42,7 +42,7 @@ $proof = ".\artifacts\bin\Sarv.Proof\release\Sarv.Proof.exe"
 & $proof overlay                    # the see-through window
 & $proof capture                    # the screen without the drawings
 & $proof scroll --self-test         # following a page
-& $proof draw                       # one of each drawing
+& $proof draw                       # one of each drawing, until you click Clear
 & $proof speech                     # both speech models, needs recordings
 & $proof ask claude-sonnet-5-6      # a whole question, needs recordings; add --typed to do without
 & $proof circles claude-sonnet-5-6  # how exactly the AI circles things
@@ -61,7 +61,7 @@ if anything else is on the screen.
 | `src/Sarv.AI` | The connection to Claude Code |
 | `src/Sarv.Ink` | Hand-drawn lines and writing |
 | `src/Sarv.Windows` | Monitors, screen capture, speech to text |
-| `src/Sarv.Overlay` | The see-through drawing window |
+| `src/Sarv.Overlay` | The see-through drawing window, and the Clear button |
 | `src/Sarv.Shell` | The app |
 | `proof/Sarv.Proof` | The measurements |
 

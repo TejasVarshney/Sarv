@@ -261,6 +261,7 @@ internal static class AskProof
         private readonly ConcurrentDictionary<Guid, TimeSpan> _starts = new();
         private readonly Stopwatch _time = Stopwatch.StartNew();
         private readonly Thread _drawing;
+        private readonly ClearButton _button;
         private readonly object _gate = new();
         private Stopwatch? _sinceRelease;
         private TimeSpan _busyUntil;
@@ -272,6 +273,9 @@ internal static class AskProof
             Overlay = new OverlayWindow(monitor);
             Overlay.Render(_ => { });
             Overlay.Show();
+            _button = new ClearButton(monitor);
+            _button.Clicked += RemoveAll;
+            _scene.Changed += () => (_scene.Items.Count > 0 ? (Action)_button.Show : _button.Hide)();
             _drawing = new Thread(DrawAll) { IsBackground = true };
             _drawing.Start();
         }
@@ -298,11 +302,7 @@ internal static class AskProof
 
         public void Clear()
         {
-            lock (_gate)
-            {
-                _scene.Clear();
-            }
-
+            RemoveAll();
             Thread.Sleep(100);
         }
 
@@ -333,9 +333,19 @@ internal static class AskProof
 
         public void Dispose()
         {
+            _button.Dispose();
             _stop = true;
             _drawing.Join();
             Overlay.Dispose();
+        }
+
+        private void RemoveAll()
+        {
+            lock (_gate)
+            {
+                _scene.Clear();
+                _busyUntil = default; // the next drawing need not wait for ones that are gone
+            }
         }
 
         private void DrawAll()

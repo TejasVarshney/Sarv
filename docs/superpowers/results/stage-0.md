@@ -17,6 +17,7 @@ row says "final code".
 | See-through overlay | 95% of frame gaps within 17.5 ms; clicks pass through; never takes focus | 6.7 ms; 9 of 9; focus unchanged | Pass, also by the owner | Win32 window with DirectComposition; no fallback needed |
 | Screen capture without the drawings | Clean every time, in 80 ms or less, no flicker | 400 of 400 clean in two runs, longest 35 ms | Pass, also by the owner | Windows Graphics Capture instead of desktop duplication |
 | Following a scrolling page | On its spot within 100 ms, never on the wrong thing | Self-test 12 of 12, longest 62 ms; owner's browser 49, PDF 18, code editor 51 ms | Self-test pass. By the owner, on the final code: browser and PDF pass, **code editor fail** (faint at 17 of 25 stops) | It never rests on a wrong place any more, but fades too often in code editors. The owner decided to leave it for now |
+| Clear button (added at the owner's request) | One click removes every drawing; never takes the keyboard; never in a capture | All six tests pass on a real window, with clicks sent to it as messages | Pass; a real click by the owner is **still to be done** | A small window of its own, top centre, shown while anything is drawn |
 | Drawing by hand | Looks hand-drawn, Hindi correct | Owner: "can be better but we can take it"; Hindi correct | Pass | Keep the engine, improve the look |
 | Claude Code connection | Unmodified, tools off, cancel works | Works on 2.1.358; cancel in under 10 ms | Pass | Keep one process running per conversation |
 | Speech to text | Words accepted by the owner, 800 ms or less on the graphics card | 709 to 789 ms; accepted 5 of 5 | Pass; 16.2 s without a graphics card | `ggml-large-v3-turbo-q5_0.bin` |
@@ -239,6 +240,10 @@ Times in ms after the key is released, in the order asked. This is the first run
 
 **Drawing**
 
+- `ClearButton` (in `Sarv.Overlay`) was added at the owner's request. Call `Show` while the scene has drawings and `Hide`
+  when it has none. `Clicked` comes on the button's own thread, so hand it to the scene's thread. Stage 1's island should
+  take it over, with Undo, Hide, Save and "clear that" by voice, which do not exist yet.
+- Clear during an answer removes what is there, but the rest of that answer is still drawn. Decide whether it should be.
 - The owner accepts the hand-drawn look but wants it better.
 - Labels are put in a simple default place and can cover things. Pen width and text size ignore display scaling.
 - **Page following fades too often in code editors.** Compare the marked area in small parts, so that a box covering some
@@ -254,4 +259,3 @@ Times in ms after the key is released, in the order asked. This is the first run
 - More than one real monitor. Tests cover positions and refresh rates with stand-ins only.
 - Sleep and wake, a driver reset, a display change or a full-screen game while capture is open.
 - 150% scaling in person; 100%, 175% and 200% were tried.
-- A spreadsheet or other repeating page in a real app. Tests cover it with made-up pictures.
