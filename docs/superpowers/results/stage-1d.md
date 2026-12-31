@@ -6,10 +6,10 @@ tutor that joins them, and twenty pictures that measure how well an AI points.
 | Check | Result |
 |---|---|
 | AI tests | 237 of 237 |
-| Independent review | No critical fault, 4 important ones, all fixed, each with a test that failed first |
+| Independent review | No critical fault, 4 important ones, fixed, each with a test that failed first. One part of the first needs the change in `Teacher` named at the end |
 | Claude Code answers apart from the student's own notes (`apart claude-code`) | Pass, 1.4 s |
 | Codex answers apart from the student's own notes (`apart codex`) | Pass, 2.9 s |
-| 90% of circles right with the normal model | Pass in round 1: 93.2% of marks with a known name; 87.2% if unknown ones count as wrong |
+| 90% of circles right with the normal model | Pass in round 1: 93.2% of marks with a known name. The 5 unknown ones were looked at and are right, which makes 73 of 78, 93.6% |
 | 99% of lines readable | Pass in round 1: 100% |
 
 ## Twenty pictures
@@ -33,8 +33,10 @@ How to read this:
   finished question goes to the tutor. Speech recognition and the picture are not in it.
 - **"Marks" are circles, boxes and highlights.** Around text and things under 40 pixels, a frame 12 pixels larger is right too.
 - **"Unknown"** marks have no name we know and are not on what was asked about (Sonnet 5, Codex 3, Haiku 0).
-- **Sonnet's 5 wrong marks** were looked at. Each is on a sensible thing, but its label also names another part: the
-  grasshopper is labelled "Frog का food". The rule still counts them as wrong.
+  All eight were looked at, drawn on their pictures: each is exactly on what the answer speaks of. If they counted as wrong,
+  Sonnet would miss the goal with 87.2%.
+- **Sonnet's 5 wrong marks** were looked at too. Each is on a sensible thing. Four have a label that also names another part,
+  such as the grasshopper as "Frog का food". The fifth frames only the wrong `=`, not its line. The rule still counts all as wrong.
 - **Answers that mark nothing** are the weak spot: 5 of 60 with Sonnet, 7 with Codex, 12 with Haiku. They only speak,
   underline, or rely on an earlier mark. The plan has no goal for this. The command first had one of its own, 90%, which Haiku
   and Codex missed; it now only prints the number.
@@ -42,6 +44,27 @@ How to read this:
   frames ran across it.
 - **Length:** Sonnet gave 6.4 lines per answer, Haiku 3.5, Codex 2.5. One of the 180 answers had 11 lines instead of at most 10.
   All 180 began with speech.
+
+### What went wrong in round 1
+
+The number is that of the question. Haiku's wrong marks are real misses, except the second.
+
+| Picture | Sonnet 5.6 | Codex | Haiku 5.5 |
+|---|---|---|---|
+| cell | | | 2 no mark |
+| circuit | 2, 3 no mark | 2 no mark | 2, 3 no mark |
+| food-web | 3 wrong: grasshopper named "Frog का food" | | 3 no mark |
+| water-cycle | 3 river not marked, other things were | 1, 3 no mark | 3 no mark |
+| triangle | | 2 wrong: frame around corner A too large | 2 wrong: circle beside corner A |
+| equation | 3 wrong: its own "सही answer" beside the page's | 3 no mark | |
+| dialog | 2 no mark; 3 wrong: third selected file named "3" | | 3 no mark |
+| text-english | 2 no mark | 3 no mark | 1, 2, 3 no mark |
+| text-hindi | | 3 no mark | 2 wrong: the other sentence about ice |
+| text-mixed | 2 no mark | 2 only the word "newton (N)", unknown | 1, 2 no mark |
+| code-mistake | 1 wrong: frame around the `=` only | | 1 wrong: frame begins too far left |
+| code-right | | | 1 the asked line not marked, another was |
+| chart | | | 2 no mark |
+| map | 1 wrong: the capital's sign in the map key | 3 no mark | 3 wrong: end of the river, not its mouth |
 
 Commands: `picture-set --draw`, `picture-set <connection> <model> <name>`, `picture-set --judge <name>`. The raw answers are in
 `.tools/scratch/picture-set/r1-*.jsonl` on this PC, not in git.
