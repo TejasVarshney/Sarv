@@ -118,10 +118,10 @@ StartWithWindows.Set(on)                        // only when the student asked
 ```
 
 - `drawings` returns null while nothing is drawn. Otherwise every picture of a still screen pays about 90 ms for certainty.
-- **Our own windows must leave themselves out of pictures**, as `ClearButton` does. For the settings window this is a must: the search skips our own windows, so a box
+- **Our own windows must leave themselves out of pictures**, as all of them now do (`OutOfPictures`, part B of 1e). For the settings window this is a must: the search skips our own windows, so a box
   with an API key in it would be in the picture unless it has the keyboard.
-- `WindowTracker.Ours()` takes 0.09 ms (median; 95% within 0.4 ms) with 10 other windows open. `Changed` stays silent for our windows. The island counts with its whole
-  window, also where that is see-through.
+- `WindowTracker.Ours()` takes 0.09 ms (median; 95% within 0.4 ms) with 10 other windows open. `Changed` stays silent for our windows. Windows that are
+  left out of pictures no longer count (part B of 1e), and all of Sarv's are.
 - `IFrameSource.Recycle` is for the page follower only. `ScreenCapture` and `ScreenReader` never call it.
 - Raise nothing slow from `ITalkKey` events or `IWindowTracker.Changed`: the next event waits.
 

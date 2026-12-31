@@ -18,6 +18,18 @@ if (-not (Test-Path $Program)) {
     exit 1
 }
 
+# A program from before the last change would be tried for nothing.
+if ($Program -like "$root*") {
+    $sources = Get-ChildItem (Join-Path $root 'src'), (Join-Path $root 'skills') -Recurse -File -Include *.cs, *.xaml, *.resw, SKILL.md |
+        Where-Object { $_.FullName -notmatch '\\Sarv\.Fakes\\|\\Testing\\' }
+    $changed = ($sources | Measure-Object LastWriteTimeUtc -Maximum).Maximum
+    $built = (Get-ChildItem (Split-Path $Program -Parent) -Filter 'Sarv*.dll' | Measure-Object LastWriteTimeUtc -Maximum).Maximum
+    if ($built -lt $changed) {
+        Write-Host 'This Sarv was built before the last change. Please tell Claude in the chat.' -ForegroundColor Yellow
+        exit 1
+    }
+}
+
 function Write-Log([string]$Text) { Add-Content -Path $log -Value $Text -Encoding UTF8 }
 function Show-Step([int]$Number, [string]$Title, [int]$Minutes, [string[]]$Lines) {
     Write-Host ''

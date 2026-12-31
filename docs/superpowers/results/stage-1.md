@@ -35,6 +35,7 @@ that would be sent is compared with that page, and nothing is sent if it differs
 | Check | Goal | Measured | Result |
 |---|---|---|---|
 | Key released to first line, 5 recorded questions, twice, Sonnet 5.6 | 2.5 s in 4 of 5 | **First run 7 of 10** (2.07 to 2.96 s). After one change, 9 of 10 (2.11 to 2.58 s) | Fail, then pass; see below |
+| The same with Codex (GPT-6.1 Terra), one round of 5 while the page moves | 2.5 s in 4 of 5 | **2 of 5**: 3.55, 2.35, 2.60, 2.36, 2.65 s. The first may include the start of the agent | **Fail** |
 | First line to first sound | 300 ms | 113 to 238 ms, 8 English answers; 67 to 192 with prepared ones | Pass |
 | A drawing begins with its sentence | 300 ms | 66 of 66 in the two runs, longest 178 ms. **In the scrolling round with Codex 3 of 5 took 373 to 509 ms** | Pass with Claude Code, not with Codex |
 | Circles on the right part | 90% | 20 of 20 | Pass |
@@ -51,7 +52,8 @@ that would be sent is compared with that page, and nothing is sent if it differs
 **The first line.** Understanding speech takes about 745 ms. The picture is ready after 115 ms, at the same time. All the rest, 1.3 to 2.2 s,
 is the AI until its first line is complete. The slow ones began with long Hindi sentences, and a line can only be spoken when it
 is whole. The tutor's instructions now ask for a first sentence of at most 8 words. That was the only change between the two runs.
-It is one run each: the average went from 2.40 to 2.25 s, which could partly be chance. **The goal is met, but without much room.**
+It is one run each: the average went from 2.40 to 2.25 s, which could partly be chance. **The goal is met with Claude Code and Sonnet 5.6, but
+without much room. With Codex it is not met** in the only round there is. That matters, because Codex is the one plan that 13 to 17-year-olds may use.
 
 **Late drawings with Codex.** All three were in Hindi answers, which are only shown on this PC. Then the sentence appears at once, while the AI may still be writing
 the circle; a spoken sentence takes 0.1 to 0.2 s to begin. That would explain it, but it was not measured.
@@ -121,6 +123,21 @@ Left as they are:
 - Hindi speech output: there is no Hindi voice on this PC, so Hindi answers were only shown.
 - The entry in Windows' start-up list from the app itself. No check may write it.
 - Questions about anything but our test page.
+
+## For the main session
+
+1. The owner decides about the email address **before** the round, because its first step chooses Claude Code.
+2. After the merge, build the program for students in the folder where the owner will run the script. The script refuses a program that is older than the last change:
+
+   ```powershell
+   . .\tools\dev.ps1; dotnet build proof\Sarv.Proof -c Release
+   ```
+
+3. If Claude Code stays, run `whole --app claude-code claude-sonnet-5-6` once before the round. No real question has gone through Claude Code since it runs in its new folder.
+4. Change the comment of `IWindowTracker.Ours` in `src/Sarv.Core`. It still names the island, the settings and the buttons, which no longer count:
+
+   > What our own windows cover now in a picture of the screen, in screen pixels, but not the drawings, which cover nothing. Windows that are left out of
+   > pictures, as all of Sarv's are, do not count: the picture shows the page beneath them. `Changed` does not tell when they move.
 
 ## What stage 2 must do differently
 
