@@ -1,57 +1,63 @@
 # Stage 1b results
 
 Measured on 2026-12-31 on the owner's PC (1920x1200 at 125%, 165 Hz, Intel UHD). Three other sessions worked on it at the
-same time. The drawing stage: a better hand, labels that find room, drawings that stay on their page.
+same time. The drawing stage: a better hand, labels that find room, drawings that stay on their page. An independent
+review found 7 important faults, all fixed.
 
-| Check | Goal | Result |
+| Check, on the final code | Goal | Result |
 |---|---|---|
-| Ink tests | all | 77 of 77 |
-| Overlay tests | all | 93 of 93 |
-| Core tests, with the change to `ScrollFollower` | all | 243 of 243 |
-| `hand --time`, 40 finished drawings | 3 ms | 95% within 1.60 ms, median 1.18, longest 13.1; the first 50. Once on a busy PC 3.16: **failed** |
-| `overlay` | as in stage 0 | Pass; 95% of frames within 12.0 ms, 0.00% at rest |
-| `stage --self-test`: right place after scrolling | 12 of 12 | 12 of 12 in 7 of 10 runs, see below |
-| ... how long after the page stopped | 100 ms | longest 71 to 98 ms in those 7 runs |
-| ... drawings on the window beside it | never move | 0 changes in those 7 runs |
-| ... page moves while the AI thinks | 6 of 6 | 6 of 6 in 8 of 10 runs, 5 of 6 in two |
-| `stage --soak`: 50 still drawings, nothing else moving | under 0.5% of one core | 0.22% |
-| ... memory after a minute | within 5 MB | 0.8 MB more; 216 MB in all |
-| The same while another program moves on the screen | none set | **13 to 19% of one core**, at 20 pictures a second |
+| Ink, Overlay and Core tests | all | 77, 117 and 245, all pass; Overlay's five times in a row before that |
+| `hand --time`, 40 finished drawings | 3 ms | 95% within 1.47 ms, median 1.17, longest 11.3; the first 44 |
+| `overlay` | as in stage 0 | Pass; 95% of frames within 12.2 ms, 0.00% at rest |
+| `stage --self-test`, the last six runs: right place after scrolling | 12 of 12 | 12 of 12 each time |
+| ... how long after the page stopped | 100 ms | longest 57 to 97 ms, median 5 to 32 |
+| ... drawings on the window beside it | never move | never |
+| ... page moves while the AI thinks | 6 of 6 | 6 of 6 each time |
+| ... the next question while drawings are there | no change | none; right after a scroll during it, too |
+| `stage --soak`: 50 still drawings, **with the capture closed and the test's window tracker silent** | under 0.5% of one core | 0.34% |
+| ... memory after a minute | within 5 MB | 3.0 MB less; 500 MB in all |
+| The same with the capture open on this screen, where pictures kept coming | none set | 10 to 15% of one core |
 
-## What failed
+The 0.34% is the stage alone. The goal is **not shown** for a real capture on a screen that stands still, because this one never did.
+Why pictures kept coming is not known: with the test page over everything, 121 of 122 were the same as the one before. The
+20 a second that the soak reports are how often the stage looks, not how often they came.
 
-- **`stage --self-test`, three of ten runs failed badly** (9, 5 and 8 of 12 stops; up to 603 ms). In the last two, a settings-sized
-  window of the Sarv app, always on top, lay over the test pages. It belonged to another worktree. The first of the three was
-  not looked into while it ran; it looked the same. Under the same processor load but without that window all passed.
-  **This can happen to a student**: `IWindowTracker` leaves our own windows out, so the stage cannot know that the settings or
-  the island cover a page. A change to the contract was proposed to the main session. It is not made yet.
-- **While thinking, two rounds failed.** In the first run a window had just moved and the stage looked at an older picture; fixed, with
-  a test. In the seventh, under load, a drawing began 2 px off while the page came to rest, and was put right at once. Not fixed.
-- **`stage --soak` failed five times** before the last run. Up to 17.6% of one core went into reading pictures, because other programs
-  kept moving on this screen. The last run closes the capture and silences the test's own window tracker for the "at rest" part, so
-  0.22% is the stage alone on a still screen. Two of these runs also missed the memory goal (+7.5 and +16.3 MB; others went
-  down by up to 17.6), because every picture leaves 9 MB to clean up.
+## What failed on the way
+
+- **`stage --self-test`: 11 of 26 runs failed.** The runs with the finished code, the last six, all passed.
+  - Three (9, 5 and 8 of 12 stops, up to 603 ms): windows of the island session lay over the test pages. It had not taken the
+    shared turn, and says so. Under the same load without them, the one run made then passed. The test's tracker did not
+    know those windows. Since then the stage is told of Sarv's own windows (`IWindowTracker.Ours`) and leaves them out.
+  - Five with 5 of 6 rounds while thinking, one of them among the three above. In the first, a window had just moved and the stage
+    looked at an older picture. In the others a drawing began 1 or 2 px off while the page came to rest. Both fixed, with tests.
+  - Three with 127 to 152 ms, after drawings got smaller groups. Searching side by side fixed it.
+- **`stage --soak`: six of ten runs failed.** Five read pictures all the time or counted the test's own work (1.04 to 17.6%). Two of
+  them, and the first, also missed other goals (+7.5 and +16.3 MB; "still there" by a fault in the check).
+- **`hand --time`** once took 3.16 ms on a busy PC, over the goal.
+- **Tests:** `A_minimised_window_fades...` failed once: the made-up clock did not ring an overdue timer. `An_unplugged_monitor...` failed
+  once and showed a real fault: a new list of monitors did not always place drawings again. Both fixed. A stage 0 test of the
+  Clear button failed once in about 20 runs, because another program's window lay over the button. Commit 7457d7c has a
+  fault in a test helper; the next commit fixes it.
 
 ## What following costs
 
-Measured while a page scrolled for 15 to 18 s. The capture belongs to stage 1c.
+Measured in the last two self-tests, while a page scrolled for 15 s. The capture belongs to stage 1c.
 
 | | Capture | All the rest, with the test's own notes |
 |---|---|---|
-| New memory for each picture | 8.79 MB | 28 to 77 KB |
+| New memory for each picture | 8.79 MB | 81 to 88 KB |
 
-- The longest pause of .NET was 1.9 ms, with 44 to 66 ms of pauses in a whole run.
-- Following took 38 to 69% of one core while scrolling.
-- Each picture costs about 8 ms, nearly all of it for copying the whole screen. **For 1c:** reading only the part that is needed, or skipping
-  pictures whose changes do not touch the window, would save most of it.
+- Longest pause of .NET 2.5 ms; 33 to 37 ms of pauses in a whole run.
+- 67 to 73% of one core while a page scrolls. It was about 40% before drawings were followed apart.
 
 ## Not tested
 
 - A second real monitor, another scale, plugging a monitor in or out. Stand-ins cover these.
 - A real reset of the graphics driver. Registering for it works; that Windows then tells us is untested.
 - HDR screens. The highlight is calculated out of the picture for normal colours only.
-- The real window tracker (1c). The proofs use a small one that knows only the test pages.
+- The real window tracker (1c) and Sarv's real windows over a page. The proofs use a small tracker that knows only the test pages.
 - Real browsers and PDF readers with this stage. The pages were test windows with text.
+- That a change of windows or pages in the very moment the stage looks is never missed. This was fixed by reading the code; no test can force it.
 
 ## For the owner
 
@@ -61,6 +67,17 @@ Later, once everything is joined:
   [formulas and Hindi](pictures/hand-stage-1b-formulas.png). Is it better? Is its speed right?
 - Drag a window with drawings on it. Minimise it and bring it back. Cover it with another one.
 - Scroll a page with drawings, slowly and in jumps, and also right after asking.
+
+## Left for later
+
+- **Reading whole pictures.** Each takes 8.79 MB and about 8 ms, most of what a busy screen costs. Two ideas for the capture: read
+  only the part that is needed, or skip pictures whose changes do not touch the followed window.
+- Scrolling more than a page while the AI thinks leaves a faint drawing at its old place.
+- After Hide, scroll, Show, drawings fade in at the old place until the capture is open again.
+- A failing monitor can delay work that is due sooner by up to a second.
+- An overlay that cannot be opened is tried again on every wake, not once a second.
+- 50 drawings spread over a whole screen take about 500 MB; many separate questions with drawings left on the screen were not measured.
+- Our own windows that lay over the page when the question was asked count as part of the page in that first picture.
 
 ## Decisions the plan did not settle
 
@@ -79,7 +96,7 @@ Later, once everything is joined:
 - Task 3: Ruling: removed drawings fade out over 120 ms; HasDrawings is false at once — table says all other opacity changes take 120 ms — cost if wrong: a few lines.
 - Task 3: Ruling: the overlay opens at Begin, not at the first stroke — opening takes 50-190 ms — cost if wrong: none.
 - Task 3: Ruling: a new pen colour applies to new drawings only — cost if wrong: small.
-- Task 4: Ruling: drawings of one answer in one window are grouped as they come while the group stays under 600 px high; the plan splits larger groups per item — same limit, fewer searches — cost if wrong: one condition.
+- Task 4: Ruling: drawings of one answer in one window are grouped as they come while the group stays under 600 px high; the plan splits larger groups per item — same limit, fewer searches — cost if wrong: one condition. **Replaced below.**
 - Task 4: Ruling: a finished highlight is calculated out of the picture instead of being left out — it covers all it marks, so on a fixed bar it left with the page (test) — cost if wrong: highlights fade on displays that mix colours another way.
 - Task 4: Ruling: while nothing scrolls for 1 s, frames are read about 30 times a second, not at the screen's rate — a film would cost half a core — cost if wrong: one constant.
 - Task 4: Ruling: 35 ms wait for a picture after a window moved — pictures lag behind window positions — cost if wrong: one constant.
@@ -92,3 +109,10 @@ Later, once everything is joined:
 - Task 4: Ruling: IsUnmoved answers false when there is no picture to compare — a wrong yes would let the AI draw on a moved page — cost if wrong: one line.
 - Task 4: Ruling: drawings on the desktop are followed too — same rule for all — cost if wrong: one condition.
 - Task 4: Ruling: the proof brings its own test pages and window tracker (StageWindow, StageCosts, OverlayState) — stage 0's files may not change and 1c's tracker does not exist yet — cost if wrong: none.
+- Final: Ruling: hidden drawings stop all reading of the screen, also during an answer — spec 4.2 says so, the plan's "from Begin on" gives way (privacy) — cost if wrong: one condition.
+- Final: Ruling: drawings are grouped only up to 120 px high, and up to 600 px once an answer has four groups in a window — the plan's 600 px let a ring on a toolbar leave with the page (review 7); more groups than four made it late and dear — cost if wrong: two constants.
+- Final: Ruling: up to four searches run side by side — one after another, small groups came 127-152 ms after the page stopped — cost if wrong: one loop; about 75% of a core instead of 40% while a page scrolls.
+- Final: Ruling: a new drawing waits up to 35 ms for a picture that is not older than itself — else it began 1-2 px off in about half the runs — cost if wrong: one condition.
+- Final: Ruling: text without a target belongs to the window it begins in and is moved onto the monitor before that is decided — an AI does not know how wide its text is — cost if wrong: one method.
+- Final: Ruling: under our own window a drawing keeps its last place and stays clear — it is not the page that changed (main session's wish) — cost if wrong: one condition.
+- Final: Ruling: "a last movement can be missed" was raised from minor and fixed without a test of its own — it would leave a drawing in the wrong place for good, and no test can force it — cost if wrong: two lines.
