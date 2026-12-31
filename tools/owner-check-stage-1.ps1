@@ -7,7 +7,10 @@ param([int[]]$Steps = 1..9, [string]$Program)
 $root = Split-Path $PSScriptRoot -Parent
 if (-not $Program) { $Program = Join-Path $root 'artifacts\bin\Sarv.Shell\release_win-x64\Sarv.exe' }
 $tools = Split-Path $env:SARV_MODELS -Parent
-$folder = Join-Path $tools 'owner-check-stage-1'
+
+# The first start comes only once in a folder, so step 1 gets a new one. The other steps go on in the newest.
+$before = Get-ChildItem $tools -Directory -Filter 'owner-check-stage-1 *' -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1
+$folder = if ($before -and $Steps -notcontains 1) { $before.FullName } else { Join-Path $tools "owner-check-stage-1 $(Get-Date -Format 'yyyy-MM-dd HH.mm')" }
 $log = Join-Path $tools 'owner-check-stage-1.log'
 
 if (-not (Test-Path $Program)) {
@@ -26,23 +29,31 @@ function Read-Answer([string]$Question) {
     $answer = Read-Host "  $Question"
     Write-Log "Q: $Question`nA: $answer"
 }
+function Test-Sarv { [bool](Get-Process Sarv -ErrorAction SilentlyContinue) }
 function Start-Sarv {
     # A second start only opens the one that is running.
     Start-Process -FilePath $Program -ArgumentList '--folder', "`"$folder`""
 }
 
 Write-Host 'You can answer with yes, no, or a few words. Press Enter to skip a question. Ctrl+C ends it; -Steps goes on later.'
-Write-Host 'Steps 2, 3, 4, 6 and 8 ask your AI. With each question, a PICTURE OF YOUR WHOLE SCREEN is sent to it.' -ForegroundColor Yellow
+Write-Host 'Steps 2 to 6 and 8 ask your AI. With each question, a PICTURE OF YOUR WHOLE SCREEN is sent to it.' -ForegroundColor Yellow
+Write-Host 'Sarv does this whenever you hold Ctrl+Alt, also between the steps, until you quit it.' -ForegroundColor Yellow
+Write-Host 'Claude Code itself adds the email address of your Claude account. Sarv cannot switch that off.' -ForegroundColor Yellow
 Write-Host 'So first close or minimise everything private: mail, chats, bank, photos. Keep only a harmless page open.' -ForegroundColor Yellow
 Write-Host 'A long article with pictures is best, for example the Wikipedia page "Plant cell", in a window that does not fill the screen.'
 [void](Read-Host 'Press Enter when only harmless things are on the screen')
+if ($Steps -contains 1) {
+    while (Test-Sarv) { [void](Read-Host 'Sarv is still running from an earlier trial. Right-click its icon beside the clock, choose Quit, then press Enter') }
+}
+try {
 if ($Steps -notcontains 1) { Start-Sarv }
 
 if ($Steps -contains 1) {
     Start-Sarv
     Show-Step 1 'The first start' 3 @(
         'Sarv is starting. A window asks who will use Sarv. Go through its six cards.'
-        'As the AI, choose Claude Code. On the card "Keys", try the keys as it says: nothing is sent there.'
+        'Choose "An adult, 18 or over": only then is Claude Code offered. As the AI, choose Claude Code.'
+        'On the card "Keys", try the keys as it says: nothing is sent there.'
         'The last card has a switch "Start with Windows". In this trial it changes nothing in Windows.'
         'You should then see: a small dark pill with a dot, at the top centre of the screen.')
     Read-Answer 'Did the window come up in front of everything else?'
@@ -85,10 +96,10 @@ if ($Steps -contains 5) {
         'In Notepad: tap Ctrl+Alt very briefly a few times. You should see: nothing, and no microphone sign in the taskbar.'
         'Press Ctrl+Alt+K quickly, all together. If your keyboard has AltGr, hold it for two seconds and type with it.'
         'You should see: Sarv does not begin to listen, and what you type with AltGr arrives in Notepad.'
-        'Click the pill, then press Esc. You should see: the pill closes, and Notepad has the keyboard.')
+        'Then ask one more question about your page, and press Esc while Sarv speaks. You should see: it is silent at once.')
     Read-Answer 'Did Sarv stay quiet each time?'
     Read-Answer 'Did a microphone sign appear when you only tapped?'
-    Read-Answer 'Did Esc close the pill and give the keyboard back?'
+    Read-Answer 'Did Esc make it silent at once?'
 }
 if ($Steps -contains 6) {
     Show-Step 6 'Saving' 1 @(
@@ -98,7 +109,7 @@ if ($Steps -contains 6) {
 }
 if ($Steps -contains 7) {
     Show-Step 7 'Not in the way' 1 @(
-        'Click browser tabs and buttons right beside the pill. Then play any video in full screen.'
+        'First click Clear on the pill. Then click browser tabs and buttons right beside the pill. Then play any video in full screen.'
         'You should see: every click beside the pill works. During the video only a thin line is left at the very top.')
     Read-Answer 'Did all clicks beside the pill reach the browser?'
     Read-Answer 'Was only a thin line left, and did the video stay in full screen?'
@@ -129,3 +140,12 @@ Write-Host ''
 Write-Host "Your answers are in $log"
 Write-Host "The settings and saved pictures of this trial are in $folder. You can delete that folder once Sarv has quit."
 Write-Host 'All done, thank you. Please tell Claude in the chat that you have finished.' -ForegroundColor Green
+}
+finally {
+    # Also after Ctrl+C.
+    if (Test-Sarv) {
+        Write-Host ''
+        Write-Host 'Sarv is STILL RUNNING and sends a picture of the screen when you hold Ctrl+Alt and speak.' -ForegroundColor Yellow
+        Write-Host 'To end it, right-click its icon beside the clock (perhaps under the arrow) and choose Quit.' -ForegroundColor Yellow
+    }
+}

@@ -58,16 +58,20 @@ internal static class AppProof
 
         var helpers = Children(app.ProcessId);
         clock.Restart();
-        app.Tell("quit");
+        app.Ask("save");
+        app.Tell("quit"); // At once, while it still saves.
         var hasEnded = app.Process.WaitForExit(10_000);
         var took = clock.Elapsed;
         Thread.Sleep(500);
         var left = helpers.Where(IsRunning).ToArray();
         report.Check("quit", hasEnded && helpers.Count > 0 && left.Length == 0, $"ended after {took.TotalSeconds:F1} s; {helpers.Count} programs belonged to it, {left.Length} still run");
+
+        var files = Directory.Exists(folders.Saved) ? Directory.GetFiles(folders.Saved).Select(Path.GetExtension).Order().ToArray() : [];
+        report.Check("saved", files is [".png", ".sarv"], $"saved right before Quit: {(files.Length > 0 ? string.Join(" ", files) : "nothing")}");
         return report.ExitCode;
     }
 
-    private static CapturedFrame Picture(MonitorInfo monitor)
+    internal static CapturedFrame Picture(MonitorInfo monitor)
     {
         using var capture = new ScreenCapture(m => new GraphicsCaptureFrameSource(m));
         return capture.Capture(monitor);
@@ -111,7 +115,7 @@ internal static class AppProof
         }
     }
 
-    private static int Changed(CapturedFrame before, CapturedFrame now, RectD at)
+    internal static int Changed(CapturedFrame before, CapturedFrame now, RectD at)
     {
         var count = 0;
         for (var y = (int)at.Y; y < at.Bottom; y++)

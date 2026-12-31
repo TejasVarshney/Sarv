@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Sarv.Core.Settings;
 
 namespace Sarv.Shell.Logic;
@@ -28,7 +29,7 @@ internal sealed record SarvFolders(string Private, string Saved)
 }
 
 /// <summary>Everything the settings window does. Each change counts at once; there is no Save button.</summary>
-internal sealed class SettingsLogic(ISettingsStore store, ISecretStore secrets, IAiChecks checks, SarvFolders folders)
+internal sealed partial class SettingsLogic(ISettingsStore store, ISecretStore secrets, IAiChecks checks, SarvFolders folders)
 {
     /// <summary>The name under which the connection to the Anthropic API looks for its key.</summary>
     private const string KeyName = "anthropic-api-key";
@@ -45,7 +46,8 @@ internal sealed class SettingsLogic(ISettingsStore store, ISecretStore secrets, 
     /// <summary>Whether a key is stored. The key itself is never shown again, so there is no way to get it here.</summary>
     public bool HasKey => secrets.Has(KeyName);
 
-    public string WhatIsSent => Texts.Get(Text.WhatIsSent, Chosen?.Name ?? Texts.Get(Text.YourAi));
+    public string WhatIsSent => Texts.Get(Text.WhatIsSent, Chosen?.Name ?? Texts.Get(Text.YourAi))
+        + (Settings.Quick.ConnectionId == ConnectionIds.ClaudeCode ? " " + Texts.Get(Text.ClaudeCodeAdds) : "");
 
     public int SavedDrawings
     {
@@ -117,7 +119,8 @@ internal sealed class SettingsLogic(ISettingsStore store, ISecretStore secrets, 
             left.Add(folders.Settings);
         }
 
-        foreach (var file in Listed(folders.Private, () => FilesIn(folders.Private)).Concat(savedDrawingsToo ? Listed(folders.Saved, SavedFiles) : []))
+        foreach (var file in Listed(folders.Private, () => FilesIn(folders.Private))
+            .Concat(Listed(folders.Saved, UnfinishedFiles)).Concat(savedDrawingsToo ? Listed(folders.Saved, SavedFiles) : []))
         {
             try
             {
@@ -178,6 +181,15 @@ internal sealed class SettingsLogic(ISettingsStore store, ISecretStore secrets, 
 
     private IReadOnlyList<AiOffer> OffersFor(AgeBand age) =>
         [.. AgeRules.Allowed(age).Select(id => checks.Offers.FirstOrDefault(o => o.ConnectionId == id)).OfType<AiOffer>()];
+
+    /// <summary>Left when the PC went off while a drawing was being saved. The student has never seen them.</summary>
+    private List<string> UnfinishedFiles() => Directory.Exists(folders.Saved)
+        ? [.. Directory.GetFiles(folders.Saved, "*.part").Where(f => Unfinished().IsMatch(Path.GetFileName(f)))]
+        : [];
+
+    /// <summary>As <see cref="Saving"/> names them.</summary>
+    [GeneratedRegex(@"^\d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d( \(\d+\))?(-\d+)?\.(png|sarv)\.part$")]
+    private static partial Regex Unfinished();
 
     /// <summary>Each saved drawing, and the pictures that were saved with it under the same name.</summary>
     private List<string> SavedFiles()

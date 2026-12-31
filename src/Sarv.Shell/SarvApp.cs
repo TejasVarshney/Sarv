@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Microsoft.UI.Xaml;
 using Sarv.Core.Listening;
+using Sarv.Core.Scenes;
 using Sarv.Core.Settings;
 using Sarv.Core.Teaching;
 using Sarv.Overlay;
@@ -17,7 +18,7 @@ internal sealed class SarvApp
 {
     /// <summary>An agent has 5 seconds to end by itself before it is ended.</summary>
     private static readonly TimeSpan ClosingLimit = TimeSpan.FromSeconds(8);
-    private static readonly TimeSpan ForgettingLimit = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan ForgettingLimit = TimeSpan.FromSeconds(5), SavingLimit = TimeSpan.FromSeconds(20);
 
     private readonly Parts _parts;
     private readonly SarvFolders _folders;
@@ -30,7 +31,7 @@ internal sealed class SarvApp
     private FirstStartWindow? _firstStart;
     private bool _isDrawn;
     private bool _startsWithWindows;
-    private bool _isSaving;
+    private Task _saving = Task.CompletedTask;
     private string? _lastSaved;
     private bool _isQuitting;
 
@@ -138,25 +139,45 @@ internal sealed class SarvApp
         _isQuitting = true;
 
         // What the student sees ends at once. The rest may take some seconds.
-        Island.Window.AppWindow.Hide();
-        IsQuitting?.Invoke();
-        _parts.Settings.Changed -= OnSettings;
-        _icon.Dispose();
-        _firstStart?.Window.Close();
-        _settingsWindow?.Window.Close();
         try
         {
-            await _teacher.DisposeAsync();
-            await _parts.DisposeAsync().AsTask().WaitAsync(ClosingLimit);
+            Island.Window.AppWindow.Hide();
+            IsQuitting?.Invoke();
+            _parts.Settings.Changed -= OnSettings;
+            _icon.Dispose();
+            _firstStart?.Window.Close();
+            _settingsWindow?.Window.Close();
+            _teacher.Clear();
         }
         catch (Exception e)
         {
             _log.Fault(e);
         }
 
+        // It takes pictures of the screen, so the parts must still be there.
+        await Finish(() => _saving, SavingLimit);
+        await Finish(async () =>
+        {
+            await _teacher.DisposeAsync();
+            await _parts.DisposeAsync();
+        }, ClosingLimit);
+
         _log.Note(LogNote.Quit);
         Island.Dispose();
         Application.Current.Exit();
+    }
+
+    /// <summary>Whatever goes wrong here must not keep the rest from ending.</summary>
+    private async Task Finish(Func<Task> act, TimeSpan limit)
+    {
+        try
+        {
+            await act().WaitAsync(limit);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            _log.Fault(e);
+        }
     }
 
     private void OnSettings(SarvSettings now)
@@ -190,15 +211,16 @@ internal sealed class SarvApp
         }
     });
 
-    private async void Save()
+    public void Save()
     {
-        var items = _parts.Stage.Items;
-        if (_isSaving || items.Count == 0)
+        if (_saving.IsCompleted && !_isQuitting && _parts.Stage.Items is { Count: > 0 } items)
         {
-            return;
+            _saving = SaveAsync(items);
         }
+    }
 
-        _isSaving = true;
+    private async Task SaveAsync(IReadOnlyList<DrawnItem> items)
+    {
         try
         {
             var colour = _parts.Settings.Current.PenColour;
@@ -214,25 +236,17 @@ internal sealed class SarvApp
         {
             _log.Fault(e);
         }
-        finally
-        {
-            _isSaving = false;
-        }
     }
 
     private async Task LetGoAsync()
     {
         _teacher.Clear();
+        await Finish(() => _saving, SavingLimit);
+        await Finish(() => _parts.Speech.StopAsync(), ForgettingLimit);
+
+        // Without an answer in time, the tutor forgets everything before it sends anything again.
         using var limit = new CancellationTokenSource(ForgettingLimit);
-        try
-        {
-            await _parts.Speech.StopAsync().WaitAsync(limit.Token);
-            await _parts.Forget(limit.Token);
-        }
-        catch (Exception e) when (e is not OutOfMemoryException)
-        {
-            _log.Fault(e);
-        }
+        await Finish(() => _parts.Forget(limit.Token), ForgettingLimit);
     }
 
     private void Do(IslandAction action)

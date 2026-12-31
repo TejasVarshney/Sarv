@@ -48,6 +48,7 @@ internal static class WholeProof
         await using var run = new WholeRun(folders, new(ConnectionIds.ClaudeCode, "nobody is asked"), canned);
         Thread.Sleep(1000);
 
+        var before = AppProof.Picture(run.Monitor);
         var first = run.Ask(recordings[0].Samples);
         Tell("first", first);
         Console.WriteLine($"    {run.Steps}");
@@ -60,8 +61,11 @@ internal static class WholeProof
         var second = run.Ask(recordings[0].Samples);
         Tell("second", second);
         Console.WriteLine($"    {run.Steps}");
-        JudgeSound(report, [first, second]);
-        JudgePlaces(report, "places", second.Items, 0);
+        JudgeSound(report, run, [first, second]);
+        JudgePlaces(report, "places", second.Items, 0, atLeast: second.Items.Count);
+        var now = AppProof.Picture(run.Monitor);
+        var ink = second.Items.Select(i => AppProof.Changed(before, now, i.Command.Area()!.Value.Inflate(6))).ToArray();
+        report.Check("on-the-screen", ink.Length > 0 && ink.All(i => i > 200), $"px of ink at each drawing: {string.Join(", ", ink)}");
 
         // Saved with the drawings on it, as the button does.
         var saving = Stopwatch.StartNew();
@@ -86,11 +90,12 @@ internal static class WholeProof
         foreach (var to in Scrolls)
         {
             canned.Position = run.Position;
-            ScrollMeanwhile(run, to);
             var from = run.Position;
-            var answer = run.Ask(recordings[0].Samples);
+            var scrolling = ScrollMeanwhile(run, to);
+            run.Ask(recordings[0].Samples);
+            await scrolling.WaitAsync(TimeSpan.FromSeconds(5));
             Thread.Sleep(500);
-            JudgePlaces(report, $"scroll {from} to {run.Position}", run.Stage.Items, run.Position - from);
+            JudgePlaces(report, $"scroll {from} to {run.Position}", run.Stage.Items, run.Position - from, atLeast: 1);
             if (Stopped(run))
             {
                 return 1;
@@ -151,15 +156,17 @@ internal static class WholeProof
         {
             var lines = answers.Select(a => a.FirstLine ?? double.PositiveInfinity).ToArray();
             report.Check("first-line", lines.Count(l => l <= 2500) >= lines.Length * 0.8, $"{lines.Count(l => l <= 2500)} of {lines.Length} within 2500 ms: {string.Join(", ", lines.Select(l => $"{l:F0}"))}");
-            JudgeSound(report, answers);
+            JudgeSound(report, run, answers);
             report.Check("circles", circles > 0 && right >= circles * 0.9, $"{right} of {circles} cover the right part");
         }
 
+        var (clear, drawn) = (0, 0);
         for (var i = 0; i < Scrolls.Length && only != "questions"; i++)
         {
             var from = run.Position;
-            ScrollMeanwhile(run, Scrolls[i]);
+            var scrolling = ScrollMeanwhile(run, Scrolls[i]);
             var answer = run.Ask(recordings[i % recordings.Count].Samples);
+            await scrolling.WaitAsync(TimeSpan.FromSeconds(5));
             Thread.Sleep(500);
             Tell($"scrolled from {from} to {run.Position}", answer);
             if (Stopped(run) || IsAtLimit(answer))
@@ -167,20 +174,44 @@ internal static class WholeProof
                 return 1;
             }
 
-            JudgePlaces(report, $"scroll {from} to {run.Position}", run.Stage.Items, run.Position - from);
+            var items = run.Stage.Items;
+            JudgePlaces(report, $"scroll {from} to {run.Position}", items, run.Position - from, atLeast: 0);
+            (clear, drawn) = (clear + items.Count(d => d.State == DrawnState.Visible), drawn + items.Count);
             run.Clear();
+        }
+
+        if (only != "questions")
+        {
+            // All faint would never be wrong either, but nobody could learn from it.
+            report.Check("still clear", clear >= drawn * 0.7, $"{clear} of {drawn} drawings are clear after the page moved");
         }
 
         return report.ExitCode;
     }
 
-    private static void ScrollMeanwhile(WholeRun run, int to) => run.Tutor.Asked = () =>
+    /// <summary>Moves the page as soon as the question has gone to the AI, beside it, for the question must not wait.</summary>
+    /// <returns>Over when the page has moved; faults if it did not.</returns>
+    private static Task ScrollMeanwhile(WholeRun run, int to)
     {
-        run.Tutor.Asked = null;
-
-        // Beside the question, which must not wait for it.
-        _ = Task.Run(() => run.Scroll(to, 0.5));
-    };
+        var moved = new TaskCompletionSource();
+        run.Tutor.Asked = () =>
+        {
+            run.Tutor.Asked = null;
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    run.Scroll(to, 0.5);
+                    moved.SetResult();
+                }
+                catch (Exception e)
+                {
+                    moved.SetException(e);
+                }
+            });
+        };
+        return moved.Task;
+    }
 
     private static bool Stopped(WholeRun run)
     {
@@ -214,22 +245,25 @@ internal static class WholeProof
         Console.WriteLine($"    ms since release: asked {a.AskedAt:F0}, first line {a.FirstLine:F0}, first sound {a.FirstSound:F0}; drawings after their sentence: {string.Join(", ", a.Together.Select(t => $"{t:F0}"))}");
     }
 
-    private static void JudgeSound(Report report, IReadOnlyList<Answered> answers)
+    private static void JudgeSound(Report report, WholeRun run, IReadOnlyList<Answered> answers)
     {
-        var sounds = answers.Where(a => a.Commands.FirstOrDefault() is Say && a.FirstSound is not null).Select(a => a.FirstSound!.Value - a.FirstLine!.Value).ToArray();
+        // One that can be spoken and was not counts as never.
+        var sounds = answers.Where(a => a.Commands.FirstOrDefault() is Say say && run.Speaker.CanSpeak(say.Text))
+            .Select(a => (a.FirstSound ?? double.PositiveInfinity) - a.FirstLine!.Value).ToArray();
         report.Check("first-sound", sounds.Length > 0 && sounds.All(s => s <= 300), $"{string.Join(", ", sounds.Select(s => $"{s:F0}"))} ms after the first line, goal 300");
         var together = answers.SelectMany(a => a.Together).ToArray();
-        report.Check("together", together.Length > 0 && together.All(t => Math.Abs(t) <= 300),
-            $"{together.Count(t => Math.Abs(t) <= 300)} of {together.Length} drawings begin within 300 ms of their sentence, at most {(together.Length > 0 ? together.Max(Math.Abs) : 0):F0}");
+        var missing = answers.Sum(a => a.NeverBegan);
+        report.Check("together", together.Length > 0 && missing == 0 && together.All(t => Math.Abs(t) <= 300),
+            $"{missing} drawings never began; {together.Count(t => Math.Abs(t) <= 300)} of {together.Length} drawings begin within 300 ms of their sentence, at most {(together.Length > 0 ? together.Max(Math.Abs) : 0):F0}");
     }
 
     /// <summary>A drawing that is not faint must be where its place on the page is now.</summary>
-    private static void JudgePlaces(Report report, string name, IReadOnlyList<DrawnItem> items, int scrolled)
+    private static void JudgePlaces(Report report, string name, IReadOnlyList<DrawnItem> items, int scrolled, int atLeast)
     {
         var off = items.Where(i => i.State == DrawnState.Visible)
             .Select(i => (Now: i.Command.Area()!.Value, Made: i.AsMade.Area()!.Value))
             .Select(a => Math.Max(Math.Abs(a.Now.X - a.Made.X), Math.Abs(a.Now.Y - (a.Made.Y - scrolled)))).ToArray();
-        report.Check(name, items.Count > 0 && off.All(o => o <= Near),
+        report.Check(name, items.Count > 0 && off.Length >= atLeast && off.All(o => o <= Near),
             $"{off.Count(o => o <= Near)} of {off.Length} clear drawings on the right spot (at most {(off.Length > 0 ? off.Max() : 0):F1} px off); {string.Join(", ", items.GroupBy(i => i.State).Select(g => $"{g.Count()} {g.Key}"))}");
     }
 

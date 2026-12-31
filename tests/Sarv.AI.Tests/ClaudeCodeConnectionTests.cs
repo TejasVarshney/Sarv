@@ -141,6 +141,36 @@ public class ClaudeCodeConnectionTests
         }
     }
 
+    /// <summary>Claude Code tells the AI the path of the folder it runs in. A folder of the student's has their Windows name in its path.</summary>
+    [Fact]
+    public async Task It_runs_in_a_folder_whose_path_does_not_name_the_student()
+    {
+        var app = Directory.CreateTempSubdirectory("sarv-test").FullName;
+        var told = Path.Combine(app, "where.txt");
+        var agent = Path.Combine(app, "agent.cmd");
+        await File.WriteAllTextAsync(agent, "@cd > \"%~dp0where.tmp\"\r\n@ren \"%~dp0where.tmp\" where.txt\r\n", Now);
+        try
+        {
+            var connection = new ClaudeCodeConnection(app, () => new(agent, []), NeverRun);
+            await using (await connection.StartAsync(new("x", "m"), Now))
+            {
+                for (var i = 0; i < 100 && !File.Exists(told); i++)
+                {
+                    await Task.Delay(50, Now);
+                }
+            }
+
+            var where = (await File.ReadAllTextAsync(told, Now)).Trim();
+            Assert.True(Directory.Exists(where), where);
+            Assert.False(where.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), StringComparison.OrdinalIgnoreCase), where);
+            Assert.False(where.StartsWith(app, StringComparison.OrdinalIgnoreCase), where);
+        }
+        finally
+        {
+            Directory.Delete(app, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task A_program_that_cannot_be_started_is_reported_and_leaves_nothing_behind()
     {

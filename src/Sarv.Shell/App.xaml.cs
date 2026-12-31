@@ -34,10 +34,8 @@ public partial class App : Application
         {
             OutOfPictures.WatchThisThread();
 
-            // Another folder is for checks, so that they never touch what the student has.
-            StartForStudent(words is ["--folder", var folder, ..]
-                ? new(Path.Combine(folder, "private"), Path.Combine(folder, "saved"))
-                : SarvFolders.Real, words.Contains("--obey"));
+            var start = StartWords.Read(words);
+            StartForStudent(start.Folders, start.Obeys);
         }
     }
 

@@ -32,6 +32,8 @@ public sealed class Tutor(IReadOnlyList<IAiConnection> connections, ISettingsSto
     private readonly Memory _memory = new();
     private (int Width, int Height) _size = (1568, 980);
     private Talk? _talk;
+    private CancellationTokenSource _gettingReady = new();
+    private volatile bool _mustForget;
 
     public IReadOnlyList<AiOffer> Offers { get; } = [.. connections.Select(c => c.Id switch
     {
@@ -45,10 +47,11 @@ public sealed class Tutor(IReadOnlyList<IAiConnection> connections, ISettingsSto
     /// <exception cref="AiException">The AI cannot be used.</exception>
     public async Task PrepareAsync(CancellationToken ct)
     {
-        using var either = CancellationTokenSource.CreateLinkedTokenSource(ct, _closing.Token);
+        using var either = CancellationTokenSource.CreateLinkedTokenSource(ct, _closing.Token, Volatile.Read(ref _gettingReady).Token);
         await _oneAtATime.WaitAsync(either.Token);
         try
         {
+            await ForgetIfAskedAsync();
             await ReadyAsync(either.Token);
         }
         finally
@@ -65,6 +68,7 @@ public sealed class Tutor(IReadOnlyList<IAiConnection> connections, ISettingsSto
         await _oneAtATime.WaitAsync(either.Token);
         try
         {
+            await ForgetIfAskedAsync();
             var image = question.Picture.Image;
             _size = (image.Width, image.Height);
             var talk = await ReadyAsync(either.Token);
@@ -171,14 +175,18 @@ public sealed class Tutor(IReadOnlyList<IAiConnection> connections, ISettingsSto
         }
     }
 
-    /// <summary>Ends the conversation and forgets what was asked and said. During an answer it waits for its end.</summary>
+    /// <summary>
+    /// Ends the conversation and forgets what was asked and said. During an answer it waits for its end. If there is no
+    /// time for that, all of it is still forgotten before anything else is sent.
+    /// </summary>
     public async Task ForgetAsync(CancellationToken ct)
     {
+        _mustForget = true;
+        await Interlocked.Exchange(ref _gettingReady, new()).CancelAsync();
         await _oneAtATime.WaitAsync(ct);
         try
         {
-            _memory.Clear();
-            await CloseAsync();
+            await ForgetIfAskedAsync();
         }
         finally
         {
@@ -221,6 +229,16 @@ public sealed class Tutor(IReadOnlyList<IAiConnection> connections, ISettingsSto
         await CloseAsync();
         var options = new AiOptions(Instructions.For(now, _size.Width, _size.Height), now.Quick.Model);
         return _talk = new(await connection.StartAsync(options, ct), wanted, _size) { KnowsBefore = _memory.IsEmpty };
+    }
+
+    private async Task ForgetIfAskedAsync()
+    {
+        if (_mustForget)
+        {
+            _mustForget = false;
+            _memory.Clear();
+            await CloseAsync();
+        }
     }
 
     private async Task CloseAsync()

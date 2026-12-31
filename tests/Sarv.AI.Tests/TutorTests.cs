@@ -50,6 +50,33 @@ public sealed class TutorTests : IAsyncDisposable
         Assert.Equal("What is a river?", Assert.Single(_claude.Talks[1].Turns).Text);
     }
 
+    /// <summary>Codex may take 20 s to get ready. Nobody who deletes everything waits that long.</summary>
+    [Fact]
+    public async Task Forgetting_does_not_wait_for_an_AI_that_is_still_starting()
+    {
+        _claude.Starting = new TaskCompletionSource().Task;
+        var ready = _tutor.PrepareAsync(Now);
+        await _tutor.ForgetAsync(Now).WaitAsync(TimeSpan.FromSeconds(5), Now);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ready);
+    }
+
+    [Fact]
+    public async Task What_could_not_be_forgotten_in_time_is_still_never_sent_again()
+    {
+        await Ask("What is a volcano?");
+        var goesOn = new TaskCompletionSource();
+        _claude.Replies.Enqueue(new("{\"say\":\"It is a mountain.\"}\n") { Wait = goesOn.Task });
+        var long_ = Ask("How high is it?");
+        using var limit = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _tutor.ForgetAsync(limit.Token));
+        goesOn.SetResult();
+        await long_;
+
+        await Ask("What is a river?");
+        Assert.Equal(2, _claude.Talks.Count);
+        Assert.Equal("What is a river?", Assert.Single(_claude.Talks[1].Turns).Text);
+    }
+
     [Fact]
     public async Task The_question_goes_with_its_picture_and_the_instructions_once()
     {
@@ -648,16 +675,20 @@ public sealed class TutorTests : IAsyncDisposable
 
         public AiException? CannotStart { get; set; }
 
-        public Task<IAiConversation> StartAsync(AiOptions options, CancellationToken ct)
+        /// <summary>It is ready when this is over.</summary>
+        public Task Starting { get; set; } = Task.CompletedTask;
+
+        public async Task<IAiConversation> StartAsync(AiOptions options, CancellationToken ct)
         {
+            await Starting.WaitAsync(ct);
             if (CannotStart is { } problem)
             {
-                return Task.FromException<IAiConversation>(problem);
+                throw problem;
             }
 
             var talk = new FakeTalk(this, options);
             Talks.Add(talk);
-            return Task.FromResult<IAiConversation>(talk);
+            return talk;
         }
     }
 

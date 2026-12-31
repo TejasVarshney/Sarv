@@ -75,11 +75,17 @@ public sealed class ClaudeCodeConnection : IAiConnection
             var instructions = Path.Combine(folder.Path, "instructions.txt");
             await File.WriteAllTextAsync(instructions, options.Instructions, ct);
             var conversation = new ClaudeCodeConversation(
-                () => new JsonLineProcess(Info(claude, Arguments(options.Model, instructions), folder.Empty)), cleanUp: folder.Delete);
+                () => new JsonLineProcess(Info(claude, Arguments(options.Model, instructions), Place)), cleanUp: folder.Delete);
             conversation.WarmUp();
             return conversation;
         });
     }
+
+    /// <summary>
+    /// Where it runs. Claude Code tells the AI this path, and any folder of the student's has their Windows name in it.
+    /// This one is the same on every PC, and only an administrator can put something there that would be read.
+    /// </summary>
+    private static string Place { get; } = Environment.GetFolderPath(Environment.SpecialFolder.CommonProgramFiles);
 
     /// <summary>Tested on Claude Code 2.1.358.</summary>
     internal static List<string> Arguments(string model, string instructionsFile) =>

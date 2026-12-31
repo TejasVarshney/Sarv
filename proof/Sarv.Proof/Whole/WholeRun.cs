@@ -13,9 +13,10 @@ namespace Sarv.Proof.Whole;
 
 /// <param name="FirstLine">Milliseconds from letting go of the key to the AI's first line. All other times are on the same clock.</param>
 /// <param name="FirstSound">Null when nothing was spoken.</param>
+/// <param name="NeverBegan">Drawings that were asked for and never got any ink.</param>
 /// <param name="Together">For the first drawing after each sentence: how long after the sentence its ink began.</param>
 internal sealed record Answered(
-    string? Question, double AskedAt, double? FirstLine, double? FirstSound, IReadOnlyList<double> Together,
+    string? Question, double AskedAt, double? FirstLine, double? FirstSound, IReadOnlyList<double> Together, int NeverBegan,
     IReadOnlyList<ScriptCommand> Commands, IReadOnlyList<DrawnItem> Items, TeacherView End);
 
 /// <summary>
@@ -163,7 +164,7 @@ internal sealed class WholeRun : IAsyncDisposable
         double? Since(double? at) => at - _released - Tutor.Looked;
         return new(
             Tutor.Question, Since(Tutor.AskedAt) ?? 0, Tutor.Came.Count > 0 ? Since(Tutor.Came[0].At) : null, Speaker.Began.Count > 0 ? Since(Speaker.Began[0]) : null,
-            together, [.. Tutor.Came.Select(c => c.Command)], Stage.Items, Teacher.View);
+            together, Stage.Asked.Count - Stage.Began.Count, [.. Tutor.Came.Select(c => c.Command)], Stage.Items, Teacher.View);
     }
 
     public void Press(TalkKeyEvent what) => _key.Raise(what);

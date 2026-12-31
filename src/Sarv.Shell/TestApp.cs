@@ -2,7 +2,7 @@ using Sarv.Core.Settings;
 
 namespace Sarv.Shell;
 
-/// <summary>Orders for the whole app from the proof program. Works only with --obey, which students do not type.</summary>
+/// <summary>Orders for the whole app from the proof program. Works only with --obey, and never with the student's own folders.</summary>
 internal static class TestApp
 {
     private static string _heard = "";
@@ -37,6 +37,9 @@ internal static class TestApp
                 return $"{app.IsReady}";
             case "delete-everything":
                 app.DeleteEverything();
+                break;
+            case "save":
+                app.Save();
                 break;
             case "pause":
                 app.Icon.Pause(!app.Icon.IsPaused);

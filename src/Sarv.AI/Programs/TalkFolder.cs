@@ -2,7 +2,7 @@ using Sarv.Core.Ai;
 
 namespace Sarv.AI.Programs;
 
-/// <summary>A folder for one talk with an agent. The agent itself runs in an empty folder inside it.</summary>
+/// <summary>A folder for one talk with an agent, with an empty folder inside it for an agent to run in.</summary>
 internal sealed class TalkFolder
 {
     private TalkFolder(string path) => (Path, Empty) = (path, Directory.CreateDirectory(System.IO.Path.Combine(path, "empty")).FullName);

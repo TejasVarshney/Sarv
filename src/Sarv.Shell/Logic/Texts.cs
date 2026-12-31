@@ -52,6 +52,7 @@ internal enum Text
     NotSaved,
     YourAi,
     WhatIsSent,
+    ClaudeCodeAdds,
 
     AiReady,
     AiChecking,

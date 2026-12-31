@@ -94,7 +94,7 @@ internal sealed class Pages(SettingsLogic settings, Parts parts)
     public UIElement Microphone() => new MicrophoneBlock(settings, parts.Microphone, Tell, _left.Token);
 
     /// <summary>Only there when a file for understanding speech is missing.</summary>
-    public SpeechBlock Speech() => new(settings, parts.Speech, _left.Token);
+    private SpeechBlock Speech() => new(settings, parts.Speech, _left.Token);
 
     public UIElement HoldToTalk(Action? changed = null)
     {
@@ -161,7 +161,8 @@ internal sealed class Pages(SettingsLogic settings, Parts parts)
         }
     }
 
-    private StackPanel Hearing()
+    /// <summary>Which speech model, and getting it.</summary>
+    public StackPanel Hearing()
     {
         var name = Texts.Get(Text.SpeechModelChoice);
         var speech = Speech();

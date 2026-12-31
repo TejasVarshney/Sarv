@@ -160,6 +160,21 @@ public sealed class SettingsLogicTests : IDisposable
         Assert.True(File.Exists(Path.Combine(Saved, "homework.docx")));
     }
 
+    /// <summary>A PC that goes off while a drawing is being saved leaves these, with a picture of the screen in them.</summary>
+    [Theory]
+    [InlineData("2027-01-01 10.20.30.png.part", false)]
+    [InlineData("2027-01-01 10.20.30-2.png.part", false)]
+    [InlineData("2027-01-01 10.20.30 (2).sarv.part", false)]
+    [InlineData("film.png.part", true)]
+    [InlineData("2027-01-01 10.20.30.part", true)]
+    public void Delete_everything_removes_drawings_that_were_never_finished(string name, bool stays)
+    {
+        var file = Path.Combine(Saved, name);
+        File.WriteAllText(file, "x");
+        Assert.Empty(Logic().DeleteEverything(false));
+        Assert.Equal(stays, File.Exists(file));
+    }
+
     [Fact]
     public void Delete_everything_says_what_another_program_holds_and_removes_the_rest()
     {
@@ -201,6 +216,15 @@ public sealed class SettingsLogicTests : IDisposable
     {
         Assert.Contains("last answer you heard", Logic().WhatIsSent, StringComparison.Ordinal);
         Assert.Contains("Test", Logic().WhatIsSent, StringComparison.Ordinal);
+    }
+
+    /// <summary>Claude Code writes it into the first question by itself, and has no switch for it.</summary>
+    [Fact]
+    public void What_is_sent_says_that_Claude_Code_adds_the_email_address()
+    {
+        Assert.Contains("email address", Logic().WhatIsSent, StringComparison.Ordinal);
+        Logic().ChooseAi("codex");
+        Assert.DoesNotContain("email address", Logic().WhatIsSent, StringComparison.Ordinal);
     }
 
     [Fact]
