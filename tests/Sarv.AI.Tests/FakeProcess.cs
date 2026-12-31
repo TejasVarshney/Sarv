@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
-using Sarv.AI.ClaudeCode;
+using Sarv.AI.Programs;
 
 namespace Sarv.AI.Tests;
 

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using Sarv.AI.ClaudeCode;
+using Sarv.AI.Programs;
 using Sarv.Core.Ai;
 
 namespace Sarv.AI.Tests;
@@ -238,7 +239,7 @@ public class ClaudeCodeConversationTests
         var isThere = false;
         await using var c = new ClaudeCodeConversation(() => isThere
             ? new FakeProcess(FakeProcess.Recording("normal"))
-            : new JsonLineProcess(@"C:\not\there\claude.exe", [], Path.GetTempPath()));
+            : new JsonLineProcess(new(@"C:\not\there\claude.exe")));
         var e = await Assert.ThrowsAsync<AiException>(() => All(c.SendAsync(Question, Now)));
         Assert.Equal(AiFailure.NotInstalled, e.Failure);
         isThere = true;
@@ -294,7 +295,7 @@ public class ClaudeCodeConversationTests
     private static readonly AiTurn Large = new("Where?", new(new byte[1_000_000], 10, 20));
 
     private static JsonLineProcess Program(string command) =>
-        new(Path.Combine(Environment.SystemDirectory, "cmd.exe"), ["/d", "/c", command], Path.GetTempPath());
+        new(new(Path.Combine(Environment.SystemDirectory, "cmd.exe"), ["/d", "/c", command]));
 
     private static ClaudeCodeConversation Conversation(FakeProcess process) => new(() => process);
 

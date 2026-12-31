@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Threading.Channels;
+using Sarv.AI.Programs;
 using Sarv.Core.Ai;
 
 namespace Sarv.AI.ClaudeCode;
@@ -35,10 +36,7 @@ internal sealed class ClaudeCodeConversation(Func<IJsonLineProcess> start, TimeS
         }
         catch (Win32Exception e)
         {
-            const int fileNotFound = 2, pathNotFound = 3;
-            throw new AiException(
-                e.NativeErrorCode is fileNotFound or pathNotFound ? AiFailure.NotInstalled : AiFailure.Unknown,
-                $"Claude Code could not be started. {e.Message}");
+            throw new AiException(ProgramStart.Failure(e), $"Claude Code could not be started. {e.Message}");
         }
     }
 

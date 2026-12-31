@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
 
-namespace Sarv.AI.ClaudeCode;
+namespace Sarv.AI.Programs;
 
 internal sealed class JsonLineProcess : IJsonLineProcess
 {
@@ -14,23 +14,14 @@ internal sealed class JsonLineProcess : IJsonLineProcess
     private readonly StringBuilder _errors = new();
     private Task _writing = Task.CompletedTask;
 
-    public JsonLineProcess(string file, IEnumerable<string> arguments, string folder)
+    /// <exception cref="System.ComponentModel.Win32Exception">It cannot be started.</exception>
+    public JsonLineProcess(ProcessStartInfo program)
     {
-        _process = new Process
-        {
-            StartInfo = new ProcessStartInfo(file, arguments)
-            {
-                WorkingDirectory = folder,
-                RedirectStandardInput = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                StandardInputEncoding = Utf8,
-                StandardOutputEncoding = Utf8,
-                StandardErrorEncoding = Utf8,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            },
-        };
+        program.RedirectStandardInput = program.RedirectStandardOutput = program.RedirectStandardError = true;
+        program.StandardInputEncoding = program.StandardOutputEncoding = program.StandardErrorEncoding = Utf8;
+        program.UseShellExecute = false;
+        program.CreateNoWindow = true;
+        _process = new Process { StartInfo = program };
 
         // Unread error output would fill its buffer and stop the program.
         _process.ErrorDataReceived += (_, e) =>

@@ -1,6 +1,9 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Text.Json;
+using Sarv.AI.Programs;
 using Sarv.Core.Ai;
+using Sarv.Core.Settings;
 
 namespace Sarv.AI.ClaudeCode;
 
@@ -10,21 +13,35 @@ namespace Sarv.AI.ClaudeCode;
 /// </summary>
 public sealed class ClaudeCodeConnection : IAiConnection
 {
+    private static readonly TimeSpan TimeToAnswer = TimeSpan.FromSeconds(20);
+
+    /// <summary>
+    /// Settings that would change how it answers or who pays. A key left in Windows' settings would be billed in place
+    /// of the student's plan.
+    /// </summary>
+    private static readonly string[] NotPassedOn = ["CLAUDE", "ANTHROPIC"];
+
     private readonly string _privateFolder;
-    private readonly Func<string?> _find;
-    private readonly Func<string, IReadOnlyList<string>, CancellationToken, Task<(int Exit, string Output)>> _run;
+    private readonly Func<ProgramStart?> _find;
+    private readonly Func<ProgramStart, IReadOnlyList<string>, CancellationToken, Task<(int Exit, string Output)>> _run;
 
     /// <param name="privateFolder">The app's own data folder. Each conversation gets an empty folder inside it.</param>
     public ClaudeCodeConnection(string privateFolder)
-        : this(privateFolder, FindOnPath, RunAsync)
+        : this(privateFolder, () => ProgramFinder.Find("claude"))
     {
     }
 
     internal ClaudeCodeConnection(
-        string privateFolder, Func<string?> find, Func<string, IReadOnlyList<string>, CancellationToken, Task<(int Exit, string Output)>> run) =>
-        (_privateFolder, _find, _run) = (privateFolder, find, run);
+        string privateFolder,
+        Func<ProgramStart?> find,
+        Func<ProgramStart, IReadOnlyList<string>, CancellationToken, Task<(int Exit, string Output)>>? run = null) =>
+        (_privateFolder, _find, _run) = (privateFolder, find, run ?? RunAsync);
 
-    public string Id => "claude-code";
+    internal static AiOffer Offer { get; } = new(
+        ConnectionIds.ClaudeCode, "Claude Code", "claude-sonnet-5-6",
+        [new("claude-sonnet-5-6", "Sonnet 5.6"), new("claude-haiku-5-5", "Haiku 5.5: faster, less exact"), new("claude-opus-5-6", "Opus 5.6")]);
+
+    public string Id => ConnectionIds.ClaudeCode;
 
     public async Task<AiStatus> CheckAsync(CancellationToken ct)
     {
@@ -33,14 +50,25 @@ public sealed class ClaudeCodeConnection : IAiConnection
             return new(false, AiFailure.NotInstalled, "Claude Code was not found on this PC.");
         }
 
-        var version = await _run(claude, ["--version"], ct);
-        var account = await _run(claude, ["auth", "status"], ct);
-        return IsSignedIn(account.Output) switch
+        try
         {
-            true => new(true, null, version.Output.Trim()),
-            false => new(false, AiFailure.SignedOut, "Claude Code is not signed in."),
-            null => new(false, AiFailure.Unknown, "Claude Code did not say whether it is signed in."),
-        };
+            var version = await _run(claude, ["--version"], ct);
+            var account = await _run(claude, ["auth", "status"], ct);
+            return IsSignedIn(account.Output) switch
+            {
+                true => new(true, null, version.Output.Trim()),
+                false => new(false, AiFailure.SignedOut, "Claude Code is not signed in."),
+                null => new(false, AiFailure.Unknown, "Claude Code did not say whether it is signed in."),
+            };
+        }
+        catch (Win32Exception e)
+        {
+            return new(false, ProgramStart.Failure(e), $"Claude Code could not be started. {e.Message}");
+        }
+        catch (TimeoutException)
+        {
+            return new(false, AiFailure.Unknown, "Claude Code does not answer.");
+        }
     }
 
     public async Task<IAiConversation> StartAsync(AiOptions options, CancellationToken ct)
@@ -55,7 +83,7 @@ public sealed class ClaudeCodeConnection : IAiConnection
             var instructions = Path.Combine(folder, "instructions.txt");
             await File.WriteAllTextAsync(instructions, options.Instructions, ct);
             var conversation = new ClaudeCodeConversation(
-                () => new JsonLineProcess(claude, Arguments(options.Model, instructions), empty), cleanUp: () => Delete(folder));
+                () => new JsonLineProcess(Info(claude, Arguments(options.Model, instructions), empty)), cleanUp: () => Delete(folder));
             conversation.WarmUp();
             return conversation;
         }
@@ -94,38 +122,11 @@ public sealed class ClaudeCodeConnection : IAiConnection
         }
     }
 
-    private static string? FindOnPath() =>
-        (Environment.GetEnvironmentVariable("PATH") ?? "")
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(Path.IsPathFullyQualified)
-            .Select(folder => Path.Combine(folder, "claude.exe"))
-            .FirstOrDefault(File.Exists);
+    internal static Task<(int Exit, string Output)> RunAsync(ProgramStart claude, IReadOnlyList<string> arguments, CancellationToken ct) =>
+        claude.AskAsync(arguments, NotPassedOn, TimeToAnswer, ct);
 
-    private static async Task<(int Exit, string Output)> RunAsync(string file, IReadOnlyList<string> arguments, CancellationToken ct)
-    {
-        using var process = Process.Start(new ProcessStartInfo(file, arguments)
-        {
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        })!;
-        process.StandardInput.Close();
-        process.ErrorDataReceived += (_, _) => { };
-        process.BeginErrorReadLine();
-        try
-        {
-            var output = await process.StandardOutput.ReadToEndAsync(ct);
-            await process.WaitForExitAsync(ct);
-            return (process.ExitCode, output);
-        }
-        catch (OperationCanceledException)
-        {
-            process.Kill(entireProcessTree: true);
-            throw;
-        }
-    }
+    internal static ProcessStartInfo Info(ProgramStart claude, IEnumerable<string> arguments, string folder) =>
+        claude.Info(arguments, folder, NotPassedOn);
 
     private static void Delete(string folder)
     {
