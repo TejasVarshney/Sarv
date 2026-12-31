@@ -4,6 +4,9 @@
     <InternalsVisibleTo Include="Sarv.AI.Tests" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="..\..\skills\**\SKILL.md" LogicalName="skills/%(RecursiveDir)SKILL.md" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Anthropic" />
   </ItemGroup>
 </Project>

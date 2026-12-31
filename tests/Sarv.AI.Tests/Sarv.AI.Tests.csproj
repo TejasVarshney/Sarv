@@ -4,4 +4,8 @@
     <ProjectReference Include="..\..\src\Sarv.Fakes\Sarv.Fakes.csproj" />
     <None Include="recordings\*.jsonl" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\docs\script-format.md" Link="script-format.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\skills\**\SKILL.md" LinkBase="skills" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
