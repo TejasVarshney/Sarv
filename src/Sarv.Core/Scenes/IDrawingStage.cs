@@ -29,11 +29,20 @@ public interface IDrawingStage : IDisposable
     /// </summary>
     Task DrawAsync(Guid answer, ScriptCommand command, CancellationToken ct);
 
+    /// <summary>
+    /// No more drawings of this answer will come, or none ever did. What only serves to place new ones, such as an
+    /// answer's picture when nothing was drawn on it, can go.
+    /// </summary>
+    void End(Guid answer);
+
     /// <summary>Whether this area shows the same thing, at the same place, as it did in the answer's picture.</summary>
     bool IsUnmoved(Guid answer, RectD area);
 
-    /// <summary>Removes the newest answer, also when nothing of it was drawn yet.</summary>
+    /// <summary>Removes the newest answer that has drawings.</summary>
     void UndoLast();
+
+    /// <summary>Removes this answer, also while it is being drawn.</summary>
+    void Remove(Guid answer);
 
     /// <summary>Removes every answer, also one that is still being drawn.</summary>
     void Clear();

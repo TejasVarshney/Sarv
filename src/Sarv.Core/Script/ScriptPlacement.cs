@@ -82,6 +82,10 @@ public static class ScriptPlacement
         _ => null,
     };
 
+    /// <summary>Whether the middle of a screen command is on this monitor.</summary>
+    internal static bool IsOn(this ScriptCommand command, MonitorInfo monitor) =>
+        command.Area() is { } area && monitor.Bounds.Contains(new(area.X + (area.Width / 2), area.Y + (area.Height / 2)));
+
     private static RectD Around(IReadOnlyList<Pt> points)
     {
         var (left, top) = (points.Min(p => p.X), points.Min(p => p.Y));

@@ -50,6 +50,7 @@ public sealed class FakeDrawingStage(TimeProvider time, CallLog? log = null) : I
         lock (_gate)
         {
             _answers.Add((answer, picture));
+            OpenAnswers++;
         }
     }
 
@@ -91,17 +92,45 @@ public sealed class FakeDrawingStage(TimeProvider time, CallLog? log = null) : I
 
     public bool IsUnmoved(Guid answer, RectD area) => Unmoved;
 
+    /// <summary>Answers begun and not ended.</summary>
+    public int OpenAnswers { get; private set; }
+
+    public void End(Guid answer)
+    {
+        log?.Add("end");
+        lock (_gate)
+        {
+            OpenAnswers--;
+        }
+    }
+
     public void UndoLast()
     {
         log?.Add("undo");
+        Guid? last;
         lock (_gate)
         {
-            if (_answers.Count > 0)
-            {
-                var last = _answers[^1].Id;
-                _answers.RemoveAt(_answers.Count - 1);
-                _items.RemoveAll(i => i.Answer == last);
-            }
+            last = _items.Count > 0 ? _items[^1].Answer : null;
+        }
+
+        if (last is { } answer)
+        {
+            Take(answer);
+        }
+    }
+
+    public void Remove(Guid answer)
+    {
+        log?.Add("remove");
+        Take(answer);
+    }
+
+    private void Take(Guid answer)
+    {
+        lock (_gate)
+        {
+            _answers.RemoveAll(a => a.Id == answer);
+            _items.RemoveAll(i => i.Answer == answer);
         }
 
         Changed?.Invoke();

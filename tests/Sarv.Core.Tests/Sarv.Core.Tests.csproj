@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="..\..\src\Sarv.Core\Sarv.Core.csproj" />
+    <ProjectReference Include="..\..\src\Sarv.Fakes\Sarv.Fakes.csproj" />
   </ItemGroup>
 </Project>

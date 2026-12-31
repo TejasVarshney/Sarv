@@ -1,4 +1,3 @@
-using Sarv.Core.Geometry;
 using Sarv.Core.Script;
 using Sarv.Core.Seeing;
 
@@ -22,7 +21,7 @@ public sealed record SavedDrawing(DateTimeOffset SavedAt, IReadOnlyList<SavedPag
         var old = new List<(ScreenPicture Picture, List<ScriptCommand> Commands)>();
         foreach (var item in items)
         {
-            if (item.IsInSight && fresh.Find(f => IsOn(f.Picture.Monitor, item.Command)) is { Commands: { } onFresh })
+            if (item.IsInSight && fresh.Find(f => item.Command.IsOn(f.Picture.Monitor)) is { Commands: { } onFresh })
             {
                 onFresh.Add(item.Command);
                 continue;
@@ -48,7 +47,4 @@ public sealed record SavedDrawing(DateTimeOffset SavedAt, IReadOnlyList<SavedPag
 
         return new(at, pages);
     }
-
-    private static bool IsOn(MonitorInfo monitor, ScriptCommand command) =>
-        command.Area() is { } area && monitor.Bounds.Contains(new(area.X + (area.Width / 2), area.Y + (area.Height / 2)));
 }
