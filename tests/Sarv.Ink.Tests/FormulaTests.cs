@@ -88,6 +88,7 @@ public sealed class FormulaTests : IDisposable
     [InlineData(@"\ce{A ->[heat] B}", @"\mathrm{A \rightarrow^{\text{heat}} B}")]
     [InlineData(@"\dfrac{1}{2} \boxed{x}", @"\frac{1}{2} {x}")]
     [InlineData(@"\text{50%} + 5\%", @"\text{50\%} + 5\%")]
+    [InlineData(@"a \\% b \% c \\\\% d \\\%", @"a \\\% b \% c \\\\\% d \\\%")]
     [InlineData("x² + ½y₁₀", @"x^{2} + \frac{1}{2}y_{10}")]
     [InlineData(@"\text{CO₂ gas}", @"\text{CO}_{2}\text{ gas}")]
     [InlineData(@"\begin{align*} a &= b \end{align*}", @"\begin{aligned} a &= b \end{aligned}")]
@@ -203,20 +204,110 @@ public sealed class FormulaTests : IDisposable
         Assert.Null(failed);
     }
 
-    /// <summary>Each bracket inside another one takes CSharpMath four times as long. With 16 that was 22 s, and nothing can stop it.</summary>
+    /// <summary>As deep as the longest formula that is typeset can be. Also when every brace is closed and all of it is drawn.</summary>
+    [Theory]
+    [InlineData("{", "}")]
+    [InlineData("x^{", "}")]
+    [InlineData("^", "")]
+    [InlineData("_^", "")]
+    [InlineData(@"\bar", "")]
+    [InlineData(@"\frac1", "")]
+    [InlineData(@"\sqrt", "")]
+    [InlineData(@"\sqrt[", "]x")]
+    [InlineData(@"x\over ", "")]
+    [InlineData(@"{x\over ", "}")]
+    [InlineData(@"\rm", "")]
+    [InlineData(@"\left.", "")]
+    [InlineData(@"\begin{matrix}", "")]
+    public void The_deepest_formula_is_quick_and_does_not_end_the_program(string open, string close)
+    {
+        var often = 1999 / (open.Length + close.Length);
+        var clock = Stopwatch.StartNew();
+        var formula = new FormulaInk(string.Concat(Enumerable.Repeat(open, often)) + (open.EndsWith('t') || open.EndsWith('r') || open.EndsWith('m') ? "1" : "x") + string.Concat(Enumerable.Repeat(close, often)), 32);
+        if (formula.IsTypeset)
+        {
+            using var shape = formula.Shape(_paper.Shapes);
+        }
+
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 1000);
+    }
+
+    /// <summary>After \\ a percent sign began a comment, and what is in one counts for us but not for the parser.</summary>
+    [Fact]
+    public void A_comment_hides_nothing()
+    {
+        static string Repeat(string text, int times) => string.Concat(Enumerable.Repeat(text, times));
+        Exception? failed = null;
+        var clock = Stopwatch.StartNew();
+        var thread = new Thread(
+            () => failed = Record.Exception(() =>
+            {
+                _ = new FormulaInk(Repeat("{\\\\%}\n", 280) + "x}", 32);
+                for (var often = 1; often <= 16; often++)
+                {
+                    _ = new FormulaInk(Repeat("\\left(x^{\\\\%}\\right)\n", often) + "x" + Repeat(@"}\right)", often), 32);
+                }
+            }),
+            512 * 1024);
+        thread.Start();
+        thread.Join();
+        Assert.Null(failed);
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 3000);
+    }
+
+    [Fact]
+    public void A_formula_that_takes_too_long_is_given_up()
+    {
+        Assert.True(new FormulaInk("x^2", 32, TimeSpan.FromMinutes(1)).IsTypeset);
+        Assert.False(new FormulaInk("x^2", 32, TimeSpan.Zero).IsTypeset);
+    }
+
+    [Fact]
+    public void Large_ordinary_tables_are_typeset()
+    {
+        var circle = string.Join(@" \\ ", Enumerable.Range(0, 16).Select(i => $@"\frac{{{i}\pi}}{{8}} & \frac{{\sqrt{{{i}}}}}{{2}} & -\frac{{\sqrt{{3}}}}{{2}}"));
+        var roots = string.Join(@" \\ ", Enumerable.Repeat(string.Join(" & ", Enumerable.Repeat(@"\sqrt{2}", 8)), 8));
+        foreach (var latex in new[] { $@"\begin{{matrix}} {circle} \end{{matrix}}", $@"\begin{{pmatrix}} {roots} \end{{pmatrix}}" })
+        {
+            Assert.InRange(latex.Length, 600, 2000);
+            Assert.True(new FormulaInk(latex, 32).IsTypeset);
+        }
+    }
+
+    [Theory]
+    [InlineData(@"\varphi = 1 + \cfrac{1}{1 + \cfrac{1}{1 + \cfrac{1}{1 + \cfrac{1}{1 + \cfrac{1}{1 + \cfrac{1}{x}}}}}}")]
+    [InlineData(@"\left( \begin{pmatrix} \left( \frac{\sqrt{x^{2^{n}}}}{2} \right)^2 & 0 \\ 0 & 1 \end{pmatrix} \right)^{-1}")]
+    [InlineData(@"f(x) = \begin{cases} \frac{1}{\sqrt{2\pi\sigma^2}} e^{-\frac{\left(x-\mu\right)^2}{2\sigma^2}} & x > 0 \\ 0 & x \le 0 \end{cases}")]
+    public void A_real_formula_that_is_deep_is_typeset(string latex) => Assert.True(new FormulaInk(latex, 32).IsTypeset);
+
+    /// <summary>It is 0 wide or has no ink, and there would be nothing to see.</summary>
+    [Theory]
+    [InlineData(@"\quad")]
+    [InlineData("{}")]
+    public void A_formula_of_nothing_is_not_typeset(string latex) => Assert.False(new FormulaInk(latex, 32).IsTypeset);
+
+    /// <summary>Each level of these takes CSharpMath up to four times as long. With 16 brackets that was 22 s, and nothing can stop it.</summary>
     [Theory]
     [InlineData(@"\left(x^{", @"}\right)")]
     [InlineData(@"_\left(", @"\right)")]
     [InlineData(@"\begin{pmatrix}x^{", @"}\end{pmatrix}")]
     [InlineData(@"\left(\begin{pmatrix}x_{", @"}\end{pmatrix}\right)")]
+    [InlineData(@"^\vec{", "}")]
+    [InlineData(@"\left(x^{^\vec{", @"}}\right)")]
     public void Brackets_in_brackets_do_not_stop_the_board(string open, string close)
     {
+        string[] insides = [string.Concat(Enumerable.Repeat(@"\sqrt{", 150)) + "x" + new string('}', 150), string.Concat(Enumerable.Repeat(@"\\", 800))];
         for (var often = 1; often <= 40; often++)
         {
             var clock = Stopwatch.StartNew();
             var isTypeset = new FormulaInk(string.Concat(Enumerable.Repeat(open, often)) + "x" + string.Concat(Enumerable.Repeat(close, often)), 32).IsTypeset;
-            Assert.True(isTypeset || often > 3);
-            Assert.InRange(clock.ElapsedMilliseconds, 0, 1000);
+            Assert.True(isTypeset || often > 2);
+            foreach (var inside in insides)
+            {
+                clock.Restart();
+                _ = new FormulaInk(string.Concat(Enumerable.Repeat(open, often)) + inside + string.Concat(Enumerable.Repeat(close, often)), 32);
+                Assert.InRange(clock.ElapsedMilliseconds, 0, 1000);
+            }
         }
     }
 

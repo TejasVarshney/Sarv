@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Drawing;
 using System.Numerics;
 using System.Text;
@@ -16,15 +17,20 @@ namespace Sarv.Ink;
 /// </summary>
 internal sealed partial class FormulaInk : MathPainter<FormulaInk.Outline, Color>
 {
+    // The parser calls itself for what is inside, and nothing can catch a full stack. So it gets a large one of its own:
+    // 2000 characters of the worst nesting that was found need 7 MB.
     private const int LongestTypeset = 2000;
+    private const int Stack = 16 * 1024 * 1024;
 
-    // Tried with a stack of 512 KB: one kind of nesting alone goes well to more than 80 or 120, whichever it is. Both
-    // limits together stay below that.
-    private const int DeepestTypeset = 30;
-    private const int MostNesting = 60;
+    // For whatever the limits below do not know. Ordinary formulas take a few milliseconds, and large tables 30.
+    private static readonly TimeSpan LongestWork = TimeSpan.FromMilliseconds(400);
 
-    // Each of these inside another one takes four times as long: 14 of them 2.6 s, and 16 of them 22 s.
-    private const int MostBracketsInBrackets = 8;
+    // Some things inside each other, such as \left or an accent with an exponent, take up to four times as long with each
+    // level, and CSharpMath does not look at the time meanwhile. A fraction with a root in a matrix is 4 deep.
+    private const int DeepestTree = 8;
+
+    // Twice as many rows take four times as long: 800 of them, inside a few brackets, more than a second.
+    private const int MostRows = 60;
 
     private const string RaisedSigns = "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻";
     private const string LoweredSigns = "₀₁₂₃₄₅₆₇₈₉₊₋";
@@ -49,16 +55,26 @@ internal sealed partial class FormulaInk : MathPainter<FormulaInk.Outline, Color
     private static readonly Typography.OpenFont.Typeface MathFont = new Fonts([], 1).MathTypeface;
 
     private readonly string _latex;
+    private readonly Outline _outline = new();
+    private readonly TimeSpan _longestWork;
+    private long _started;
 
     public FormulaInk(string latex, double size)
+        : this(latex, size, LongestWork)
     {
+    }
+
+    internal FormulaInk(string latex, double size, TimeSpan longestWork)
+    {
+        _longestWork = longestWork;
         _latex = Clean(latex);
         FontSize = (float)size;
         DisplayErrorInline = false;
+        LocalTypefaces = TimeLimit();
         IsTypeset = Typeset();
     }
 
-    /// <summary>False for broken or unknown LaTeX, for signs the font lacks such as Hindi, and for nothing at all.</summary>
+    /// <summary>False for broken or unknown LaTeX, for signs the font lacks such as Hindi, for what would take too long, and for nothing at all.</summary>
     public bool IsTypeset { get; }
 
     /// <summary>What to write by hand when it is not typeset. What it cannot say in signs stays as it came.</summary>
@@ -92,7 +108,7 @@ internal sealed partial class FormulaInk : MathPainter<FormulaInk.Outline, Color
 
             // Letters, lines and the parts of large brackets overlap.
             sink.SetFillMode(FillMode.Winding);
-            Draw(new Outline(sink), 0, 0);
+            _outline.DrawTo(sink);
             sink.Close();
             return shape;
         }
@@ -121,7 +137,7 @@ internal sealed partial class FormulaInk : MathPainter<FormulaInk.Outline, Color
 
         text = Chemistry().Replace(text, m => $@"\mathrm{{{Chemical(m.Groups[1].Value)}}}");
         text = Command().Replace(text, m => Known.TryGetValue(m.Value[1..], out var other) ? other : m.Value);
-        text = Percent().Replace(Aligned().Replace(Equation().Replace(text, ""), "$1{aligned}"), @"\%");
+        text = Percent().Replace(Aligned().Replace(Equation().Replace(text, ""), "$1{aligned}"), @"$1\%");
 
         // Raised and lowered signs are not allowed inside words, so those end before one and go on after it.
         text = Words().Replace(text, m => WithoutSigns(m.Value, "}", @"\text{"));
@@ -162,15 +178,31 @@ internal sealed partial class FormulaInk : MathPainter<FormulaInk.Outline, Color
 
     private bool Typeset()
     {
-        if (_latex.Length is 0 or > LongestTypeset || IsDeep(_latex) || !_latex.EnumerateRunes().All(HasSign))
+        if (_latex.Length is 0 or > LongestTypeset || !_latex.EnumerateRunes().All(HasSign))
         {
             return false;
         }
 
+        var isDrawn = false;
+        var thread = new Thread(() => isDrawn = TryDraw(), Stack) { Name = "Formula", IsBackground = true };
+        thread.Start();
+        thread.Join();
+        return isDrawn;
+    }
+
+    private bool TryDraw()
+    {
+        _started = Stopwatch.GetTimestamp();
         try
         {
             LaTeX = _latex;
-            return ErrorMessage is null && Measure(float.NaN) is { Width: > 0 };
+            if (ErrorMessage is not null || Content is not { } read || TakesLong(read, DeepestTree))
+            {
+                return false;
+            }
+
+            Draw(_outline, 0, 0);
+            return _outline.HasInk;
         }
         catch (Exception)
         {
@@ -180,53 +212,24 @@ internal sealed partial class FormulaInk : MathPainter<FormulaInk.Outline, Color
     }
 
     /// <summary>
-    /// The parser calls itself for what is inside, and nothing can catch a full stack. Many commands need no brace for
-    /// that, such as \sqrt\sqrt, \frac1\frac1 or x\over x\over. Where one of those ends only the parser knows, so all of
-    /// them count, and nothing counts against them.
+    /// Some nonsense would take hours, and a thread cannot be stopped from outside. But CSharpMath goes through its fonts
+    /// for every sign, and this comes along as a list of further fonts that has none.
     /// </summary>
-    private static bool IsDeep(string latex)
+    private IEnumerable<Typography.OpenFont.Typeface> TimeLimit()
     {
-        var (depth, nesting, brackets) = (0, 0, 0);
-        foreach (Match step in Step().Matches(latex))
+        if (_started != 0 && Stopwatch.GetElapsedTime(_started) > _longestWork)
         {
-            switch (step.Value)
-            {
-                case "{":
-                    depth++;
-                    break;
-                case "}":
-                    depth = Math.Max(0, depth - 1);
-                    break;
-                case @"\right" or @"\end":
-                    brackets = Math.Max(0, brackets - 1);
-                    break;
-                case @"\left":
-                    brackets++;
-                    nesting++;
-                    break;
-                case @"\begin":
-                    brackets++;
-                    nesting += 2;
-                    break;
-                case "^" or "_":
-                    nesting++;
-                    break;
-                case var command when char.IsAsciiLetter(command[1]) && LaTeXSettings.AtomForCommand(command) is null or Accent:
-                    nesting++;
-                    break;
-                default:
-                    // Only a sign, or a brace that is written and holds nothing.
-                    break;
-            }
-
-            if (depth > DeepestTypeset || nesting > MostNesting || brackets > MostBracketsInBrackets)
-            {
-                return true;
-            }
+            throw new TimeoutException("This formula takes too long.");
         }
 
-        return false;
+        yield break;
     }
+
+    /// <summary>Counted in what the parser made of it, so that no comment and no missing brace can deceive it.</summary>
+    private static bool TakesLong(MathList list, int deepest) => deepest < 0 || list.Atoms.Any(atom =>
+        atom is Table { Cells.Count: > MostRows }
+        || (atom is IMathListContainer holds ? holds.InnerLists : []).Append(atom.Superscript).Append(atom.Subscript)
+            .Any(inner => inner is { Count: > 0 } && TakesLong(inner, deepest - 1)));
 
     private static bool HasSign(Rune sign) =>
         sign.IsAscii || Rune.IsWhiteSpace(sign)
@@ -245,7 +248,11 @@ internal sealed partial class FormulaInk : MathPainter<FormulaInk.Outline, Color
     [GeneratedRegex(@"\\text\s*\{[^{}]*\}")]
     private static partial Regex Words();
 
-    [GeneratedRegex(@"(?<!\\)%")]
+    /// <summary>
+    /// A percent sign that is not \% yet, also after the \\ of a new line. It would begin a comment and hide the rest of the
+    /// line, which nobody wants in a formula.
+    /// </summary>
+    [GeneratedRegex(@"(?<!\\)((?:\\\\)*)%")]
     private static partial Regex Percent();
 
     [GeneratedRegex(@"(\\(?:begin|end))\{(?:align|gather)\*?\}")]
@@ -303,16 +310,14 @@ internal sealed partial class FormulaInk : MathPainter<FormulaInk.Outline, Color
     [GeneratedRegex(@"\s+")]
     private static partial Regex Spaces();
 
-    /// <summary>\{ and \} are signs, not braces. x^x^x goes no deeper, but ^^^x and ^\,^\,x do.</summary>
-    [GeneratedRegex(@"[{}]|[\^_](?!\s*[A-Za-z0-9{])|\\(?:[A-Za-z]+|[^A-Za-z])")]
-    private static partial Regex Step();
-
     /// <summary>Takes what CSharpMath draws and keeps only its outlines. It counts upwards, Direct2D downwards.</summary>
-    internal sealed class Outline(ID2D1GeometrySink sink) : ICanvas
+    internal sealed class Outline : ICanvas
     {
-        private readonly ID2D1GeometrySink _sink = sink;
+        private readonly List<Action<ID2D1GeometrySink>> _steps = [];
         private readonly Stack<Matrix3x2> _saved = new();
         private Matrix3x2 _place = Matrix3x2.Identity;
+
+        public bool HasInk => _steps.Count > 0;
 
         public float Width => 0;
 
@@ -324,6 +329,8 @@ internal sealed partial class FormulaInk : MathPainter<FormulaInk.Outline, Color
         public Color? CurrentColor { get; set; }
 
         public PaintStyle CurrentStyle { get; set; }
+
+        public void DrawTo(ID2D1GeometrySink sink) => _steps.ForEach(step => step(sink));
 
         public void Save() => _saved.Push(_place);
 
@@ -346,9 +353,14 @@ internal sealed partial class FormulaInk : MathPainter<FormulaInk.Outline, Color
 
             var side = Vector2.Normalize(new(-along.Y, along.X)) * lineThickness / 2;
             var (from, to) = (new Vector2(x1, y1), new Vector2(x2, y2));
-            _sink.BeginFigure(At(from - side), FigureBegin.Filled);
-            _sink.AddLines([At(to - side), At(to + side), At(from + side)]);
-            _sink.EndFigure(FigureEnd.Closed);
+            var start = At(from - side);
+            Vector2[] others = [At(to - side), At(to + side), At(from + side)];
+            _steps.Add(sink =>
+            {
+                sink.BeginFigure(start, FigureBegin.Filled);
+                sink.AddLines(others);
+                sink.EndFigure(FigureEnd.Closed);
+            });
         }
 
         // Only a coloured background would come here. It would hide what is written on it.
@@ -372,23 +384,34 @@ internal sealed partial class FormulaInk : MathPainter<FormulaInk.Outline, Color
             public override void MoveTo(float x0, float y0)
             {
                 CloseContour();
-                outline._sink.BeginFigure(outline.At(new(x0, y0)), FigureBegin.Filled);
+                var start = outline.At(new(x0, y0));
+                outline._steps.Add(sink => sink.BeginFigure(start, FigureBegin.Filled));
                 _isOpen = true;
             }
 
-            public override void LineTo(float x1, float y1) => outline._sink.AddLine(outline.At(new(x1, y1)));
+            public override void LineTo(float x1, float y1)
+            {
+                var to = outline.At(new(x1, y1));
+                outline._steps.Add(sink => sink.AddLine(to));
+            }
 
-            public override void Curve3(float x1, float y1, float x2, float y2) =>
-                outline._sink.AddQuadraticBezier(new() { Point1 = outline.At(new(x1, y1)), Point2 = outline.At(new(x2, y2)) });
+            public override void Curve3(float x1, float y1, float x2, float y2)
+            {
+                QuadraticBezierSegment curve = new() { Point1 = outline.At(new(x1, y1)), Point2 = outline.At(new(x2, y2)) };
+                outline._steps.Add(sink => sink.AddQuadraticBezier(curve));
+            }
 
-            public override void Curve4(float x1, float y1, float x2, float y2, float x3, float y3) =>
-                outline._sink.AddBezier(new(outline.At(new(x1, y1)), outline.At(new(x2, y2)), outline.At(new(x3, y3))));
+            public override void Curve4(float x1, float y1, float x2, float y2, float x3, float y3)
+            {
+                BezierSegment curve = new(outline.At(new(x1, y1)), outline.At(new(x2, y2)), outline.At(new(x3, y3)));
+                outline._steps.Add(sink => sink.AddBezier(curve));
+            }
 
             public override void CloseContour()
             {
                 if (_isOpen)
                 {
-                    outline._sink.EndFigure(FigureEnd.Closed);
+                    outline._steps.Add(sink => sink.EndFigure(FigureEnd.Closed));
                     _isOpen = false;
                 }
             }
