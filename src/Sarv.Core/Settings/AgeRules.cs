@@ -10,6 +10,12 @@ public static class ConnectionIds
 /// <summary>Which AIs a student of this age may use, best first. The reasons are in section 6 of the design.</summary>
 public static class AgeRules
 {
+    /// <summary>
+    /// Whether Sarv asks who uses it. Off while the owner tries Sarv out: then it is taken for an adult's. It has to be
+    /// on before anyone else gets Sarv, see docs/before-shipping.md.
+    /// </summary>
+    public static bool IsAsked => false;
+
     public static IReadOnlyList<string> Allowed(AgeBand age) => age switch
     {
         AgeBand.Under13 => [ConnectionIds.AnthropicApi],

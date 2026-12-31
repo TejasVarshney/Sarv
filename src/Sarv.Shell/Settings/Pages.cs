@@ -42,7 +42,7 @@ internal sealed class Pages(SettingsLogic settings, Parts parts)
 
     public UIElement[] Ai() => [new AiBlock(settings, parts.Checks, Tell, _left.Token)];
 
-    public UIElement[] Learning() => [Who(), Level(), Language()];
+    public UIElement[] Learning() => AgeRules.IsAsked ? [Who(), Level(), Language()] : [Level(), Language()];
 
     public UIElement[] Voice() => [Microphone(), Hearing(), .. Speaking()];
 

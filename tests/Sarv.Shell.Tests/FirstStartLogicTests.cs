@@ -17,7 +17,7 @@ public sealed class FirstStartLogicTests : IDisposable
 
     private SettingsLogic Settings => new(_store, new FakeSecretStore(), new FakeAiChecks(), Folders);
 
-    private FirstStartLogic Start() => new(Settings);
+    private FirstStartLogic Start(bool asksForAge = true) => new(Settings, asksForAge);
 
     public void Dispose()
     {
@@ -51,6 +51,31 @@ public sealed class FirstStartLogicTests : IDisposable
         }
 
         Assert.Equal([FirstStep.Who, FirstStep.Level, FirstStep.Ai, FirstStep.Microphone, FirstStep.Shortcut, FirstStep.Ready], seen);
+    }
+
+    [Fact]
+    public async Task Without_the_age_question_it_is_an_adults_from_the_first_card_on()
+    {
+        var first = Start(asksForAge: false);
+        Assert.Equal(new(), _store.Current);
+        Assert.False(first.CanGoBack);
+        Assert.True(first.CanGoOn);
+        var seen = new List<FirstStep>();
+        while (first.Step is { } step)
+        {
+            seen.Add(step);
+            first.Next();
+            Assert.Equal(AgeBand.Adult, _store.Current.Age);
+        }
+
+        Assert.Equal([FirstStep.Level, FirstStep.Ai, FirstStep.Microphone, FirstStep.Shortcut, FirstStep.Ready], seen);
+        Assert.Null(Start(asksForAge: false).Step);
+        var (_, tutor, _) = await Ask(null);
+        Assert.Single(tutor.Questions);
+
+        // As after "Delete everything".
+        _store.Save(new());
+        Assert.Equal(FirstStep.Level, Start(asksForAge: false).Step);
     }
 
     [Fact]

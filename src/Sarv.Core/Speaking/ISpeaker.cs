@@ -14,6 +14,12 @@ public interface ISpeaker : IDisposable
     /// <summary>False when no installed voice can read this text, such as Hindi without a Hindi voice.</summary>
     bool CanSpeak(string text);
 
+    /// <summary>
+    /// Called when a sentence is likely to come within seconds, so that the first one begins without a gap. Makes no
+    /// sound, returns at once and lets go by itself. Safe to call often.
+    /// </summary>
+    void Prepare();
+
     /// <summary>Makes the sound without playing it, so that sentences can follow each other without a gap.</summary>
     Task<ISpokenSentence> PrepareAsync(string text, SpeakingOptions options, CancellationToken ct);
 }

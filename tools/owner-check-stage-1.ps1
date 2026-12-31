@@ -63,8 +63,7 @@ if ($Steps -notcontains 1) { Start-Sarv }
 if ($Steps -contains 1) {
     Start-Sarv
     Show-Step 1 'The first start' 3 @(
-        'Sarv is starting. A window asks who will use Sarv. Go through its six cards.'
-        'Choose "An adult, 18 or over": only then is Claude Code offered. As the AI, choose Claude Code.'
+        'Sarv is starting. A window opens. Go through its five cards. As the AI, choose Claude Code.'
         'On the card "Keys", try the keys as it says: nothing is sent there.'
         'The last card has a switch "Start with Windows". In this trial it changes nothing in Windows.'
         'You should then see: a small dark pill with a dot, at the top centre of the screen.')

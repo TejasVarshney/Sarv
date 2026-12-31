@@ -366,6 +366,11 @@ public sealed class Teacher : IAsyncDisposable
             }
         });
 
+        if (!_parts.Settings.Current.Muted)
+        {
+            Guarded(_parts.Speaker.Prepare);
+        }
+
         var arrived = Channel.CreateUnbounded<(ScriptCommand Command, Task<ISpokenSentence?>? Sound)>();
         var reading = ReadAsync(turn, new(question, goesOn, picture, drawn, turn.HeardBefore), arrived.Writer);
         try

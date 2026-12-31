@@ -180,6 +180,8 @@ internal sealed class WatchedSpeaker(ISpeaker inner, Func<double> now) : ISpeake
 
     public bool CanSpeak(string text) => inner.CanSpeak(text);
 
+    public void Prepare() => inner.Prepare();
+
     public async Task<ISpokenSentence> PrepareAsync(string text, SpeakingOptions options, CancellationToken ct) =>
         new Sentence(this, await inner.PrepareAsync(text, options, ct));
 

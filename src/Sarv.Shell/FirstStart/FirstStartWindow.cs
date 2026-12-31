@@ -27,7 +27,7 @@ internal sealed class FirstStartWindow
     {
         (_logic, _settings, _parts, _teacher, _gate) = (logic, settings, parts, teacher, gate);
         _pages = new(settings, parts);
-        Window = new(Texts.Get(Text.TrayName),
+        BoardPage[] cards =
         [
             Card(Text.StepWho, Text.CardWho, () => [_pages.Who(isTitled: true)]),
             Card(Text.StepLevel, Text.CardLevel, () => [_pages.Level(), _pages.Language()]),
@@ -35,7 +35,8 @@ internal sealed class FirstStartWindow
             Card(Text.StepMicrophone, Text.CardMicrophone, () => [_pages.Microphone(), _pages.Hearing()]),
             Card(Text.StepShortcut, Text.CardShortcut, TryTheKeys),
             Card(Text.StepReady, Text.CardReady, Ready),
-        ], settings.Settings.PenColour, canChoose: false);
+        ];
+        Window = new(Texts.Get(Text.TrayName), cards[(int)logic.First..], settings.Settings.PenColour, canChoose: false);
         _back = Build.Press(Texts.Get(Text.Back), () =>
         {
             _logic.Back();
@@ -79,7 +80,7 @@ internal sealed class FirstStartWindow
 
         // Before the keys can be used at all, and only while they are being tried.
         _gate.IsTryingOut = step == FirstStep.Shortcut;
-        Window.Show((int)step);
+        Window.Show(step - _logic.First);
         Follow();
     }
 

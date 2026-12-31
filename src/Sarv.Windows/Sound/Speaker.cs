@@ -43,6 +43,8 @@ public sealed class Speaker : ISpeaker
 
     public bool CanSpeak(string text) => VoiceChoice.For(text, Voices, new(null, null, Normal)) is not null;
 
+    public void Prepare() => _ready.Keep(null);
+
     public async Task<ISpokenSentence> PrepareAsync(string text, SpeakingOptions options, CancellationToken ct)
     {
         await _oneAtATime.WaitAsync(ct).ConfigureAwait(false);

@@ -22,6 +22,8 @@ public sealed class FakeSpeaker(TimeProvider time, CallLog? log = null) : ISpeak
 
     public bool CanSpeak(string text) => HasHindiVoice || !text.Any(c => c is >= '\u0900' and <= '\u097F');
 
+    public void Prepare() => log?.Add("get speaker ready");
+
     public Task<ISpokenSentence> PrepareAsync(string text, SpeakingOptions options, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();

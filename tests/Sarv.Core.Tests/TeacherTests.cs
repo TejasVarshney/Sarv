@@ -383,4 +383,16 @@ public class TeacherTests
         await lesson.RunUntilIdleAsync();
         Assert.IsType<Box>(Assert.Single(lesson.Stage.Items).Command);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_loudspeaker_gets_ready_while_the_AI_thinks_unless_it_is_muted(bool muted)
+    {
+        await using var lesson = new Lesson(new() { Muted = muted });
+        lesson.Tutor.Answers.Enqueue(new([new Say("One.")]) { BeforeFirst = TimeSpan.FromSeconds(2) });
+        lesson.Teacher.Ask("What?");
+        await lesson.UntilAsync(() => lesson.Log.IndexOf("ask What?") >= 0);
+        Assert.Equal(muted ? 0 : 1, lesson.Log.Count("get speaker ready"));
+    }
 }

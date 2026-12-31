@@ -74,7 +74,7 @@ internal sealed class TestWindows
                 Directory.CreateDirectory(_folders.Private);
                 File.WriteAllText(_folders.FirstStart, card);
                 var gate = new TutorGate(_parts.Tutor, _store);
-                var first = Show(new FirstStartWindow(new(_settings), _settings, _parts, _parts.MakeTeacher(gate), gate).Window);
+                var first = Show(new FirstStartWindow(new(_settings, asksForAge: true), _settings, _parts, _parts.MakeTeacher(gate), gate).Window);
                 Directory.Delete(_folders.Private, recursive: true);
                 return first;
             case ["open-list"]:

@@ -51,6 +51,17 @@ public class SpeakerTests
     }
 
     [Fact]
+    public void The_loudspeaker_can_be_got_ready_before_any_sentence()
+    {
+        var (time, log) = (new ManualTime(), new CallLog());
+        using var speaker = new Speaker(() => throw new InvalidOperationException(), _ => new Ready(log), time);
+        speaker.Prepare();
+        Assert.True(SpinWait.SpinUntil(() => log.Calls.Count == 1, 2000));
+        time.Advance(TimeSpan.FromSeconds(20));
+        Assert.True(SpinWait.SpinUntil(() => log.Calls.Count == 2, 2000));
+    }
+
+    [Fact]
     public async Task Started_comes_when_sound_begins()
     {
         var output = new FakeOutput();

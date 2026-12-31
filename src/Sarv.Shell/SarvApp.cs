@@ -101,7 +101,7 @@ internal sealed class SarvApp
             return true;
         }
 
-        var logic = new FirstStartLogic(_settings);
+        var logic = new FirstStartLogic(_settings, AgeRules.IsAsked);
         if (logic.Step is null)
         {
             return false;

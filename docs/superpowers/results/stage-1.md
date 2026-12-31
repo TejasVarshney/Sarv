@@ -6,7 +6,10 @@ real keys, clicks or a real microphone. The parts by themselves: [1b](stage-1b.m
 
 ## First: Claude Code tells the AI the student's email address
 
-**The rule "names and email addresses are never sent to an AI" does not hold with Claude Code on a Claude plan. This needs a decision by the owner.**
+**The rule "names and email addresses are never sent to an AI" does not hold with Claude Code on a Claude plan.**
+
+**Decided by the owner on 2027-01-01:** Claude Code stays while Sarv is being tried out, pictures are sent without waiting longer for password fields, and
+there are no age controls yet. What has to be done before shipping is in [before-shipping.md](../../before-shipping.md).
 
 Claude Code 2.1.358 adds a text of its own to the first question of each conversation. It was read on this PC with an invented account and
 a made-up server on this same PC; nothing went out, and the real sign-in was not used. It contained:
