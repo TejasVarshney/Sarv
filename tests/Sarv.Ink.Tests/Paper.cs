@@ -26,6 +26,8 @@ internal sealed class Paper : IDisposable
 
     public ID2D1DeviceContext Context { get; }
 
+    public ID2D1Factory Shapes => _factory;
+
     /// <summary>The picture after drawing, four bytes for each pixel: blue, green, red, and how much ink there is.</summary>
     public unsafe byte[] Paint(Action draw)
     {

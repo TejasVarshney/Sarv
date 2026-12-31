@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Sarv.Core.Boards;
 using Sarv.Core.Script;
 
@@ -38,6 +39,13 @@ public sealed class FormulaTests : IDisposable
             Assert.True(Ink(latex) > 50);
         }
     }
+
+    /// <summary>To .NET these are digits too.</summary>
+    [Theory]
+    [InlineData("x^२")]
+    [InlineData(@"\text{क्षेत्रफल} = r^{२}")]
+    [InlineData("v_{१२}")]
+    public void Hindi_digits_do_not_lose_the_block(string latex) => Assert.True(Ink(latex) > 50);
 
     [Fact]
     public void A_wide_formula_is_shrunk_to_its_column()
@@ -129,6 +137,10 @@ public sealed class FormulaTests : IDisposable
     [InlineData(@"\text{जल} = H_2O \rightarrow x^{2} \, \mathrm{cm}", "जल = H₂O → x² cm")]
     [InlineData(@"\text{जल} \xrightarrow{\text{ऊष्मा}} \text{भाप}", "जल → (ऊष्मा) भाप")]
     [InlineData(@"v_{\text{अंतिम}} = 50\%", "v_अंतिम = 50%")]
+    [InlineData("x^२", "x^२")]
+    [InlineData("x_२ + y^2", "x_२ + y²")]
+    [InlineData(@"\text{क्षेत्रफल} = r^{२}", "क्षेत्रफल = r^{२}")]
+    [InlineData(@"\ce{H२O^२+}", "H२O^२+")]
     [InlineData(@"\frac{1", @"\frac{1")]
     [InlineData(@"\unknown{x}", @"\unknown{x}")]
     public void What_cannot_be_typeset_is_written_as_a_hand_would(string latex, string text)
@@ -138,19 +150,82 @@ public sealed class FormulaTests : IDisposable
         Assert.Equal(text, formula.AsText);
     }
 
-    /// <summary>Its parser calls itself for each opening bracket, and a full stack would end the whole program.</summary>
-    [Fact]
-    public void A_deeply_nested_formula_does_not_end_the_program()
+    /// <summary>
+    /// Its parser calls itself for what is inside, and a full stack would end the whole program. Each of these is typed
+    /// as often as fits into the longest formula that is typeset, and more often.
+    /// </summary>
+    [Theory]
+    [InlineData("{")]
+    [InlineData("{]")]
+    [InlineData(@"{\}")]
+    [InlineData(@"\left}{")]
+    [InlineData("x^{")]
+    [InlineData("x^")]
+    [InlineData("^")]
+    [InlineData("_ ")]
+    [InlineData(@"^\,")]
+    [InlineData(@"\left(")]
+    [InlineData(@"\left(\right")]
+    [InlineData(@"\begin{matrix}")]
+    [InlineData(@"\begin{matrix}x\\")]
+    [InlineData(@"\sqrt")]
+    [InlineData(@"\sqrt[")]
+    [InlineData(@"\sqrt[{]}")]
+    [InlineData(@"x\over ")]
+    [InlineData(@"x\atop ")]
+    [InlineData(@"x\choose ")]
+    [InlineData(@"\frac1")]
+    [InlineData(@"\frac{1}")]
+    [InlineData(@"\binom1")]
+    [InlineData(@"\bar ")]
+    [InlineData(@"\overline ")]
+    [InlineData(@"\color{red}")]
+    [InlineData(@"\mathrm ")]
+    public void A_deeply_nested_formula_does_not_end_the_program(string nested)
     {
-        string[] deep =
-        [
-            new('{', 100_000), new string('{', 5000) + "x" + new string('}', 5000), string.Concat(Enumerable.Repeat(@"\sqrt", 20_000)) + " x",
-            string.Concat(Enumerable.Repeat(@"\left(", 5000)), string.Concat(Enumerable.Repeat(@"\frac{1}{", 3000)), string.Concat(Enumerable.Repeat("x^", 5000)) + "x",
-            string.Concat(Enumerable.Repeat(@"\bar ", 200)) + "x", string.Concat(Enumerable.Repeat(@"\begin{matrix}", 60)),
-        ];
-        var worst = new Thread(() => Assert.All(deep, latex => _ = new FormulaInk(latex, 32).IsTypeset), 512 * 1024);
-        worst.Start();
-        worst.Join();
+        const int smallStack = 512 * 1024;
+        Exception? failed = null;
+        var thread = new Thread(
+            () => failed = Record.Exception(() =>
+            {
+                foreach (var often in new[] { 30, 60, 90, 280, 1900 / nested.Length, 5000 })
+                {
+                    var formula = new FormulaInk(string.Concat(Enumerable.Repeat(nested, often)) + "x", 32);
+                    if (formula.IsTypeset)
+                    {
+                        using var shape = formula.Shape(_paper.Shapes);
+                    }
+                }
+            }),
+            smallStack);
+        thread.Start();
+        thread.Join();
+        Assert.Null(failed);
+    }
+
+    /// <summary>Each bracket inside another one takes CSharpMath four times as long. With 16 that was 22 s, and nothing can stop it.</summary>
+    [Theory]
+    [InlineData(@"\left(x^{", @"}\right)")]
+    [InlineData(@"_\left(", @"\right)")]
+    [InlineData(@"\begin{pmatrix}x^{", @"}\end{pmatrix}")]
+    [InlineData(@"\left(\begin{pmatrix}x_{", @"}\end{pmatrix}\right)")]
+    public void Brackets_in_brackets_do_not_stop_the_board(string open, string close)
+    {
+        for (var often = 1; often <= 40; often++)
+        {
+            var clock = Stopwatch.StartNew();
+            var isTypeset = new FormulaInk(string.Concat(Enumerable.Repeat(open, often)) + "x" + string.Concat(Enumerable.Repeat(close, often)), 32).IsTypeset;
+            Assert.True(isTypeset || often > 3);
+            Assert.InRange(clock.ElapsedMilliseconds, 0, 1000);
+        }
+    }
+
+    [Fact]
+    public void A_long_formula_that_is_not_deep_is_typeset()
+    {
+        Assert.True(new FormulaInk(string.Join(" + ", Enumerable.Range(1, 50).Select(i => $@"\alpha_{{{i}}} x^{{{i}}}")), 32).IsTypeset);
+        Assert.True(new FormulaInk(string.Join(" + ", Enumerable.Range(1, 20).Select(i => $@"\left( \frac{{1}}{{{i}}} \right)")), 32).IsTypeset);
+        Assert.True(new FormulaInk(string.Concat(Enumerable.Repeat(@"\alpha ", 100)), 32).IsTypeset);
     }
 
     public void Dispose()

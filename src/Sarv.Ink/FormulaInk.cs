@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Text;
 using System.Text.RegularExpressions;
 using CSharpMath.Atom;
+using CSharpMath.Atom.Atoms;
 using CSharpMath.Rendering.BackEnd;
 using CSharpMath.Rendering.FrontEnd;
 using Vortice.Direct2D1;
@@ -16,7 +17,14 @@ namespace Sarv.Ink;
 internal sealed partial class FormulaInk : MathPainter<FormulaInk.Outline, Color>
 {
     private const int LongestTypeset = 2000;
-    private const int DeepestTypeset = 40;
+
+    // Tried with a stack of 512 KB: one kind of nesting alone goes well to more than 80 or 120, whichever it is. Both
+    // limits together stay below that.
+    private const int DeepestTypeset = 30;
+    private const int MostNesting = 60;
+
+    // Each of these inside another one takes four times as long: 14 of them 2.6 s, and 16 of them 22 s.
+    private const int MostBracketsInBrackets = 8;
 
     private const string RaisedSigns = "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻";
     private const string LoweredSigns = "₀₁₂₃₄₅₆₇₈₉₊₋";
@@ -171,26 +179,60 @@ internal sealed partial class FormulaInk : MathPainter<FormulaInk.Outline, Color
         }
     }
 
-    /// <summary>The parser calls itself for what is inside, and nothing can catch a full stack.</summary>
+    /// <summary>
+    /// The parser calls itself for what is inside, and nothing can catch a full stack. Many commands need no brace for
+    /// that, such as \sqrt\sqrt, \frac1\frac1 or x\over x\over. Where one of those ends only the parser knows, so all of
+    /// them count, and nothing counts against them.
+    /// </summary>
     private static bool IsDeep(string latex)
     {
-        var depth = 0;
+        var (depth, nesting, brackets) = (0, 0, 0);
         foreach (Match step in Step().Matches(latex))
         {
-            depth += step.Value is "}" or "]" or @"\right" or @"\end" ? -1 : 1;
-            if (depth > DeepestTypeset)
+            switch (step.Value)
+            {
+                case "{":
+                    depth++;
+                    break;
+                case "}":
+                    depth = Math.Max(0, depth - 1);
+                    break;
+                case @"\right" or @"\end":
+                    brackets = Math.Max(0, brackets - 1);
+                    break;
+                case @"\left":
+                    brackets++;
+                    nesting++;
+                    break;
+                case @"\begin":
+                    brackets++;
+                    nesting += 2;
+                    break;
+                case "^" or "_":
+                    nesting++;
+                    break;
+                case var command when char.IsAsciiLetter(command[1]) && LaTeXSettings.AtomForCommand(command) is null or Accent:
+                    nesting++;
+                    break;
+                default:
+                    // Only a sign, or a brace that is written and holds nothing.
+                    break;
+            }
+
+            if (depth > DeepestTypeset || nesting > MostNesting || brackets > MostBracketsInBrackets)
             {
                 return true;
             }
         }
 
-        return Chain().IsMatch(latex);
+        return false;
     }
 
     private static bool HasSign(Rune sign) =>
         sign.IsAscii || Rune.IsWhiteSpace(sign)
         || (!Rune.IsControl(sign) && !MisreadSigns.Contains(sign.ToString(), StringComparison.Ordinal) && MathFont.GetGlyphIndex(sign.Value) != 0);
 
+    // In all of these [0-9] and not \d, which also finds the digits of Hindi.
     [GeneratedRegex("[⁰¹²³⁴-⁹⁺⁻]+")]
     private static partial Regex RaisedRun();
 
@@ -227,20 +269,20 @@ internal sealed partial class FormulaInk : MathPainter<FormulaInk.Outline, Color
     [GeneratedRegex(@"\\ce\s*\{((?:[^{}]|\{[^{}]*\})*)\}")]
     private static partial Regex Chemistry();
 
-    [GeneratedRegex(@"(?<=[A-Za-z)\]])(\d+)")]
+    [GeneratedRegex(@"(?<=[A-Za-z)\]])([0-9]+)")]
     private static partial Regex Count();
 
     /// <summary>A plus or minus right behind a sign, which is not one between two substances.</summary>
-    [GeneratedRegex(@"\^(?<charge>\d*[+-])|(?<=[A-Za-z)}])(?<charge>[+-])(?=\s|$)")]
+    [GeneratedRegex(@"\^(?<charge>[0-9]*[+-])|(?<=[A-Za-z)}])(?<charge>[+-])(?=\s|$)")]
     private static partial Regex Charge();
 
     [GeneratedRegex(@"\\(text|mathrm|mathbf|mathit|mathsf|operatorname)\s*\{([^{}]*)\}")]
     private static partial Regex Worded();
 
-    [GeneratedRegex(@"\^(?:\{(?<count>[\d+-]+)\}|(?<count>\d))")]
+    [GeneratedRegex(@"\^(?:\{(?<count>[0-9+-]+)\}|(?<count>[0-9]))")]
     private static partial Regex Raised();
 
-    [GeneratedRegex(@"_(?:\{(?<count>[\d+-]+)\}|(?<count>\d))")]
+    [GeneratedRegex(@"_(?:\{(?<count>[0-9+-]+)\}|(?<count>[0-9]))")]
     private static partial Regex Lowered();
 
     [GeneratedRegex(@"\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}")]
@@ -261,12 +303,9 @@ internal sealed partial class FormulaInk : MathPainter<FormulaInk.Outline, Color
     [GeneratedRegex(@"\s+")]
     private static partial Regex Spaces();
 
-    [GeneratedRegex(@"[{}\[\]]|\\(?:left|right|begin|end)(?![A-Za-z])")]
+    /// <summary>\{ and \} are signs, not braces. x^x^x goes no deeper, but ^^^x and ^\,^\,x do.</summary>
+    [GeneratedRegex(@"[{}]|[\^_](?!\s*[A-Za-z0-9{])|\\(?:[A-Za-z]+|[^A-Za-z])")]
     private static partial Regex Step();
-
-    /// <summary>Such as \sqrt\sqrt\sqrt, which goes deeper without a bracket.</summary>
-    [GeneratedRegex(@"(?:\\[A-Za-z]+\s*){40}|(?:[\^_]\s*\\?\w\s*){40}")]
-    private static partial Regex Chain();
 
     /// <summary>Takes what CSharpMath draws and keeps only its outlines. It counts upwards, Direct2D downwards.</summary>
     internal sealed class Outline(ID2D1GeometrySink sink) : ICanvas
