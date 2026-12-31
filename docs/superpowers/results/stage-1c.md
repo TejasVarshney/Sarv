@@ -14,19 +14,23 @@ sessions were building and testing on it. Numbers are as measured, failures incl
 | Speech to text, large model | As in stage 0, 800 ms or less each | The same five texts; 740 to 806 ms, second run 755 to 844 | **Fail** in 1 and 2 of 5 |
 | Preparing a spoken sentence | 200 ms or less | Longest 34 to 139 ms | Pass |
 | Going silent | 50 ms or less | 2 to 3 ms until the device is stopped, 9 sentences | Pass; measured at the device, not by ear |
-| Picture without drawings and passwords | 20 of 20, in 150 ms or less | see below | Pass since the last fix, **3 earlier runs failed** |
+| Picture without drawings and passwords | 20 of 20, in 150 ms or less | see below | Passwords: pass since the fixes, 3 earlier runs failed. Drawings: pass, but **2 early pictures with ink are not explained** |
+| Password fields on a very long web page | Black in every picture, 150 ms | **Both visible in the first picture**; 329 to 342 ms (median) | **Fail** |
 | `capture` five times, moving picture | 500 of 500 without ink | 500 of 500, and 500 of 500 over a still one | Pass; **a 7th run proves nothing**, see below |
 | `capture --sure`, stricter | All without ink | 3000 of 3000, 6 runs | Pass |
 | `capture`, time | 80 ms or less | 6 of 8 runs 34 to 50 ms at most; **run 4: 114 and 102 ms, run 7: 166 ms** | **Fail** in 2 of 8 runs |
 
 ## The screen picture
 
-**The fault of stage 1a is found and fixed.** When Windows is held up for longer than the wait, or when a new picture is
+**A cause of the fault of stage 1a was found and is guarded against.** When Windows is held up for longer than the wait, or when a new picture is
 dated too early to be sure, `CaptureWithout` used to return the old picture. Now it opens the screen again while the drawings
 are still hidden, and takes only a picture that Windows put together after the hiding. If that fails too, it throws. It also
 used to count from before the call that hides the drawings, not from after it.
 
-500 clean pictures alone would not prove this, because the fault came about once in several hundred. So it was forced:
+**Not explained:** two pictures of the early `picture` runs had ink-coloured pixels, and they were taken with this same capture code. Another window
+is a possible reason, but that is not shown. Since then no picture of any proof had ink.
+
+500 clean pictures alone would not prove much, because the fault came about once in several hundred. So it was forced:
 
 | Check | Result |
 |---|---|
@@ -49,26 +53,32 @@ Median 44 to 55 ms, longest 119.
   Sarv's own island would not have caused it in the finished app, because our own windows never count; recorders and chat programs could have.
 - **The review found a second leak, also fixed.** One program that hangs held up the search of all windows, and a search still running from
   when the key went down was used again, so a field that was scrolled meanwhile could be painted at its old place only. Now every picture asks
-  every window anew, all at once. While one program hung, another one's window answered within 5 ms. Tests: `A_field_that_moved_while_another_program_hangs_is_found_at_its_new_place`,
+  every window anew, all at once. This helps only when the window answers within 300 ms, see the long page below. While one program hung, another one's window answered within 5 ms. Tests: `A_field_that_moved_while_another_program_hangs_is_found_at_its_new_place`,
   `Another_monitor_is_searched_while_a_program_on_the_first_one_hangs`.
 - That two earlier runs, without this record, failed for the same reason is likely, but not proven. Each also had one picture with
-  ink-coloured pixels, which is **not explained**.
+  ink-coloured pixels (see above).
 - Before that, the proof's own test page answered other programs too slowly, like a program that hangs. The search for password
   fields then ran out of its 300 ms, and the box was left visible in 2 to 16 of 20 pictures. This is the plan's limit at work, and it can happen
   with a real program that hangs, unless the password field has the keyboard.
 
 **Password fields in a browser** (`picture --browser`, Edge with a page of ours; one field is half scrolled out of view):
 
-| Page | First picture after the browser started | Next 11 | Time (median) |
-|---|---|---|---|
-| Short | Clean | 11 clean | 47 ms |
-| 4000 paragraphs | **Both fields visible** | 11 clean | 342 ms, longest 367 |
+| Page | First picture after the browser started | Next 11 | Search out of time | Time (median) |
+|---|---|---|---|---|
+| Short | Clean | 11 clean | 0 of 12 | 47 to 74 ms |
+| 4000 paragraphs | **Both fields visible** | 11 clean | **3 of 12** | 329 to 342 ms, longest 369 |
 
-The same in both runs that count. In the other tries Edge's window stayed under other windows, so the fields were not in sight and the
-tries prove nothing; the command says so (`FAIL seen`). Before every picture searched anew, the long page took 118 ms.
+The same in all three runs that count. In the other tries Edge's window stayed under other windows, so the fields were not in sight and
+the tries prove nothing; the command says so (`FAIL seen`). Before every picture searched anew, the long page took 118 ms.
 
-A browser builds its list of what is on the page only when first asked. On a very long page that takes longer than the time until the
-picture. Waiting longer, once per browser window, would close this gap and slow that one answer down. **To decide.**
+A browser builds its list of what is on the page only when first asked, and on a very long page every search is slow. The picture waits
+300 ms at most, as planned. When the search is not done by then:
+
+- For the first picture nothing is known yet, and the fields are visible.
+- Later, the places from when the key went down are painted. That is right only if nothing was scrolled since. The test page does not scroll, so
+  its 11 clean pictures do not show this. **A field that is scrolled on such a page while the key is held can still be visible.**
+
+Waiting longer would close both gaps and slow down answers about such pages. **To decide.**
 
 ## The microphone
 
@@ -105,7 +115,8 @@ StartWithWindows.Set(on)                        // only when the student asked
 ```
 
 - `drawings` returns null while nothing is drawn. Otherwise every picture of a still screen pays about 90 ms for certainty.
-- Our own windows are left out only if they leave themselves out, as `ClearButton` does. The island and the settings must do that too.
+- **Our own windows must leave themselves out of pictures**, as `ClearButton` does. For the settings window this is a must: the search skips our own windows, so a box
+  with an API key in it would be in the picture unless it has the keyboard.
 - `IFrameSource.Recycle` is for the page follower only. `ScreenCapture` and `ScreenReader` never call it.
 - Raise nothing slow from `ITalkKey` events or `IWindowTracker.Changed`: the next event waits.
 
@@ -116,6 +127,7 @@ StartWithWindows.Set(on)                        // only when the student asked
 - Ctrl+Alt+Del, the lock screen and windows with more rights: with stand-ins only. Windows can also remove a keyboard hook without a word when a PC
   is badly overloaded; Sarv would not notice.
 - More than one monitor, other scaling than 125%, Windows 10, sleep and wake: positions with stand-ins only.
+- Password fields in windows with more rights than Sarv (administrator): UI Automation may not see them.
 - Browsers other than Edge. Element search in real programs: only our own test window.
 - The taskbar's microphone sign.
 - Someone who switches Sarv off in Task Manager's start-up list: `StartWithWindows.IsOn` still says yes.
@@ -126,7 +138,8 @@ StartWithWindows.Set(on)                        // only when the student asked
 2. **Microphone:** press Ctrl+Alt briefly a few times. No microphone sign may appear in the taskbar. Then ask a question: is the first word there?
 3. **Voices** (`Sarv.Proof speak`): is Heera pleasant enough, are the pauses between sentences right?
 4. **A Hindi voice:** Settings > Time & language > Speech > Manage voices > Add voices > Hindi. Then ask in Hindi.
-5. **To decide:** may the first question about a long web page wait up to a second longer, so that password fields are surely black?
+5. **To decide:** when a program has not said within 300 ms where its password fields are, the picture is sent all the same. Should Sarv wait longer (about a second, on
+   very long pages only), or not send the picture and say why?
 
 ## Known and left as they are
 
@@ -168,4 +181,10 @@ Small faults that the review found, not fixed:
 - Task 5: a field is painted also when its program says it is out of sight; clipped to its window; fields of fully covered windows are not — too much black beats a password — cost if wrong: a black box on a toolbar.
 - Task 5: test page answers must come from a normal message loop; the first two pages napped 15 ms per answer, so the search ran into its limit (leaks 4-16 of 20). That is what a hung program looks like: noted in results.
 - Task 5: a window counts as hiding a password field only if it is not left out of pictures and not layered with transparency; WinUI windows with a see-through background are not recognised — the others Windows tells about — cost if wrong: a field under such a window stays visible.
-- Task 5: every picture searches anew instead of reusing the search from key-down — a scrolled field must be painted where it is now — cost if wrong: very long web pages take about 340 ms instead of 118.
+- Task 5: every picture searches anew instead of reusing the search from key-down — a scrolled field must be painted where it is now — cost if wrong: very long web pages take about 340 ms instead of 118. It holds only for windows that answer within 300 ms; else the places from key-down are used.
+- Final review: a "show password" button turns the field into plain text, and Windows no longer calls it a password, so it is not painted — nothing tells it apart from other text — cost if wrong: such a password is sent; the first-start text should say so.
+- Final review: Ctrl+Alt+Del after 200 ms counts as letting go, so what was said until then is sent as a question — the plan says so — cost if wrong: one half question.
+- Final review: a microphone that is unplugged during a sentence ends it, and what was heard is answered without a word about it — as planned — cost if wrong: one message.
+- Final review: `SpeechModelHost.DisposeAsync` does not wait for a sentence still being read — only at the app's end — cost if wrong: a crash message while closing.
+- Final review: fields of windows with more rights, and our own windows: listed above as untested, and as a must for 1e.
+- Final review: the fault "the microphone could stay on" was graded higher than the reviewer did, and fixed — a microphone left on is a privacy fault — cost if wrong: none.

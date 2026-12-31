@@ -77,6 +77,8 @@ internal static class BrowserPasswordProof
 
             using var reader = new ScreenReader(() => null, m => new GraphicsCaptureFrameSource(m), windows, TimeProvider.System);
             var (blue, times) = (new List<int>(), new List<double>());
+            using var late = new LateSearches();
+            Trace.Listeners.Add(late);
             for (var i = 0; i < Pictures; i++)
             {
                 reader.Prepare();
@@ -89,6 +91,10 @@ internal static class BrowserPasswordProof
 
             report.Check($"first ({how})", blue[0] == 0, $"in the first picture ever of this browser, {blue[0]} pixels of the fields were left");
             report.Check($"later ({how})", blue.Skip(1).All(b => b == 0), $"in the next {Pictures - 1}: {string.Join(' ', blue.Skip(1))}");
+            Trace.Listeners.Remove(late);
+
+            // These are black only where a field was when the key went down. One that was scrolled since could be seen.
+            Report.Info($"in time ({how})", $"the search ran out of time for {late.Count} of {Pictures} pictures");
             Report.Info($"time ({how})", $"first {times[0]:F0} ms, then longest {times.Skip(1).Max():F0} ms, median {times.Skip(1).Order().ElementAt(Pictures / 2):F0}");
         }
         finally
@@ -103,6 +109,25 @@ internal static class BrowserPasswordProof
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 Console.WriteLine($"This folder could not be deleted: {folder}");
+            }
+        }
+    }
+
+    private sealed class LateSearches : TraceListener
+    {
+        private int _count;
+
+        public int Count => Volatile.Read(ref _count);
+
+        public override void Write(string? message)
+        {
+        }
+
+        public override void WriteLine(string? message)
+        {
+            if (message?.Contains("Not every window could be searched", StringComparison.Ordinal) == true)
+            {
+                Interlocked.Increment(ref _count);
             }
         }
     }
