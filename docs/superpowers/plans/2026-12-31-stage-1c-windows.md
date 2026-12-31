@@ -83,10 +83,11 @@ Voice rule: the chosen voice for the language, else the best installed one. For 
 **Produces:** `public sealed class ScreenReader(Func<ICaptureExcludable?> drawings, Func<MonitorInfo, IFrameSource> open, TimeProvider time) : IScreenReader`.
 
 - `Prepare` opens the capture on the monitor under the pointer, on another thread. It closes 10 s after the last `Prepare` or `TakeAsync`.
-- `CaptureWithout` must now say when no picture newer than the hiding came. Then take once more; if that also fails, throw `ScreenUnavailableException` rather than return a picture that may show drawings (stage 0, review finding 8).
+- `CaptureWithout` must now say when no picture newer than the hiding came. That is normal when no ink was in sight, so it is no failure by itself. The second try closes and opens the capture again while the drawings are still left out, and uses its first picture, which is always new. Only if that fails too, throw `ScreenUnavailableException` rather than return a picture that may show drawings (stage 0, review finding 8). The present `CaptureWithout(drawings, monitor)` keeps working for the stage 0 proofs.
+- `Grey` and the small PNG are made before `TakeAsync` returns; `FullPng` is made afterwards in the background.
 - Password fields: the focused element and every element with `IsPassword` in the windows visible on that monitor, found through UI Automation in at most 300 ms, started at `Prepare` and refreshed at `TakeAsync`. Each is painted black in both the small and the full picture, 4 px larger on every side. If the search does not finish, the focused element alone is still checked; if even that fails, the picture is used and the log says so.
 
-- [ ] **Step 1: Failing tests:** `A_password_field_is_black_in_both_pictures` (at 100% and 150% scaling, on a monitor at negative positions); `A_field_partly_outside_is_clipped`; `A_slow_search_does_not_hold_up_the_picture` (search never ends → picture within 400 ms); `It_closes_after_10_s`; `A_picture_that_may_show_drawings_is_never_returned`; `The_small_picture_is_1568_on_its_long_edge`.
+- [ ] **Step 1: Failing tests:** `A_password_field_is_black_in_both_pictures` (at 100% and 150% scaling, on a monitor at negative positions); `A_field_partly_outside_is_clipped`; `A_slow_search_does_not_hold_up_the_picture` (search never ends → picture within 400 ms); `It_closes_after_10_s`; `A_picture_that_may_show_drawings_is_never_returned`; `A_still_screen_with_no_visible_ink_still_gives_a_picture`; `The_full_picture_does_not_hold_up_TakeAsync`; `The_small_picture_is_1568_on_its_long_edge`.
 - [ ] **Step 2–4:** FAIL, implement, PASS.
 - [ ] **Step 5:** Proof command `picture` (takes the turn): a test window of our own with a real password box, on a full-screen test page; checks in memory that the box is black and that a drawing is not visible, 20 times. Goal: 20 of 20, `TakeAsync` 150 ms or less after a `Prepare` 300 ms earlier. Nothing is saved. Commit `feat: the screen picture, without passwords or drawings`.
 
@@ -96,7 +97,7 @@ Voice rule: the chosen voice for the language, else the best installed one. For 
 
 **Produces:** `public sealed class WindowTracker : IWindowTracker` (`SetWinEventHook` out of context for move, order, minimise, show, hide, destroy, cloak; bounds from `DWMWA_EXTENDED_FRAME_BOUNDS`); `public sealed class ElementFinder : IElementFinder`.
 
-- `WindowOrder` is pure: from a list of windows, top first, it computes `WindowAt` and `VisibleShare`. Windows of our own process, click-through (`WS_EX_TRANSPARENT`) and cloaked ones do not count.
+- `WindowOrder` is pure: from a list of windows, top first, it computes `All`, `WindowAt` and `VisibleShare`. Windows of our own process, click-through (`WS_EX_TRANSPARENT`) and cloaked ones do not count.
 - `NameMatch`: ignores case, `&`, a trailing `…`, and the words "button", "menu", "icon", "tab", "link", "box", "field" in the AI's name. Exact match wins over starts-with; nearest to `near` wins among equals; an area over 60% of its window never matches.
 - Element search runs on its own thread, one at a time, only in the window at the centre of `near`, and is dropped after 150 ms.
 

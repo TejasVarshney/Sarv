@@ -33,6 +33,7 @@ These hold for **every** stage 1 plan. The other plans refer here instead of rep
 - C# on .NET 10. `Sarv.Core`, `Sarv.AI` and `Sarv.Fakes` target `net10.0`; Windows projects target `$(WindowsTargetFramework)`. Project references follow spec section 5.
 - Every wait has a time limit, and every contract method that takes a `CancellationToken` honours it.
 - Only the main session changes `src/Sarv.Core`, `src/Sarv.Fakes`, `Directory.*.props`, `Sarv.slnx`, `docs/script-format.md` and `tools/`. Another session that needs a change there says exactly what and why in a message to the main session, and goes on with something else.
+- Nobody edits the stage 0 proof files (`AskProof`, `CaptureProof`, `CircleProof`, `DrawProof`, `OverlayProof`, `ScrollProof`, `SpeechProof` and their helpers) before 1e part B. A public member they use keeps working, as an overload if it has to change, so that the whole solution builds on every branch.
 - No package beyond those in `Directory.Packages.props`. No downloads, installs or Windows setting changes.
 
 *Working on the owner's PC*
@@ -172,8 +173,9 @@ public interface ISpokenSentence : IDisposable
 namespace Sarv.Core.Seeing;
 
 /// <param name="Image">What the AI gets, at most 1568 px on the long edge, with password fields blacked out.</param>
-/// <param name="FullPng">The same picture in full size, in memory only, for Save.</param>
-public sealed record ScreenPicture(AiImage Image, PixelMap Map, MonitorInfo Monitor, byte[] FullPng);
+/// <param name="Grey">The same moment in full size, for finding out whether the page moved since. In memory only.</param>
+/// <param name="FullPng">The full-size picture for Save, in memory only. Made in the background, so that asking never waits for it.</param>
+public sealed record ScreenPicture(AiImage Image, PixelMap Map, MonitorInfo Monitor, GrayFrame Grey, Task<byte[]> FullPng);
 
 public interface IScreenReader : IDisposable
 {
@@ -195,6 +197,7 @@ public sealed record WindowPlace(long Id, RectD Bounds, bool Minimised);
 public interface IWindowTracker : IDisposable
 {
     event Action? Changed;                     // any window moved, opened, closed or changed order; at most once per 8 ms
+    IReadOnlyList<WindowPlace> All();          // every window that is not ours, topmost first, as it is now
     long? WindowAt(Pt point);                  // the topmost window there that is not ours
     WindowPlace? Where(long windowId);         // null when closed; Minimised also covers another virtual desktop
     double VisibleShare(long windowId, RectD area); // 0 to 1: how much of the area this window shows, not hidden by others
@@ -209,7 +212,7 @@ public interface IWindowTracker : IDisposable
 
 ### Task 2: Settings, secrets and age rules
 
-**Files:** Create `src/Sarv.Core/Settings/*.cs`, `tests/Sarv.Core.Tests/SettingsFileTests.cs`, `AgeRulesTests.cs`.
+**Files:** Create `src/Sarv.Core/Settings/*.cs`, `src/Sarv.Fakes/FakeAiChecks.cs`, `FakeSecretStore.cs`, `tests/Sarv.Core.Tests/SettingsFileTests.cs`, `AgeRulesTests.cs`.
 
 **Produces:**
 
@@ -238,6 +241,19 @@ public sealed record SarvSettings
 
 public interface ISettingsStore { SarvSettings Current { get; } event Action<SarvSettings>? Changed; void Save(SarvSettings settings); }
 public sealed class SettingsFile(string path) : ISettingsStore;
+
+/// <param name="Normal">Used when the student did not choose a model.</param>
+public sealed record AiOffer(string ConnectionId, string Name, string Normal, IReadOnlyList<AiModel> Models);
+public sealed record AiModel(string Id, string Name);
+public sealed record AiTestResult(bool Works, bool DrawsWell, TimeSpan FirstLine, string? Problem);
+
+/// <summary>What the settings page needs to know about AIs. The tutor in Sarv.AI implements it.</summary>
+public interface IAiChecks
+{
+    IReadOnlyList<AiOffer> Offers { get; }     // all connections; the page shows those AgeRules allows
+    Task<AiStatus> CheckAsync(string connectionId, CancellationToken ct);
+    Task<AiTestResult> TestAsync(AiChoice choice, CancellationToken ct);
+}
 
 public interface ISecretStore { bool Has(string name); string? Read(string name); void Write(string name, string secret); void Delete(string name); }
 
@@ -268,13 +284,18 @@ public interface IDrawingStage : IDisposable
     event Action? Changed;                     // HasDrawings, Hidden or Items changed
     bool HasDrawings { get; }
     bool Hidden { get; set; }
-    /// <summary>Drawings of one answer, all made on this picture.</summary>
+    /// <summary>
+    /// Call as soon as the picture was taken, before the AI is asked: the stage notes which windows are where at
+    /// that moment. The student may scroll or move windows while the AI thinks.
+    /// </summary>
     void Begin(Guid answer, ScreenPicture picture);
     /// <summary>
-    /// Draws one command, already in screen pixels, and ends when the pen has finished. Cancelling completes this
+    /// Draws one command, in screen pixels as they were in the picture, at the place where that spot is now. Ends when the pen has finished. Cancelling completes this
     /// drawing at once, so nothing stays half drawn. After Clear or Undo removed the answer it does nothing.
     /// </summary>
     Task DrawAsync(Guid answer, ScriptCommand command, CancellationToken ct);
+    /// <summary>Whether this area shows the same thing now as in the answer's picture, at the same place.</summary>
+    bool IsUnmoved(Guid answer, RectD area);
     void UndoLast();
     void Clear();
     /// <summary>What is drawn and where it is now, for telling the AI and for saving.</summary>
@@ -282,7 +303,7 @@ public interface IDrawingStage : IDisposable
 }
 
 /// <param name="Command">Where it is now, in screen pixels.</param>
-/// <param name="AsMade">Where it was when it was drawn.</param>
+/// <param name="AsMade">Where it is in the picture it was made on, in screen pixels.</param>
 /// <param name="Picture">The picture it was made on.</param>
 public sealed record DrawnItem(Guid Answer, ScriptCommand Command, ScriptCommand AsMade, DrawnState State, ScreenPicture Picture);
 
@@ -294,7 +315,7 @@ public sealed record SavedPage(byte[] Png, int Width, int Height, IReadOnlyList<
 public sealed record SavedDrawing(DateTimeOffset SavedAt, IReadOnlyList<SavedPage> Pages)
 {
     /// <param name="now">A fresh picture of each monitor that shows drawings.</param>
-    public static SavedDrawing From(IReadOnlyList<DrawnItem> items, IReadOnlyList<ScreenPicture> now, DateTimeOffset at);
+    public static Task<SavedDrawing> FromAsync(IReadOnlyList<DrawnItem> items, IReadOnlyList<ScreenPicture> now, DateTimeOffset at);
 }
 
 public static class SavedDrawingFile { public static void Write(Stream to, SavedDrawing drawing); public static SavedDrawing Read(Stream from); }
@@ -374,13 +395,13 @@ Rules the tests pin:
 | Rule | Value |
 |---|---|
 | `Pressed` | `Screen.Prepare()`, `Recognizer.WarmUpAsync`, `Tutor.PrepareAsync`, all without waiting |
-| `Released` | picture and transcription run at the same time; the picture is taken first |
+| `Released` | picture and transcription run at the same time; the picture is taken first, and `Stage.Begin` is called with it before the AI is asked |
 | Spoken commands, the whole question ignoring case and end punctuation | "clear that", "clear", "clear everything", "साफ करो", "मिटा दो", "सब मिटा दो", "undo", "undo that" → no AI is asked |
 | Lines before the first `say` | drawn at once |
 | Lines after a `say` | drawn from the moment that sentence starts; the next `say` waits for the sentence and its drawings |
 | Muted, or `CanSpeak` is false | the caption shows for `max(1.5 s, 65 ms × letters)` in place of sound |
 | Next sentence | prepared while the current one plays |
-| `target` on Circle, Box or Underline | asked from `Elements`; used only if the found area overlaps the shape's own area, or is within 40 px of it |
+| `target` on Circle, Box or Underline | asked from `Elements`; used only if the found area overlaps the shape's own area, or is within 40 px of it. The finder says where the thing is **now**, so the snap is skipped unless the window under it stands where it stood when the picture was taken, and the page has not scrolled (`Stage.IsUnmoved(answer, area)`) |
 | No command after 5 s | `StillThinking`; after 45 s `Problem(TooSlow)` with Retry, and the request is cancelled |
 | Ends in failure after something was shown | `CutShort`, `CanContinue` true, except UsageLimit, which keeps its own problem |
 | `WatchEscape` | true exactly while Listening, Thinking, StillThinking or Answering |
@@ -393,7 +414,8 @@ Rules the tests pin:
   - `Holding_again_stops_the_old_answer`: after the second Started, nothing with the first answer's id reaches speaker or stage.
   - `Escape_stops_and_keeps_the_drawings`; `Clear_stops_the_answer_and_removes_it`; `Undo_during_an_answer_removes_only_that_answer`.
   - `Clear_that_by_voice_asks_no_AI`, for each phrase in the table.
-  - `A_shape_snaps_to_its_target`; `A_target_far_from_the_shape_is_ignored`.
+  - `A_shape_snaps_to_its_target`; `A_target_far_from_the_shape_is_ignored`; `A_target_is_ignored_when_the_page_has_moved`.
+  - `The_stage_knows_the_picture_before_the_AI_is_asked`: `Begin` comes before `AskAsync` in the fakes' shared log.
   - `Drawings_go_on_with_captions_when_muted`; `Hindi_without_a_Hindi_voice_is_shown_as_a_caption`.
   - `Still_thinking_after_5_s_and_retry_after_45`.
   - `An_answer_that_breaks_off_offers_to_continue`; `Nothing_usable_is_a_problem_not_silence` (only `OpenBoard` arrives → `NothingUsable`).
@@ -419,17 +441,19 @@ Rules the tests pin:
 
 ```csharp
 /// <summary>One program at a time may use the screen and sound for checks, across all worktrees.</summary>
-public static class ScreenTurn { public static IDisposable Take(string who); } // named mutex "Sarv.ScreenTurn"; waits 15 minutes at most, says who it waits for
+public static class ScreenTurn { public static IDisposable Take(string who); } // waits 15 minutes at most, says who it waits for
 
 internal static class DrawingCommands { public static IReadOnlyList<ProofCommand> All { get; } }
 internal sealed record ProofCommand(string Name, string Help, bool UsesScreen, Func<string[], Task<int>> Run);
 ```
 
+The turn is a file, `.tools/screen-turn`, opened so that nobody else can write to it, with the holder's name inside. `.tools` is found through the git common folder, as `tools/dev.ps1` does, so all worktrees share it. Windows lets go of it when the holder ends, however it ends. (A named mutex does not work here: it must be released by the thread that took it, and the commands are asynchronous.)
+
 `Program.cs` joins the five lists and takes the turn for commands with `UsesScreen`. `Sarv.Shell.Tests` targets `net10.0`, references `Sarv.Core` and `Sarv.Fakes`, and compiles `src/Sarv.Shell/Logic/**/*.cs` as linked files, so logic in that folder must not use WinUI.
 
 `tools/fonts.ps1` downloads the three files from `https://raw.githubusercontent.com/google/fonts/main/ofl/kalam/` and checks the SHA-256 written into the script on first download. The fonts are committed, with their licence.
 
-- [ ] **Step 1:** Test `Only_one_holder_at_a_time` for `ScreenTurn` in `tests/Sarv.Windows.Tests` (linked file): a second taker on another thread waits until the first is disposed; a holder that ended without disposing (`AbandonedMutexException`) does not block the next. FAIL → implement → PASS. Make the existing tests in `RealScreenTests` and `ClearButtonTests` take the turn.
+- [ ] **Step 1:** Test `Only_one_holder_at_a_time` for `ScreenTurn` in `tests/Sarv.Windows.Tests` (linked file): a second taker waits until the first is disposed, also when that happens on another thread; `A_killed_holder_frees_it`: a small helper process takes the turn and is ended, and the next taker gets it. FAIL → implement → PASS. Make the existing tests in `RealScreenTests` and `ClearButtonTests` take the turn.
 - [ ] **Step 2:** Move the stage 0 commands into `Stage0Commands.cs`. Run `Sarv.Proof` with no arguments: the same commands are listed. Run `overlay` and `capture`: both pass as in stage 0.
 - [ ] **Step 3:** Run `tools/fonts.ps1`. Check with DirectWrite that Kalam-Regular has glyphs for every letter of `क्षेत्र हिन्दी प्रकाश संश्लेषण Nucleus 0123456789 °±×÷→`; list any missing sign in the commit message, since those fall back to the current fonts.
 - [ ] **Step 4:** `dotnet build Sarv.slnx -c Release`, then all test projects — PASS. **Step 5:** Commit `chore: packages, fonts, test projects and a shared turn for stage 1`.

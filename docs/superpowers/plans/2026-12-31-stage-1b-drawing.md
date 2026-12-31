@@ -19,8 +19,10 @@
 1. Two drawings on two different windows, one of which scrolls: only its drawing moves. (Task 4)
 2. The student drags a window to a second monitor with another scale: its drawings go along and keep their size relative to the window's content. (Task 3)
 3. The display changes or the graphics card resets while finished drawings stand still: they are drawn again without a new question. (Task 5)
-4. A drawing on the desktop itself, or on a window that was closed before the answer arrived. (Task 3)
+4. A drawing on the desktop itself, or on a window that another window covered while the AI was thinking. (Task 3)
 5. Fifty drawings on screen for an hour: no processor use while nothing moves, and memory does not grow. (Task 5)
+
+Task 4 also covers the most likely fault of all: the student scrolls, moves or closes the window while the AI is still thinking.
 
 ---
 
@@ -38,6 +40,7 @@ public sealed class InkRenderer(ID2D1DeviceContext context, InkStyle style) : ID
     public TimeSpan Duration(SceneItem item);
     public void Draw(SceneItem item, TimeSpan sinceStart, float opacity, Vector2 labelAt); // labelAt from LabelPlacer
     public Vector2 LabelSize(SceneItem item);
+    // The stage 0 constructor and Draw stay as overloads, because the stage 0 proofs use them.
     public void Forget(IEnumerable<Guid> gone);
 }
 ```
@@ -82,7 +85,9 @@ public sealed class DrawingStage(IWindowTracker windows, Func<MonitorInfo, IFram
 
 | What happens | Result |
 |---|---|
-| Drawn on a window (the one under the shape's centre) | anchored to it; on the desktop, not anchored |
+| Drawn on a window: the one that was under the shape's centre when the picture was taken, from the order and places noted in `Begin` | anchored to it; on the desktop, not anchored |
+| That window has moved since the picture | drawn where the window is now |
+| That window was closed or minimised since | not shown: `WindowClosed` or `WindowHidden` |
 | Window moves | moves by the same amount, in the next frame |
 | Minimised, other virtual desktop, or closed | `WindowHidden` / `WindowClosed`, opacity 0; comes back with the window |
 | Less than half of the shape's area visible | `WindowHidden`; back when at least 60% is visible |
@@ -93,7 +98,7 @@ public sealed class DrawingStage(IWindowTracker windows, Func<MonitorInfo, IFram
 
 One overlay per monitor that has drawings, made on first use and hidden when it has none.
 
-- [ ] **Step 1: Failing tests:** one per row of the table, plus `Two_answers_undo_one_at_a_time`; `Cancelling_completes_the_drawing_at_once` (`DrawAsync` ends within 50 ms and the item is whole); `Drawing_for_a_removed_answer_does_nothing`; `Clear_during_a_drawing_ends_DrawAsync`; `Items_say_where_a_moved_drawing_is_now`; `A_window_closed_before_the_drawing_arrives_leaves_it_on_the_desktop`; `Hidden_keeps_everything_and_shows_it_again`.
+- [ ] **Step 1: Failing tests:** one per row of the table, plus `Two_answers_undo_one_at_a_time`; `Cancelling_completes_the_drawing_at_once` (`DrawAsync` ends within 50 ms and the item is whole); `Drawing_for_a_removed_answer_does_nothing`; `Clear_during_a_drawing_ends_DrawAsync`; `Items_say_where_a_moved_drawing_is_now`; `A_window_opened_over_the_spot_while_thinking_does_not_get_the_drawing`; `Hidden_keeps_everything_and_shows_it_again`.
 - [ ] **Step 2–4:** FAIL, implement, `dotnet test tests/Sarv.Overlay.Tests -c Release` PASS. **Step 5:** Commit `feat: the drawing stage`.
 
 ### Task 4: Following pages
@@ -102,14 +107,16 @@ One overlay per monitor that has drawings, made on first use and hidden when it 
 
 **Produces:** `PageFollower` keeps one `ScrollFollower` per group of drawings of one answer on one window (their bounds joined, at most 600 px high; larger groups are split per item). It reads frames from one `IFrameSource` per monitor.
 
-- Frames are read only while at least one drawing is `Visible`, `Faint` or `ScrolledAway` and drawings are not hidden. Otherwise the source is closed within 1 s.
+- **The page may have scrolled while the AI was thinking.** Each follower starts from the answer's picture (`ScreenPicture.Grey`), not from a new frame. Before a drawing's first stroke, one `Update` with the current frame decides its place; if the spot is not found, it is drawn `Faint` from the start. If the current frame is not there within 100 ms, drawing begins and is moved when it comes.
+- `IsUnmoved` compares the area in the answer's picture with the latest frame.
+- Frames are read from `Begin` on, and otherwise only while at least one drawing is `Visible`, `Faint` or `ScrolledAway` and drawings are not hidden. Otherwise the source is closed within 1 s.
 - `InkMask` marks our own ink, labels included, at its current place and every place within the last 60 ms, from the bounds of each stroke segment.
 - While lost, search at most 5 times a second.
 - Buffers are reused; no array above 85 KB is allocated per frame.
 
-- [ ] **Step 1: Failing tests** with made-up frames (`TestPages` in Core.Tests shows how): `Only_the_scrolled_windows_drawing_moves`; `Our_own_ink_does_not_hold_the_drawing_in_place`; `Nothing_is_read_while_hidden_or_empty`; `A_lost_drawing_is_searched_five_times_a_second`; `It_reopens_after_the_source_was_cut_off`; `Frames_are_never_written_anywhere` (no reference to file or AI types from `PageFollower`, checked by a test on the assembly's references in that class).
+- [ ] **Step 1: Failing tests** with made-up frames (`TestPages` in Core.Tests shows how): `Scrolled_while_thinking_lands_on_the_right_spot`; `Scrolled_out_of_sight_while_thinking_is_not_shown_until_it_returns`; `Changed_beyond_recognition_while_thinking_is_faint_from_the_first_stroke`; `Only_the_scrolled_windows_drawing_moves`; `Our_own_ink_does_not_hold_the_drawing_in_place`; `Nothing_is_read_while_hidden_or_empty`; `A_lost_drawing_is_searched_five_times_a_second`; `It_reopens_after_the_source_was_cut_off`; `Frames_are_never_written_anywhere` (no reference to file or AI types from `PageFollower`, checked by a test on the assembly's references in that class).
 - [ ] **Step 2–4:** FAIL, implement, PASS.
-- [ ] **Step 5:** Proof command `stage --self-test` (uses the screen): two test windows, one of which scrolls through the 12 known positions while three drawings with labels stand on each. Goal: right at 12 of 12 stops, delay 100 ms or less, the still window's drawings never move. Commit `feat: drawings follow their page`.
+- [ ] **Step 5:** Proof command `stage --self-test` (uses the screen): two test windows, one of which scrolls through the 12 known positions while three drawings with labels stand on each. Goal: right at 12 of 12 stops, delay 100 ms or less, the still window's drawings never move. Then six rounds in which the page scrolls, or the window moves, between `Begin` and the first drawing: 6 of 6 on the right spot. Commit `feat: drawings follow their page`.
 
 ### Task 5: Staying healthy
 

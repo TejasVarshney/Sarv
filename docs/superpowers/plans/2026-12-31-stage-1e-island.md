@@ -30,14 +30,14 @@
 
 The design warns that WinUI windows and see-through, never-focused ones do not combine cleanly. Prove it before building on it.
 
-**Files:** Create `src/Sarv.Shell/Island/IslandWindow.xaml(.cs)`, `src/Sarv.Shell/NativeMethods.txt`; commands in `IslandCommands.cs`.
+**Files:** Create `src/Sarv.Shell/Island/IslandWindow.xaml(.cs)`, `src/Sarv.Shell/NativeMethods.txt`; commands in `IslandCommands.cs`. Set `<AssemblyName>Sarv</AssemblyName>` in the shell's project, so the program is `Sarv.exe`.
 
 **Tried in this order; the first that passes is used:**
 1. A borderless WinUI window with a transparent backdrop, `WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST`, its window region cut to the pill on every size change.
 2. A plain Win32 window holding the pill through `DesktopWindowXamlSource`.
 3. A plain Win32 window drawn with Direct2D like `ClearButton`; WinUI then serves only the text box and settings.
 
-- [ ] Proof command `island` (takes the turn). The proof app cannot host WinUI, so it starts `Sarv.exe --test-island`, which obeys lines on standard input (`size`, `text`, `state`) and prints its window handle. Measured on the real PC with a test window of our own that has the focus:
+- [ ] Proof command `island` (takes the turn). The proof app cannot host WinUI, so it starts `Sarv.exe --test-island`, which obeys lines on standard input (`size`, `text`, `state`) and prints its window handle. The island is always left out of captures, so `--test-island --visible-to-capture` turns that off for the edge check and for `island --pictures`; no other switch or setting can. Measured on the real PC with a test window of our own that has the focus:
 
 | Check | Goal |
 |---|---|
@@ -102,9 +102,9 @@ One window, six pages as in spec section 4.9, with what exists in stage 1:
 | Look | Pen colour (6 colours that show on light and dark) |
 | Privacy | What is sent and to whom for the chosen AI; the saved files' folder; "Delete everything" with a second question |
 
-The AI page talks to `internal interface IAiChecks` in the Shell's `Logic` (same two members as `Tutor`), with a stand-in until part B.
+The AI page uses `IAiChecks` from Core, with `FakeAiChecks` until part B.
 
-- [ ] Failing tests: `Only_allowed_connections_are_offered` per age band; `Changing_the_age_to_one_that_forbids_the_AI_picks_the_first_allowed`; `A_stored_key_is_never_given_to_the_page`; `Delete_everything_removes_settings_keys_and_private_files_but_asks_about_saved_drawings`; `Each_change_is_saved_at_once`. Implement, PASS, look at pictures of each page. Commit `feat: settings`.
+- [ ] Failing tests: `Only_allowed_connections_are_offered` per age band; `Changing_the_age_to_one_that_forbids_the_AI_picks_the_first_allowed_with_its_normal_model`; `A_stored_key_is_never_given_to_the_page`; `Delete_everything_removes_settings_keys_and_private_files_but_asks_about_saved_drawings`; `Each_change_is_saved_at_once`. Implement, PASS, look at pictures of each page. Commit `feat: settings`.
 
 ### Task 5: Start, first start and the icon
 
@@ -124,11 +124,11 @@ The AI page talks to `internal interface IAiChecks` in the Shell's `Logic` (same
 
 ### Task 6: Real parts
 
-**Files:** Create `src/Sarv.Shell/Parts.cs` (the one place where everything is made and disposed), `Saving.cs`. Remove the `Sarv.Fakes` reference from the shell (demo mode moves to the proof app). Delete `ClearButton` and its uses.
+**Files:** Create `src/Sarv.Shell/Parts.cs` (the one place where everything is made and disposed), `Saving.cs`. Remove the `Sarv.Fakes` reference from the shell (demo mode moves to the proof app). Delete `ClearButton` and its uses. The stage 0 proof files may be changed or removed from here on; keep `overlay`, `capture`, `scroll --self-test` and `speech` working.
 
 - [ ] Branch `stage-1-joined` from `main`, bring in `stage-1-island`, run every test project: PASS.
 - [ ] `Parts` makes: `TalkKey`, `Microphone`, `SpeechModelHost`, `ScreenReader`, `ElementFinder`, `Speaker`, `WindowTracker`, `DrawingStage`, `Tutor` with the three connections, `CredentialStore`, `SettingsFile`, `Teacher`. The start-up shows the island within 1 s and prepares the rest behind it.
-- [ ] `Saving`: `SavedDrawing.From`, written to `Documents\Sarv\<date> <time>.sarv` and `.png`(s) with the drawings on them, through a temporary name. Says "Saved" with "Show in folder". Failing test first: `A_full_disk_says_so_and_leaves_no_half_file`.
+- [ ] `Saving`: `SavedDrawing.FromAsync`, written to `Documents\Sarv\<date> <time>.sarv` and `.png`(s) with the drawings on them, through a temporary name. Says "Saved" with "Show in folder". Failing test first: `A_full_disk_says_so_and_leaves_no_half_file`.
 - [ ] Speech model files: found in the app's private folder, or `SARV_MODELS` while developing. Settings offer the download with its size and check the SHA-256 from `tools/models.ps1`. **Do not start a download here; the files are already in `.tools\models`.**
 - [ ] Commit `feat: everything joined`.
 
@@ -142,6 +142,7 @@ The AI page talks to `internal interface IAiChecks` in the Shell's `Logic` (same
 | First line → first sound | 300 ms or less |
 | Say and draw together | each drawing begins within 300 ms of its sentence |
 | Circles on the right part | 90% |
+| Page scrolled while the AI is thinking, 5 questions | every drawing on the right spot or faint, none clear on a wrong one |
 | Second question during an answer | old sound silent within 100 ms |
 | Memory with the board closed, without speech model and AI | under 250 MB |
 | Idle for 60 s, nothing drawn | under 0.5% of one core; no capture open |
