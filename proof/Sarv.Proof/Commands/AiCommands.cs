@@ -12,5 +12,9 @@ internal static class AiCommands
             Pictures.HousePicture.Save(typed[0]);
             return 0;
         })),
+        new("picture-set --draw", "", "Draw the twenty pictures, and again with the true places marked", false, ProofCommand.Now(_ => PictureSetProof.Draw())),
+        new("picture-set --judge", "<name>", "Judge answers that were stored before, without asking", false, ProofCommand.Now(typed => PictureSetProof.JudgeFile(typed[0]))),
+        new("picture-set", "<connection> <model> <name>", "Ask 60 questions about the twenty pictures and store the answers under that name (uses the plan)", false,
+            typed => PictureSetProof.AskAll(typed[0], typed[1], typed[2])),
     ];
 }
