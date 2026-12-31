@@ -31,9 +31,6 @@ internal sealed record SarvFolders(string Private, string Saved)
 /// <summary>Everything the settings window does. Each change counts at once; there is no Save button.</summary>
 internal sealed partial class SettingsLogic(ISettingsStore store, ISecretStore secrets, IAiChecks checks, SarvFolders folders)
 {
-    /// <summary>The name under which the connection to the Anthropic API looks for its key.</summary>
-    private const string KeyName = "anthropic-api-key";
-
     public SarvSettings Settings => store.Current;
 
     public SarvFolders Folders => folders;
@@ -43,8 +40,14 @@ internal sealed partial class SettingsLogic(ISettingsStore store, ISecretStore s
 
     public AiOffer? Chosen => Offers.FirstOrDefault(o => o.ConnectionId == store.Current.Quick.ConnectionId);
 
-    /// <summary>Whether a key is stored. The key itself is never shown again, so there is no way to get it here.</summary>
-    public bool HasKey => secrets.Has(KeyName);
+    /// <summary>Whether a key is stored for the address of now. The key itself is never shown again, so there is no way to get it here.</summary>
+    public bool HasKey => KeyName is { } name && secrets.Has(name);
+
+    /// <summary>The one whose address is chosen. The last one stands for any other address.</summary>
+    public ApiProvider Provider => ApiAccess.Providers.FirstOrDefault(p => p.Address == Settings.ApiAddress) ?? ApiAccess.Providers[^1];
+
+    /// <summary>Null when the address is none.</summary>
+    private string? KeyName => ApiAccess.Address(Settings.ApiAddress) is { } address ? ApiAccess.SecretName(address) : null;
 
     public string WhatIsSent => Texts.Get(Text.WhatIsSent, Chosen?.Name ?? Texts.Get(Text.YourAi))
         + (Settings.Quick.ConnectionId == ConnectionIds.ClaudeCode ? " " + Texts.Get(Text.ClaudeCodeAdds) : "");
@@ -91,16 +94,35 @@ internal sealed partial class SettingsLogic(ISettingsStore store, ISecretStore s
 
     public string? ChooseModel(string model) => Change(s => s with { Quick = s.Quick with { Model = model } });
 
+    /// <summary>Each provider has other models, so that has to be chosen anew. The key of an address the student typed goes with it.</summary>
+    /// <returns>Null when it was saved, or what to tell the student.</returns>
+    public string? ChooseAddress(string typed)
+    {
+        if (ApiAccess.Address(typed) is not { } address)
+        {
+            return Texts.Get(Text.AddressIsNone);
+        }
+
+        var clean = address.ToString().TrimEnd('/');
+        if (clean == Settings.ApiAddress)
+        {
+            return null;
+        }
+
+        var problem = Provider.Address is null && HasKey ? RemoveKey() : null;
+        return problem ?? Change(s => s with { ApiAddress = clean, Quick = s.Quick.ConnectionId == ConnectionIds.Api ? s.Quick with { Model = "" } : s.Quick });
+    }
+
     /// <returns>Null when it is stored, or what to tell the student.</returns>
     public string? SaveKey(string key)
     {
         // Pasted keys often bring a line end along.
         var clean = key.Trim();
-        return clean.Length == 0 ? null : WithKeys(() => secrets.Write(KeyName, clean), Text.KeyNotSaved);
+        return clean.Length == 0 || KeyName is not { } name ? null : WithKeys(() => secrets.Write(name, clean), Text.KeyNotSaved);
     }
 
     /// <returns>Null when it is gone, or what to tell the student.</returns>
-    public string? RemoveKey() => WithKeys(() => secrets.Delete(KeyName), Text.KeyNotRemoved);
+    public string? RemoveKey() => KeyName is { } name ? WithKeys(() => secrets.Delete(name), Text.KeyNotRemoved) : null;
 
     /// <summary>Removes what Sarv has stored on this PC. After that it starts as on the first day.</summary>
     /// <param name="savedDrawingsToo">Only drawings Sarv saved; anything else in that folder stays.</param>
@@ -108,7 +130,8 @@ internal sealed partial class SettingsLogic(ISettingsStore store, ISecretStore s
     public IReadOnlyList<string> DeleteEverything(bool savedDrawingsToo)
     {
         var left = new List<string>();
-        if (RemoveKey() is not null)
+        var keys = ApiAccess.Providers.Select(p => p.Address).OfType<string>().Select(a => ApiAccess.SecretName(new(a))).Append(KeyName).OfType<string>().Distinct();
+        if (WithKeys(() => keys.ToList().ForEach(secrets.Delete), Text.KeyNotRemoved) is not null)
         {
             left.Add(Texts.Get(Text.KeyBox));
         }

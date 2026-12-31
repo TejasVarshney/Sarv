@@ -36,6 +36,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Windows.CsWin32" PrivateAssets="all" />
     <PackageReference Include="Microsoft.WindowsAppSDK" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.ML" ExcludeAssets="all" />
   </ItemGroup>
   <ItemDefinitionGroup>
     <!-- Otherwise the libraries would be built once more for the other build, at the same time and into the same files. -->

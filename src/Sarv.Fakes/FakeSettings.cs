@@ -39,11 +39,13 @@ public sealed class FakeAiChecks : IAiChecks
     [
         new(ConnectionIds.ClaudeCode, "Claude Code", "claude-sonnet-5-6", [new("claude-sonnet-5-6", "Sonnet 5.6"), new("claude-haiku-5-5", "Haiku 5.5")]),
         new(ConnectionIds.Codex, "Codex", "fake-codex", [new("fake-codex", "Codex")]),
-        new(ConnectionIds.AnthropicApi, "Anthropic API", "claude-sonnet-5-6", [new("claude-sonnet-5-6", "Sonnet 5.6")]),
+        new(ConnectionIds.Api, "Your own API", "", []),
     ];
 
     public Task<AiStatus> CheckAsync(string connectionId, CancellationToken ct) =>
         Task.FromResult(Statuses.GetValueOrDefault(connectionId) ?? new AiStatus(true, null, "1.0"));
+
+    public Task<IReadOnlyList<string>> ApiModelsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<string>>(["model-large", "model-small"]);
 
     public Task<AiTestResult> TestAsync(AiChoice choice, CancellationToken ct) => Task.FromResult(NextTest);
 }

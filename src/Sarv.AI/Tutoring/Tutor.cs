@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
-using Sarv.AI.AnthropicApi;
+using Sarv.AI.Api;
 using Sarv.AI.ClaudeCode;
 using Sarv.AI.Codex;
 using Sarv.Core.Ai;
@@ -39,7 +39,7 @@ public sealed class Tutor(IReadOnlyList<IAiConnection> connections, ISettingsSto
     {
         ConnectionIds.ClaudeCode => ClaudeCodeConnection.Offer,
         ConnectionIds.Codex => CodexConnection.Offer,
-        ConnectionIds.AnthropicApi => AnthropicConnection.Offer,
+        ConnectionIds.Api => ApiConnection.Offer,
         _ => new(c.Id, c.Id, "", []),
     })];
 
@@ -139,6 +139,9 @@ public sealed class Tutor(IReadOnlyList<IAiConnection> connections, ISettingsSto
             ? await connection.CheckAsync(ct)
             : new(false, AiFailure.NotInstalled, $"There is no AI called '{connectionId}'.");
 
+    public async Task<IReadOnlyList<string>> ApiModelsAsync(CancellationToken ct) =>
+        connections.OfType<ApiConnection>().FirstOrDefault() is { } api ? await api.ModelsAsync(ct) : [];
+
     /// <remarks>It has a conversation of its own, so the student can go on asking meanwhile.</remarks>
     public async Task<AiTestResult> TestAsync(AiChoice choice, CancellationToken ct)
     {
@@ -220,7 +223,7 @@ public sealed class Tutor(IReadOnlyList<IAiConnection> connections, ISettingsSto
             throw;
         }
 
-        var wanted = new Wanted(now.Quick, now.Level, now.Language);
+        var wanted = new Wanted(now.Quick, now.Quick.ConnectionId == ConnectionIds.Api ? now.ApiAddress : null, now.Level, now.Language);
         if (_talk is { } talk && talk.Wanted == wanted && talk.Conversation.Remembers && talk.Pictures < MostPictures)
         {
             return talk;
@@ -269,7 +272,7 @@ public sealed class Tutor(IReadOnlyList<IAiConnection> connections, ISettingsSto
     }
 
     /// <summary>What a conversation is told once, at its start.</summary>
-    private sealed record Wanted(AiChoice Choice, Level Level, AnswerLanguage Language);
+    private sealed record Wanted(AiChoice Choice, string? Address, Level Level, AnswerLanguage Language);
 
     private sealed class Talk(IAiConversation conversation, Wanted wanted, (int Width, int Height) size)
     {

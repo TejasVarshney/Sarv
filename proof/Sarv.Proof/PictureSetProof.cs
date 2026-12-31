@@ -6,6 +6,7 @@ using Sarv.AI.Codex;
 using Sarv.AI.Tutoring;
 using Sarv.Core.Ai;
 using Sarv.Core.Geometry;
+using Sarv.Core.Scenes;
 using Sarv.Core.Script;
 using Sarv.Core.Seeing;
 using Sarv.Core.Settings;
@@ -126,6 +127,49 @@ internal static class PictureSetProof
             lines.ForEach(Console.WriteLine);
         }
 
+        return 0;
+    }
+
+    /// <summary>For a person to judge how well it teaches: what it says as text, what it draws as a picture.</summary>
+    public static async Task<int> Lessons(string connectionId, string model, Level level, string name)
+    {
+        (string Picture, string Question)[] asks =
+        [
+            ("cell", "Explain how this cell makes its food."), ("circuit", "How does this circuit work?"),
+            ("triangle", "Explain Pythagoras' theorem with this triangle."), ("cell", "Where is the nucleus?"),
+        ];
+        var output = Directory.CreateDirectory(Path.Combine(Folder, "lessons")).FullName;
+        await Task.WhenAll(asks.Select(async (ask, number) =>
+        {
+            var index = Array.FindIndex(Set, t => t.Name == ask.Picture);
+            lock (Plain)
+            {
+                Make(Set[index], index);
+            }
+
+            var picture = PictureOf(Set[index], index);
+            await using var tutor = new Tutor(
+                [Connection(connectionId)], new Fixed(new() { Age = AgeBand.Adult, Level = level, Quick = new(connectionId, model) }), Console.WriteLine);
+            await tutor.PrepareAsync(default);
+            var clock = Stopwatch.StartNew();
+            TimeSpan? first = null;
+            var commands = new List<ScriptCommand>();
+            await foreach (var command in tutor.AskAsync(new(ask.Question, false, picture, [], []), default))
+            {
+                first ??= clock.Elapsed;
+                commands.Add(command);
+            }
+
+            var page = new SavedPage(picture.Image.Png, picture.Image.Width, picture.Image.Height, [.. commands.Where(c => c is not Say)]);
+            var file = Path.Combine(output, $"{name}-{number + 1}.png");
+            await File.WriteAllBytesAsync(file, Sarv.Overlay.SavedPicture.Make(page, "#FF3B6B", 1));
+            lock (output)
+            {
+                Console.WriteLine($"\n{number + 1}. \"{ask.Question}\": {commands.Count} lines, {commands.Count(c => c is not Say)} drawn; first {first?.TotalSeconds:F1} s, whole {clock.Elapsed.TotalSeconds:F1} s");
+                commands.ForEach(c => Console.WriteLine(c is Say say ? say.Text : $"    {ScriptWriter.Line(c)}"));
+            }
+        }));
+        Report.Info("pictures", output);
         return 0;
     }
 

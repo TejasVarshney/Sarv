@@ -20,6 +20,8 @@ public sealed class SettingsFileTests : IDisposable
             Level = Level.PhD,
             Language = AnswerLanguage.Hindi,
             Quick = new(ConnectionIds.Codex, "some-model"),
+            ApiAddress = "https://api.example.com/v1",
+            DrawingsFollow = true,
             MicrophoneId = "mic",
             SpeechModel = SpeechModel.Fast,
             Speaking = new("en", "हिन्दी", 1.25),

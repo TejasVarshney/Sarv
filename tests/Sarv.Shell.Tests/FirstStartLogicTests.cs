@@ -175,10 +175,10 @@ public sealed class FirstStartLogicTests : IDisposable
 
     [Theory]
     [InlineData(AgeBand.NotAsked, "claude-code", false)]
-    [InlineData(AgeBand.NotAsked, "anthropic-api", false)]
+    [InlineData(AgeBand.NotAsked, "api", false)]
     [InlineData(AgeBand.Under13, "claude-code", false)]
     [InlineData(AgeBand.From13To17, "claude-code", false)]
-    [InlineData(AgeBand.Under13, "anthropic-api", true)]
+    [InlineData(AgeBand.Under13, "api", true)]
     [InlineData(AgeBand.Adult, "claude-code", true)]
     public async Task A_question_reaches_only_an_AI_that_the_age_allows(AgeBand age, string connection, bool reaches)
     {

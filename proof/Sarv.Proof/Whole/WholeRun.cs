@@ -39,7 +39,7 @@ internal sealed class WholeRun : IAsyncDisposable
     {
         Texts.Source = name => name;
         Monitor = Monitors.All().Single(m => m.IsPrimary);
-        Settings = new(new() { Age = AgeBand.Adult, Quick = ai });
+        Settings = new(new() { Age = AgeBand.Adult, Quick = ai, DrawingsFollow = true });
         var made = Parts.Real(folders, Settings, _key, _voice, Captures.Of);
         double Now() => _clock.Elapsed.TotalMilliseconds;
         Tutor = new(tutor ?? made.Tutor, Now);

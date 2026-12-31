@@ -11,6 +11,7 @@ internal static class VoiceChoice
         var (language, best, chosen) = IsHindi(text) ? ("hi", "hi-IN", options.HindiVoiceId) : ("en", "en-IN", options.EnglishVoiceId);
         var able = installed.Where(v => v.Language.Split('-')[0].Equals(language, StringComparison.OrdinalIgnoreCase)).ToList();
         return able.FirstOrDefault(v => v.Id == chosen)
+            ?? able.FirstOrDefault(v => KokoroVoices.IsOne(v.Id))
             ?? able.FirstOrDefault(v => v.Language.Equals(best, StringComparison.OrdinalIgnoreCase))
             ?? able.FirstOrDefault();
     }

@@ -100,8 +100,8 @@ public sealed partial class InstructionsTests
 
     /// <summary>Every word delays the first line of an answer.</summary>
     [Fact]
-    public void It_stays_under_1400_words() =>
-        Assert.InRange(AllSkills().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length, 1, 1399);
+    public void It_stays_under_1500_words() =>
+        Assert.InRange(AllSkills().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length, 1, 1499);
 
     [Fact]
     public void No_age_or_name_is_in_it()

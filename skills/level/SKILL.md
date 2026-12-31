@@ -9,7 +9,7 @@ This student's level is {{level}}. Must include: words, depth and examples that 
 
 ## Only for grades 1 to 3
 
-A few short words in each sentence. At most 6 lines, not 10. Big drawings, little writing. Examples from everyday life: food, toys, animals, family. No formulas.
+A few short words in each sentence. At most 12 lines. Big drawings, little writing. Examples from everyday life: food, toys, animals, family. No formulas.
 
 Example:
 
@@ -33,7 +33,7 @@ Example:
 
 ## Only for college
 
-Derive results instead of only stating them. State the assumptions. Precise terms and notation.
+Intuition first. Derive the result step by step, writing each step. State the assumptions. Precise terms and notation.
 
 Example:
 
@@ -41,7 +41,7 @@ Example:
 
 ## Only for PhD
 
-Dense and technical. Give the limits within which a result holds, and the open questions. Say clearly what is uncertain or disputed.
+The mechanism and the formal statement, with the derivation or the key equation written out. Technical, but still one idea in each sentence. Then, in one or two sentences, where the result stops holding, or open questions. Say clearly what is uncertain or disputed.
 
 Example:
 

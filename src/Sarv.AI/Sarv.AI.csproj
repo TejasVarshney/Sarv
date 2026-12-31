@@ -9,6 +9,5 @@
     <EmbeddedResource Include="Tutoring\test-picture.png" LogicalName="test-picture.png" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Anthropic" />
   </ItemGroup>
 </Project>

@@ -75,21 +75,19 @@ if ($Steps -contains 2) {
     Show-Step 2 'Your first questions' 3 @(
         'Go to your harmless page. Hold Ctrl+Alt, ask about something you can see, and let go.'
         'You should see: the pill listens, then thinks for about 2 seconds. Then it speaks, and draws on the thing you asked about.'
-        'Then ask a second question, in Hindi or mixed. Without a Hindi voice in Windows, Hindi answers are shown and not spoken.')
+        'Then ask a second question, in Hindi or mixed. The answer is spoken in Hindi, by Kokoro.'
+        'Then ask it to EXPLAIN something on the page. You should see: a small lesson, with sketches and steps.')
+    Read-Answer 'Did you hear the voice, in English and in Hindi? On the headset or the speakers?'
     Read-Answer 'Did it understand your first word too, or was the beginning lost?'
     Read-Answer 'Were the drawings on the right things?'
     Read-Answer 'Did the wait feel short enough?'
     Read-Answer 'Are the handwriting, its speed and the voice pleasant?'
 }
 if ($Steps -contains 3) {
-    Show-Step 3 'Drawings and a page that moves' 3 @(
-        'Ask a third question, and scroll the page a little RIGHT AFTER letting go of the keys, while Sarv still thinks.'
-        'You should see: the drawings land on the right things, where they are now. Or they are faint. Never clear on a wrong thing.'
-        'Then scroll slowly, scroll in jumps, drag the window to another place, minimise it and bring it back, and put another window over it.'
-        'You should see: the drawings stay on their things, and go away with the window.')
-    Read-Answer 'After you scrolled while it was thinking: right place, faint, or clear on a wrong thing?'
-    Read-Answer 'Did the drawings follow when you scrolled and moved the window?'
-    Read-Answer 'Did they go and come back with the minimised or covered window?'
+    Show-Step 3 'Drawings stay where they are' 1 @(
+        'With drawings on the screen, scroll the page and move the window.'
+        'You should see: the drawings stay on the same spot of the screen, clear and still, until you click Clear on the pill.')
+    Read-Answer 'Did they stay still until you cleared them?'
 }
 if ($Steps -contains 4) {
     Show-Step 4 'Typing, and your own app keeps the keyboard' 4 @(
@@ -117,6 +115,7 @@ if ($Steps -contains 6) {
         'If nothing is drawn now, ask one more question about your harmless page. Then rest the pointer on the pill and click Save.'
         'You should see: "Saved" for some seconds, with "Show in folder". Click that, and open the picture.')
     Read-Answer 'Does the picture show your page with the drawings on the right places, and without the pill?'
+    Read-Answer 'What should be better about the saved picture?'
 }
 if ($Steps -contains 7) {
     Show-Step 7 'Not in the way' 1 @(

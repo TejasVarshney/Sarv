@@ -298,7 +298,7 @@ internal static class WholeProof
         Directory.CreateDirectory(folders.Private);
 
         // Without a key for this AI, nothing can be sent, even if the owner holds the shortcut meanwhile.
-        File.WriteAllText(folders.Settings, """{ "Age": "Adult", "Quick": { "ConnectionId": "anthropic-api", "Model": "claude-sonnet-5-6" } }""");
+        File.WriteAllText(folders.Settings, """{ "Age": "Adult", "Quick": { "ConnectionId": "api", "Model": "none" } }""");
         File.WriteAllText(folders.FirstStart, "Over");
         using (var app = new RemoteSarv("--folder", Folder, "--obey"))
         {

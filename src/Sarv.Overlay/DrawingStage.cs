@@ -487,22 +487,27 @@ public sealed class DrawingStage : IDrawingStage, ICaptureExcludable
                 _placesStale = false;
             }
 
+            var follows = _settings.Current.DrawingsFollow;
             foreach (var item in _items.Where(i => i.Ink is not null))
             {
                 if (item.Started is null)
                 {
                     // Where the page is now is found out first, but nobody waits long for that.
-                    if (!_follower.Find(item.Scene.Id).IsKnown && !item.IsCompleted && !_hidden && now < item.Asked + LongestSearch)
+                    if (follows && !_follower.Find(item.Scene.Id).IsKnown && !item.IsCompleted && !_hidden && now < item.Asked + LongestSearch)
                     {
                         Again(item.Asked + LongestSearch);
                         continue;
                     }
 
-                    item.Move(Locate(item), now);
+                    if (follows)
+                    {
+                        item.Move(Locate(item), now);
+                    }
+
                     Start(item, now);
                     changed = true;
                 }
-                else if (stale)
+                else if (stale && follows)
                 {
                     changed |= item.Move(Locate(item), now);
                 }
@@ -558,7 +563,7 @@ public sealed class DrawingStage : IDrawingStage, ICaptureExcludable
         lock (_gate)
         {
             answering = _hidden ? [] : [.. _answers.Where(a => !a.HasEnded).Select(a => a.Picture.Monitor.DeviceName).Distinct()];
-            drawings = [.. _items.Where(i => i.Ink is not null).Select(i => new Followed(
+            drawings = !_settings.Current.DrawingsFollow ? [] : [.. _items.Where(i => i.Ink is not null).Select(i => new Followed(
                 i.Scene.Id, i.Scene.AnswerId, i.Picture, i.Home, i.Spot,
                 !_hidden && (i.Started is null || i.Place.State is DrawnState.Visible or DrawnState.Faint or DrawnState.ScrolledAway)))];
         }

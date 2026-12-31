@@ -57,6 +57,13 @@ public sealed class AppLogTests : IDisposable
     }
 
     [Fact]
+    public void It_says_how_long_and_loud_a_recording_was()
+    {
+        new AppLog(PathOf, TimeProvider.System).Recorded(TimeSpan.FromSeconds(4.52), 0.25f);
+        Assert.EndsWith("Recorded 4.5 s, loudest 0.2500", File.ReadAllText(PathOf).Trim(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void It_says_when_and_how_long()
     {
         var time = new ManualTime();

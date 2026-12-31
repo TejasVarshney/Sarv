@@ -11,4 +11,9 @@ before Sarv is given to a student.
       switch for it (results/stage-1.md). Look again whether it has one by then; else decide whether students are offered it.
 - [ ] **Password fields on slow pages.** When a program has not said within 300 ms where its password fields are, the picture is sent with them
       in sight (results/stage-1c.md). Recommended: wait about a second, then send nothing, say why and offer Retry.
+- [ ] **Your own API and age.** Any API can be connected now. `AgeRules` lets every age use it, but each provider has its own rules about minors
+      (OpenAI, Google, Anthropic and the others differ). Decide which providers each age may choose.
+- [ ] **Kokoro's voices.** Only `tools/models.ps1` gets them (330 MB). The app has to offer the download as it does for understanding speech, and
+      name the licences: Kokoro and MisakiSharp are Apache 2.0, ONNX Runtime is MIT.
+- [ ] **Drawings that follow the page.** Off at the owner's wish until it works better (`SarvSettings.DrawingsFollow`). Decide whether it comes back.
 - [ ] Everything else that the design names for stage 5: PIN, installer, rules of the AI providers.

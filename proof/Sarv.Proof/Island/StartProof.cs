@@ -36,7 +36,7 @@ internal static class StartProof
         }
 
         // Without a key for this AI, nothing can be sent, even if the owner holds the shortcut meanwhile.
-        File.WriteAllText(settings, """{ "Age": "Adult", "Level": "PhD", "Quick": { "ConnectionId": "anthropic-api", "Model": "claude-sonnet-5-6" } }""");
+        File.WriteAllText(settings, """{ "Age": "Adult", "Level": "PhD", "Quick": { "ConnectionId": "api", "Model": "none" } }""");
         File.WriteAllText(Path.Combine(folder, "private", "first-start.txt"), "Over");
         using (var app = new RemoteSarv(words))
         {

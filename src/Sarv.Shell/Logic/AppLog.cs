@@ -53,6 +53,9 @@ internal sealed partial class AppLog(string path, TimeProvider time) : TraceList
         Add(line);
     }
 
+    /// <summary>Tells a microphone that gave nothing from speech that was not understood. The sound itself is kept nowhere.</summary>
+    public void Recorded(TimeSpan length, float loudest) => Add(FormattableString.Invariant($"Recorded {length.TotalSeconds:F1} s, loudest {loudest:F4}"));
+
     public void Fault(Exception fault) => Add("Fault" + Describe(fault));
 
     public override void TraceEvent(TraceEventCache? eventCache, string source, TraceEventType eventType, int id, string? message)

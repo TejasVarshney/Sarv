@@ -31,9 +31,9 @@ public sealed class SettingsLogicTests : IDisposable
 
     [Theory]
     [InlineData(AgeBand.NotAsked)]
-    [InlineData(AgeBand.Under13, "anthropic-api")]
-    [InlineData(AgeBand.From13To17, "anthropic-api", "codex")]
-    [InlineData(AgeBand.Adult, "claude-code", "codex", "anthropic-api")]
+    [InlineData(AgeBand.Under13, "api")]
+    [InlineData(AgeBand.From13To17, "api", "codex")]
+    [InlineData(AgeBand.Adult, "claude-code", "codex", "api")]
     public void Only_allowed_connections_are_offered(AgeBand age, params string[] connections) =>
         Assert.Equal(connections, Logic(new FakeSettings(new() { Age = age })).Offers.Select(o => o.ConnectionId));
 
@@ -42,7 +42,7 @@ public sealed class SettingsLogicTests : IDisposable
     {
         _store.Save(_store.Current with { Quick = new("claude-code", "claude-haiku-5-5") });
         Logic().SetAge(AgeBand.From13To17);
-        Assert.Equal((AgeBand.From13To17, new AiChoice("anthropic-api", "claude-sonnet-5-6")), (_store.Current.Age, _store.Current.Quick));
+        Assert.Equal((AgeBand.From13To17, new AiChoice("api", "")), (_store.Current.Age, _store.Current.Quick));
     }
 
     [Fact]
@@ -68,9 +68,9 @@ public sealed class SettingsLogicTests : IDisposable
     [Fact]
     public void An_AI_that_the_age_forbids_cannot_be_chosen()
     {
-        _store.Save(_store.Current with { Age = AgeBand.Under13, Quick = new("anthropic-api", "claude-sonnet-5-6") });
+        _store.Save(_store.Current with { Age = AgeBand.Under13, Quick = new("api", "claude-sonnet-5-6") });
         Logic().ChooseAi("claude-code");
-        Assert.Equal("anthropic-api", _store.Current.Quick.ConnectionId);
+        Assert.Equal("api", _store.Current.Quick.ConnectionId);
     }
 
     [Fact]
@@ -80,9 +80,39 @@ public sealed class SettingsLogicTests : IDisposable
         Assert.False(logic.HasKey);
         logic.SaveKey("  sk-ant-secret\r\n");
         Assert.True(logic.HasKey);
-        Assert.Equal("sk-ant-secret", _secrets.Written["anthropic-api-key"]);
+        Assert.Equal("sk-ant-secret", _secrets.Written["api-key https://api.openai.com"]);
         Assert.Equal(0, _secrets.Reads);
         Assert.DoesNotContain(typeof(SettingsLogic).GetProperties(), p => p.PropertyType == typeof(string) && p.Name.Contains("Key", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Every_provider_has_a_key_of_its_own()
+    {
+        var logic = Logic();
+        logic.ChooseAi("api");
+        logic.SaveKey("one");
+        logic.ChooseModel("big");
+        Assert.Null(logic.ChooseAddress("https://openrouter.ai/api/v1"));
+        Assert.Equal(("OpenRouter", false, ""), (logic.Provider.Name, logic.HasKey, _store.Current.Quick.Model));
+        logic.SaveKey("two");
+        logic.ChooseAddress("https://api.openai.com/v1");
+        Assert.True(logic.HasKey);
+
+        // One that the student typed, and leaves again.
+        Assert.Null(logic.ChooseAddress("ai.school.example/v1/chat/completions"));
+        Assert.Equal(("https://ai.school.example/v1", "Another one"), (_store.Current.ApiAddress, logic.Provider.Name));
+        logic.SaveKey("three");
+        logic.ChooseAddress("https://api.openai.com/v1");
+        Assert.Equal(["one", "two"], _secrets.Written.Values.Order());
+        logic.DeleteEverything(savedDrawingsToo: false);
+        Assert.Empty(_secrets.Written);
+    }
+
+    [Fact]
+    public void An_address_that_is_none_is_said_and_changes_nothing()
+    {
+        Assert.False(string.IsNullOrWhiteSpace(Logic().ChooseAddress("http://api.example.com/v1")));
+        Assert.Equal("https://api.openai.com/v1", _store.Current.ApiAddress);
     }
 
     [Fact]
@@ -91,7 +121,7 @@ public sealed class SettingsLogicTests : IDisposable
         var logic = Logic();
         logic.SaveKey("sk-ant-secret");
         logic.SaveKey("   ");
-        Assert.Equal("sk-ant-secret", _secrets.Written["anthropic-api-key"]);
+        Assert.Equal("sk-ant-secret", _secrets.Written["api-key https://api.openai.com"]);
         logic.RemoveKey();
         Assert.False(logic.HasKey);
     }

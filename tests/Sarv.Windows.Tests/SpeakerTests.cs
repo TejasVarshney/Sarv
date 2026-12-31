@@ -177,6 +177,24 @@ public class SpeakerTests
         Assert.Equal(speaker.Voices.Any(v => v.Language.StartsWith("en", StringComparison.Ordinal)), speaker.CanSpeak("This is it."));
     }
 
+    [Fact]
+    public async Task Hindi_is_spoken_by_Kokoro_and_English_goes_on_with_Windows_when_Kokoro_fails()
+    {
+        using var folder = new KokoroVoicesTests.Folder("af_heart", "hf_alpha");
+        var model = new KokoroVoicesTests.Model();
+        using var speaker = new Speaker(() => throw new InvalidOperationException(), _ => throw new InvalidOperationException(), TimeProvider.System,
+            new(() => folder.Path, TimeProvider.System, _ => model));
+        Assert.True(speaker.CanSpeak("यह केंद्रक है।"));
+        using (await speaker.PrepareAsync("यह केंद्रक है।", Normal, Stop))
+        {
+            Assert.Equal(["hf_alpha: यह केंद्रक है।"], model.Said);
+        }
+
+        model.IsBroken = true;
+        using var sentence = await speaker.PrepareAsync("This is the nucleus.", Normal, Stop);
+        Assert.InRange(sentence.Length, TimeSpan.FromSeconds(0.5), TimeSpan.FromSeconds(4));
+    }
+
     private static Speaker SpeakerWith(params FakeOutput[] outputs)
     {
         var next = 0;

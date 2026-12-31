@@ -15,7 +15,7 @@ public sealed partial class WhisperRecognizer : ISpeechRecognizer
     private const int SamplesPerSecond = 16_000;
 
     /// <summary>Whisper makes up words when it hears nothing, so quieter sound than this is not given to it.</summary>
-    private const float Silence = 0.01f;
+    private const float Silence = 0.003f;
 
     /// <summary>What students speak here. Whisper knows many more, and sometimes takes Hindi for Urdu.</summary>
     private static readonly string[] Languages = ["en", "hi"];

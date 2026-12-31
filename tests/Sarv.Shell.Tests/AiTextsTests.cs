@@ -11,7 +11,7 @@ public class AiTextsTests
     [Fact]
     public void Every_state_of_every_AI_says_what_to_do()
     {
-        foreach (var connection in new[] { ConnectionIds.ClaudeCode, ConnectionIds.Codex, ConnectionIds.AnthropicApi })
+        foreach (var connection in new[] { ConnectionIds.ClaudeCode, ConnectionIds.Codex, ConnectionIds.Api })
         {
             Assert.Equal("Ready", AiTexts.State(connection, new(true, null, "2.1")));
             foreach (var failure in Enum.GetValues<AiFailure>())
@@ -22,7 +22,7 @@ public class AiTextsTests
 
         Assert.Contains("Claude Code", AiTexts.State(ConnectionIds.ClaudeCode, new(false, AiFailure.SignedOut, "")), StringComparison.Ordinal);
         Assert.Contains("Codex", AiTexts.State(ConnectionIds.Codex, new(false, AiFailure.NotInstalled, "")), StringComparison.Ordinal);
-        Assert.Contains("key", AiTexts.State(ConnectionIds.AnthropicApi, new(false, AiFailure.SignedOut, "")), StringComparison.Ordinal);
+        Assert.Contains("key", AiTexts.State(ConnectionIds.Api, new(false, AiFailure.SignedOut, "")), StringComparison.Ordinal);
     }
 
     [Fact]

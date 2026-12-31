@@ -22,7 +22,7 @@ public sealed class DrawingStageTests : IDisposable
 
     private readonly ManualTime _time = new();
     private readonly FakeWindowTracker _windows = new();
-    private readonly FakeSettings _settings = new();
+    private readonly FakeSettings _settings = new(new() { DrawingsFollow = true });
     private readonly List<StandInCanvas> _canvases = [];
     private readonly DrawingStage _stage;
     private List<MonitorInfo> _monitors = [Left, Right];
@@ -86,6 +86,35 @@ public sealed class DrawingStageTests : IDisposable
 
         // The clock stands still, so this is one frame.
         Eventually(() => Shown(Left) is [{ Shift: { X: 40, Y: -10 }, Opacity: 1 }]);
+    }
+
+    /// <summary>The owner's wish of 2027-01-01, until following works better.</summary>
+    [Fact]
+    public async Task Without_following_a_drawing_stays_on_its_spot_until_it_is_cleared()
+    {
+        _settings.Save(new() { DrawingsFollow = false });
+        await Draw(Begin(), C);
+        WindowPlace[][] happenings =
+        [
+            [new(Browser, BrowserThen with { X = 140, Y = 90 }, false)], [new(Browser, BrowserThen, true)],
+            [new(Other, new(0, 0, 2000, 1000), false), new(Browser, BrowserThen, false)], [],
+        ];
+        foreach (var windows in happenings)
+        {
+            _windows.Set(windows);
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+            Advance(1);
+            Assert.True(Shown(Left) is [{ Shift: { X: 0, Y: 0 }, Scale: 1, Opacity: 1 }]);
+            Assert.Equal(DrawnState.Visible, Assert.Single(_stage.Items).State);
+        }
+
+        // Also when the window moved before the pen began.
+        var late = Begin();
+        _windows.Set(new WindowPlace(Browser, BrowserThen with { Y = 180 }, false));
+        await Draw(late, C);
+        Assert.Equal(new Pt(300, 300), Assert.IsType<Circle>(_stage.Items[^1].Command).Center);
+        _stage.Clear();
+        Eventually(() => Advanced(0.1) && !Canvas(Left).IsVisible);
     }
 
     [Fact]

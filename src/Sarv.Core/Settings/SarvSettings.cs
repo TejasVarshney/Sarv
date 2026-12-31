@@ -61,6 +61,9 @@ public sealed record SarvSettings
     /// <summary>The AI for questions about the screen.</summary>
     public AiChoice Quick { get; init; } = new(ConnectionIds.ClaudeCode, "claude-sonnet-5-6");
 
+    /// <summary>Where the student's own API is, see <see cref="ApiAccess"/>.</summary>
+    public string ApiAddress { get; init; } = ApiAccess.Providers[0].Address!;
+
     /// <summary>Null for Windows' default.</summary>
     public string? MicrophoneId { get; init; }
 
@@ -76,6 +79,12 @@ public sealed record SarvSettings
 
     /// <summary>As #RRGGBB.</summary>
     public string PenColour { get; init; } = "#FF3B6B";
+
+    /// <summary>
+    /// Whether drawings go along with the window and the page they are on, and fade when it is covered. Otherwise they stay
+    /// on their spot of the screen until they are cleared. Not offered in the settings while it does not work well enough.
+    /// </summary>
+    public bool DrawingsFollow { get; init; }
 
     /// <summary>Off until the first start has asked.</summary>
     public bool StartWithWindows { get; init; }

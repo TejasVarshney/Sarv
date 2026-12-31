@@ -281,7 +281,7 @@ internal static class StageProof
             remove { }
         }
 
-        public SarvSettings Current { get; } = new();
+        public SarvSettings Current { get; } = new() { DrawingsFollow = true };
 
         public void Save(SarvSettings settings) => throw new NotSupportedException();
     }

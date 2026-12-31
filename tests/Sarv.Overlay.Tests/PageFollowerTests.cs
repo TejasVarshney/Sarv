@@ -38,7 +38,7 @@ public abstract class TwoPages : IDisposable
         _screen = new(_time);
         Place();
         Show(0, 0);
-        _stage = new(_windows, _screen.Open, new FakeSettings(), _time, () => [Monitor, Large], m =>
+        _stage = new(_windows, _screen.Open, new FakeSettings(new() { DrawingsFollow = true }), _time, () => [Monitor, Large], m =>
         {
             lock (_canvases)
             {

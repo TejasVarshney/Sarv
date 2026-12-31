@@ -19,6 +19,10 @@ public interface IAiChecks
 
     Task<AiStatus> CheckAsync(string connectionId, CancellationToken ct);
 
+    /// <summary>The models that the student's own API offers. Empty when it does not say.</summary>
+    /// <exception cref="Ai.AiException">It cannot be used.</exception>
+    Task<IReadOnlyList<string>> ApiModelsAsync(CancellationToken ct);
+
     /// <summary>Asks the AI about a built-in picture. This uses a little of the student's plan or credit.</summary>
     Task<AiTestResult> TestAsync(AiChoice choice, CancellationToken ct);
 }

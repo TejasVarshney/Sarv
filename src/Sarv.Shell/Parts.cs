@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using Sarv.AI.AnthropicApi;
+using Sarv.AI.Api;
 using Sarv.AI.ClaudeCode;
 using Sarv.AI.Codex;
 using Sarv.AI.Tutoring;
@@ -46,10 +46,10 @@ internal sealed record Parts(
         var secrets = new CredentialStore(folders.SecretPrefix);
         var windows = new WindowTracker();
         var stage = new DrawingStage(windows, open, settings, time);
-        var tutor = new Tutor([new ClaudeCodeConnection(folders.Private), new CodexConnection(folders.Private), new AnthropicConnection(secrets)], settings);
+        var tutor = new Tutor([new ClaudeCodeConnection(folders.Private), new CodexConnection(folders.Private), new ApiConnection(secrets, settings)], settings);
         return new(
             key ?? new TalkKey { Paused = true }, microphone ?? new Microphone(), new SpeechModelHost(speech.Find, settings, time),
-            new ScreenReader(() => stage.InSight, open, windows, time), new ElementFinder(windows), new Speaker(),
+            new ScreenReader(() => stage.InSight, open, windows, time), new ElementFinder(windows), new Speaker(speech.FindVoices),
             stage, tutor, settings, secrets, tutor, speech)
         {
             Windows = windows, Forget = tutor.ForgetAsync,

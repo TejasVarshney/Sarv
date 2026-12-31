@@ -57,6 +57,9 @@ internal sealed class SpeechFiles
     public string? Find(SpeechModel model) =>
         new[] { _folder, _shared }.OfType<string>().Select(f => Path.Combine(f, About(model).Name)).FirstOrDefault(File.Exists);
 
+    /// <summary>The folder with the Kokoro voices, or null when they are not on this PC. For now, only tools/models.ps1 gets them.</summary>
+    public string? FindVoices() => new[] { _folder, _shared }.OfType<string>().Select(f => Path.Combine(f, "kokoro-v1.0")).FirstOrDefault(Directory.Exists);
+
     /// <summary>Downloads it. Call it only when the student has agreed. Ends when that is over, and never throws.</summary>
     public Task GetAsync(SpeechModel model)
     {

@@ -39,6 +39,15 @@ public class VoiceChoiceTests
         Assert.Equal(Hemant, VoiceChoice.For(Mixed, all, chosen));
     }
 
+    [Fact]
+    public void A_Kokoro_voice_comes_before_those_of_Windows()
+    {
+        VoiceInfo[] all = [Heera, Kalpana, new("af_heart", "Heart", "en-US"), new("hf_alpha", "Alpha", "hi-IN")];
+        Assert.Equal("af_heart", VoiceChoice.For("The nucleus.", all, AnyVoice)!.Id);
+        Assert.Equal("hf_alpha", VoiceChoice.For(Mixed, all, AnyVoice)!.Id);
+        Assert.Equal(Heera, VoiceChoice.For("The nucleus.", all, new("heera", null, 1)));
+    }
+
     [Theory]
     [InlineData("gone")]
     [InlineData("kalpana")]

@@ -14,7 +14,7 @@ public sealed class TutorTests : IAsyncDisposable
     private readonly FakeSettings _settings = new();
     private readonly FakeConnection _claude = new(ConnectionIds.ClaudeCode);
     private readonly FakeConnection _codex = new(ConnectionIds.Codex);
-    private readonly FakeConnection _api = new(ConnectionIds.AnthropicApi);
+    private readonly FakeConnection _api = new(ConnectionIds.Api);
     private readonly FakeScreenReader _screen = new();
     private readonly FakeDrawingStage _stage = new(TimeProvider.System) { Length = TimeSpan.FromMilliseconds(5) };
     private readonly List<string> _log = [];
@@ -90,10 +90,10 @@ public sealed class TutorTests : IAsyncDisposable
     }
 
     [Theory]
-    [InlineData(AgeBand.NotAsked, ConnectionIds.AnthropicApi, false)]
+    [InlineData(AgeBand.NotAsked, ConnectionIds.Api, false)]
     [InlineData(AgeBand.Under13, ConnectionIds.ClaudeCode, false)]
     [InlineData(AgeBand.Under13, ConnectionIds.Codex, false)]
-    [InlineData(AgeBand.Under13, ConnectionIds.AnthropicApi, true)]
+    [InlineData(AgeBand.Under13, ConnectionIds.Api, true)]
     [InlineData(AgeBand.From13To17, ConnectionIds.ClaudeCode, false)]
     [InlineData(AgeBand.From13To17, ConnectionIds.Codex, true)]
     [InlineData(AgeBand.Adult, ConnectionIds.ClaudeCode, true)]
@@ -411,8 +411,8 @@ public sealed class TutorTests : IAsyncDisposable
     [Fact]
     public async Task The_offers_and_checks_are_those_of_the_connections()
     {
-        Assert.Equal([ConnectionIds.ClaudeCode, ConnectionIds.Codex, ConnectionIds.AnthropicApi], _tutor.Offers.Select(o => o.ConnectionId));
-        Assert.All(_tutor.Offers, o => Assert.Contains(o.Models, m => m.Id == o.Normal));
+        Assert.Equal([ConnectionIds.ClaudeCode, ConnectionIds.Codex, ConnectionIds.Api], _tutor.Offers.Select(o => o.ConnectionId));
+        Assert.All(_tutor.Offers.Where(o => o.ConnectionId != ConnectionIds.Api), o => Assert.Contains(o.Models, m => m.Id == o.Normal));
         Assert.Equal(new(true, null, "codex 1"), await _tutor.CheckAsync(ConnectionIds.Codex, Now));
         Assert.Equal(AiFailure.NotInstalled, (await _tutor.CheckAsync("other", Now)).Problem);
     }

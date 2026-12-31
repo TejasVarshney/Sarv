@@ -25,7 +25,7 @@ internal sealed class TestWindows
         _parts = StandIns.Make(_store, Path.Combine(_folders.Private, "models"));
         _settings = new(_store, _parts.Secrets, _parts.Checks, _folders);
         ((FakeAiChecks)_parts.Checks).Statuses[ConnectionIds.Codex] = new(false, Core.Ai.AiFailure.SignedOut, "");
-        ((FakeAiChecks)_parts.Checks).Statuses[ConnectionIds.AnthropicApi] = new(false, Core.Ai.AiFailure.SignedOut, "");
+        ((FakeAiChecks)_parts.Checks).Statuses[ConnectionIds.Api] = new(false, Core.Ai.AiFailure.SignedOut, "");
 
         // Keeps the program alive while one window gives way to the next.
         _keep = new() { Title = "Sarv test" };
@@ -43,7 +43,7 @@ internal sealed class TestWindows
                 _theme = theme == "dark" ? ElementTheme.Dark : ElementTheme.Light;
                 break;
             case ["age", var age]:
-                _store.Save(_store.Current with { Age = Enum.Parse<AgeBand>(age), Quick = new(age == "Adult" ? "claude-code" : "anthropic-api", "claude-sonnet-5-6") });
+                _store.Save(_store.Current with { Age = Enum.Parse<AgeBand>(age), Quick = new(age == "Adult" ? "claude-code" : "api", "claude-sonnet-5-6") });
                 break;
             case ["pen", var colour]:
                 _store.Save(_store.Current with { PenColour = colour });

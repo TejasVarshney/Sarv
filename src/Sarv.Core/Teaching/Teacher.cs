@@ -64,6 +64,9 @@ public sealed class Teacher : IAsyncDisposable
     /// <summary>How loud the student is, from 0 to 1, while listening. Comes on the thread that records.</summary>
     public event Action<float>? Level;
 
+    /// <summary>For the log: how long a recording was, and its loudest moment from 0 to 1. Comes on any thread.</summary>
+    public event Action<TimeSpan, float>? Recorded;
+
     /// <summary>The student wants to type, or has to, because the microphone cannot be used.</summary>
     public event Action? TextBoxWanted;
 
@@ -182,6 +185,11 @@ public sealed class Teacher : IAsyncDisposable
         // Whatever is wrong here comes up again, and is said, when the question is asked.
         Guarded(_parts.Screen.Prepare);
         Guarded(() => _parts.Microphone.Prepare(_parts.Settings.Current.MicrophoneId));
+        if (!_parts.Settings.Current.Muted)
+        {
+            Guarded(_parts.Speaker.Prepare);
+        }
+
         Forget(() => _parts.Recognizer.WarmUpAsync(default));
         Forget(() => _parts.Tutor.PrepareAsync(default));
 
@@ -321,6 +329,7 @@ public sealed class Teacher : IAsyncDisposable
         var taking = _parts.Screen.TakeAsync(turn.Token);
         _ = taking.ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
         var samples = await StopAsync(turn, await sound);
+        Recorded?.Invoke(TimeSpan.FromSeconds(samples.Length / 16_000.0), samples.Length == 0 ? 0 : samples.Max(Math.Abs));
         var question = (await _parts.Recognizer.TranscribeAsync(samples, turn.Token)).Trim();
         if (question.Length == 0)
         {

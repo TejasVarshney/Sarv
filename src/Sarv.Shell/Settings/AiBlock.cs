@@ -66,15 +66,88 @@ internal sealed partial class AiBlock : StackPanel
             return;
         }
 
-        if (chosen.ConnectionId == ConnectionIds.AnthropicApi)
+        if (chosen.ConnectionId == ConnectionIds.Api)
         {
+            _details.Children.Add(Provider());
             _details.Children.Add(Key());
+            _details.Children.Add(ApiModel());
+            _details.Children.Add(Test());
+            return;
         }
 
         var model = Texts.Get(Text.Model);
         _details.Children.Add(Build.Field(model, Build.Pick(
             model, [.. chosen.Models.Select(m => (m.Id, m.Name))], _settings.Settings.Quick.Model, id => _tell(_settings.ChooseModel(id)))));
         _details.Children.Add(Test());
+    }
+
+    private StackPanel Provider()
+    {
+        var name = Texts.Get(Text.Provider);
+        var now = _settings.Provider;
+        var address = new TextBox { MinWidth = 280, MaxWidth = 420, HorizontalAlignment = HorizontalAlignment.Left, Text = now.Address is null ? _settings.Settings.ApiAddress : "", PlaceholderText = "https://" };
+        AutomationProperties.SetName(address, Texts.Get(Text.ApiAddress));
+        var own = Build.Field(Texts.Get(Text.ApiAddress), address, Build.Press(Texts.Get(Text.UseAddress), () => Use(address.Text)));
+        own.Visibility = now.Address is null ? Visibility.Visible : Visibility.Collapsed;
+        return Build.Group(Build.Field(name, Build.Pick(name, [.. ApiAccess.Providers.Select(p => (p, p.Name))], now, chosen =>
+        {
+            own.Visibility = chosen.Address is null ? Visibility.Visible : Visibility.Collapsed;
+            if (chosen.Address is { } known)
+            {
+                Use(known);
+            }
+        })), own);
+
+        void Use(string typed)
+        {
+            var problem = _settings.ChooseAddress(typed);
+            _tell(problem);
+            if (problem is null)
+            {
+                FillDetails();
+                Check(ConnectionIds.Api);
+            }
+        }
+    }
+
+    /// <summary>With the names that the provider gives, but any other can be typed.</summary>
+    private StackPanel ApiModel()
+    {
+        var name = Texts.Get(Text.ModelBox);
+        var box = new ComboBox { IsEditable = true, MinWidth = 280, MaxWidth = 420, HorizontalAlignment = HorizontalAlignment.Left };
+        AutomationProperties.SetName(box, name);
+        box.Loaded += (_, _) => box.Text = _settings.Settings.Quick.Model;
+        box.TextSubmitted += (_, e) => Choose(e.Text);
+        box.SelectionChanged += (_, _) => Choose(box.SelectedItem as string);
+        box.LostFocus += (_, _) => Choose(box.Text);
+        Fill();
+        return Build.Field(name, box, Build.Help(Texts.Get(Text.ModelHelp)));
+
+        void Choose(string? model)
+        {
+            if (model?.Trim() is { Length: > 0 } wanted && wanted != _settings.Settings.Quick.Model)
+            {
+                _tell(_settings.ChooseModel(wanted));
+            }
+        }
+
+        async void Fill()
+        {
+            using var ct = CancellationTokenSource.CreateLinkedTokenSource(_left);
+            ct.CancelAfter(CheckLimit);
+            try
+            {
+                foreach (var model in await Task.Run(() => _checks.ApiModelsAsync(ct.Token), ct.Token))
+                {
+                    box.Items.Add(model);
+                }
+            }
+            catch (Exception e)
+            {
+                // The state beside the name of the AI says what is wrong.
+                Trace.TraceWarning($"The models of the API are not known: {e.Message}");
+            }
+        }
     }
 
     private StackPanel Key()
@@ -89,7 +162,7 @@ internal sealed partial class AiBlock : StackPanel
             if (problem is null)
             {
                 FillDetails();
-                Check(ConnectionIds.AnthropicApi);
+                Check(ConnectionIds.Api);
             }
         });
         save.IsEnabled = false;
@@ -101,7 +174,7 @@ internal sealed partial class AiBlock : StackPanel
             {
                 _tell(_settings.RemoveKey());
                 FillDetails();
-                Check(ConnectionIds.AnthropicApi);
+                Check(ConnectionIds.Api);
             }));
         }
 

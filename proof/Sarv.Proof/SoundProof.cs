@@ -42,7 +42,7 @@ internal static class SoundProof
             "Try the next one yourself.",
         ];
         var report = new Report();
-        using var speaker = new Speaker();
+        using var speaker = new Speaker(KokoroProof.Folder);
         var options = new SpeakingOptions(null, null, 1);
         Report.Info("voices", string.Join(", ", speaker.Voices.Select(v => $"{v.Name} ({v.Language})")));
         Report.Info("Hindi", speaker.CanSpeak("यह केंद्रक है।") ? "can be spoken" : "cannot be spoken: no Hindi voice is installed");

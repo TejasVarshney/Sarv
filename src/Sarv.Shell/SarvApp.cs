@@ -42,6 +42,7 @@ internal sealed class SarvApp
         _gate = new(parts.Tutor, parts.Settings);
         _teacher = parts.MakeTeacher(_gate);
         _teacher.Changed += log.Follow;
+        _teacher.Recorded += log.Recorded;
         parts.Key.Shortcut = parts.Settings.Current.Shortcut;
         parts.Key.Paused = true;
         _startsWithWindows = parts.Settings.Current.StartWithWindows;
