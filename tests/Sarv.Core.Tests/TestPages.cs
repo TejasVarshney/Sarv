@@ -31,15 +31,15 @@ internal static class TestPages
         return new(pixels, PageWidth, PageHeight);
     }
 
-    public static GrayFrame View(GrayFrame page, int x, int y)
+    public static GrayFrame View(GrayFrame page, int x, int y, int width = ViewWidth, int height = ViewHeight)
     {
-        var pixels = new byte[ViewWidth * ViewHeight];
-        for (var row = 0; row < ViewHeight; row++)
+        var pixels = new byte[width * height];
+        for (var row = 0; row < height; row++)
         {
-            Array.Copy(page.Pixels, ((y + row) * page.Width) + x, pixels, row * ViewWidth, ViewWidth);
+            Array.Copy(page.Pixels, ((y + row) * page.Width) + x, pixels, row * width, width);
         }
 
-        return new(pixels, ViewWidth, ViewHeight);
+        return new(pixels, width, height);
     }
 
     /// <summary>A drawing of ours that stayed still on the screen while the page moved, marked as ours.</summary>

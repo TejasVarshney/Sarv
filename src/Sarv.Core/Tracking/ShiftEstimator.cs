@@ -22,6 +22,12 @@ public static class ShiftEstimator
     private const double Unchanged = 0.98;
     private const int Neighbourhood = 3;
 
+    // For telling rows that moved from something that merely changed. A caret has fewer pixels than this.
+    private const int MinMovedPixels = 60;
+    private const int MovedSample = 400;
+    private const double MinMovedSame = 0.8;
+    private const double MinMovedGone = 0.3;
+
     // Every shift is first judged on few rows. Those that could still win are judged again on more.
     private const int CoarseRows = 16;
     private const int FineRows = 4;
@@ -36,13 +42,14 @@ public static class ShiftEstimator
             return default;
         }
 
-        // An unchanged page of repeating rows also fits at other shifts, so this comes before the search.
+        // An unchanged page of repeating rows also fits at other shifts, so this comes before the search. Similar
+        // rows that moved by whole rows look nearly unchanged too, so the small differences have to be looked at.
+        var maxDy = (int)(a.Height * (1 - MinOverlap));
         if (Score(a, b, 0, 0, 1) >= Unchanged)
         {
-            return new(0, 0, true);
+            return HasMovedRows(a, b, maxDy) ? default : new(0, 0, true);
         }
 
-        var maxDy = (int)(a.Height * (1 - MinOverlap));
         var maxDx = (int)(a.Width * (1 - MinOverlap));
         var tried = new List<Candidate>(2 * (maxDx + maxDy + 1));
         for (var dy = -maxDy; dy <= maxDy; dy++)
@@ -62,6 +69,62 @@ public static class ShiftEstimator
             .Select(t => t.Score).DefaultIfEmpty(0).Max();
         return best.Score - next >= MinLead && Score(a, b, best.Dx, best.Dy, 1) >= MinScore ? new(best.Dx, best.Dy, true) : default;
     }
+
+    /// <summary>
+    /// Whether what is new in the second picture was somewhere above or below in the first, and is gone from there.
+    /// Typing, a blinking caret or a moving picture does not look like that.
+    /// </summary>
+    private static bool HasMovedRows(Detail a, Detail b, int maxDy)
+    {
+        var changed = new List<int>();
+        for (var i = 0; i < a.Pixels.Length; i++)
+        {
+            if ((b.Detailed[i] & a.Usable[i] & b.Usable[i]) != 0 && Differ(a.Pixels[i], b.Pixels[i]))
+            {
+                changed.Add(i);
+            }
+        }
+
+        if (changed.Count < MinMovedPixels)
+        {
+            return false;
+        }
+
+        // A few hundred of them, spread evenly, tell as much as all.
+        var every = Math.Max(1, changed.Count / MovedSample);
+        var sample = changed.Where((_, i) => i % every == 0).ToArray();
+        for (var dy = -maxDy; dy <= maxDy; dy++)
+        {
+            if (Math.Abs(dy) <= Neighbourhood)
+            {
+                continue;
+            }
+
+            int seen = 0, same = 0, gone = 0;
+            foreach (var at in sample)
+            {
+                var from = at - (dy * a.Width);
+                if (from >= 0 && from < a.Pixels.Length && a.Usable[from] != 0)
+                {
+                    seen++;
+                    if (!Differ(a.Pixels[from], b.Pixels[at]))
+                    {
+                        same++;
+                        gone += Differ(a.Pixels[from], b.Pixels[from]) ? 1 : 0;
+                    }
+                }
+            }
+
+            if (seen * 2 >= sample.Length && same >= seen * MinMovedSame && gone >= same * MinMovedGone)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool Differ(byte a, byte b) => Math.Abs(a - b) > SameLevels;
 
     /// <summary>The share of detailed pixels that agree at this shift, or 0 when there are too few to tell.</summary>
     private static double Score(Detail a, Detail b, int dx, int dy, int rowStep)
