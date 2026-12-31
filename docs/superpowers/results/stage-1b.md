@@ -24,15 +24,15 @@ Why pictures kept coming is not known: with the test page over everything, 121 o
 
 ## What failed on the way
 
-- **`stage --self-test`: 11 of 26 runs failed.** The runs with the finished code, the last six, all passed.
+- **`stage --self-test`: 10 of 26 runs failed.** The runs with the finished code, the last six, all passed.
   - Three (9, 5 and 8 of 12 stops, up to 603 ms): windows of the island session lay over the test pages. It had not taken the
     shared turn, and says so. Under the same load without them, the one run made then passed. The test's tracker did not
     know those windows. Since then the stage is told of Sarv's own windows (`IWindowTracker.Ours`) and leaves them out.
   - Five with 5 of 6 rounds while thinking, one of them among the three above. In the first, a window had just moved and the stage
     looked at an older picture. In the others a drawing began 1 or 2 px off while the page came to rest. Both fixed, with tests.
   - Three with 127 to 152 ms, after drawings got smaller groups. Searching side by side fixed it.
-- **`stage --soak`: six of ten runs failed.** Five read pictures all the time or counted the test's own work (1.04 to 17.6%). Two of
-  them, and the first, also missed other goals (+7.5 and +16.3 MB; "still there" by a fault in the check).
+- **`stage --soak`: the first five of ten runs failed.** They read pictures all the time or counted the test's own work (1.04 to 17.6%).
+  Two of them also missed the memory goal (+7.5 and +16.3 MB), and two failed "still there" by a fault in the check.
 - **`hand --time`** once took 3.16 ms on a busy PC, over the goal.
 - **Tests:** `A_minimised_window_fades...` failed once: the made-up clock did not ring an overdue timer. `An_unplugged_monitor...` failed
   once and showed a real fault: a new list of monitors did not always place drawings again. Both fixed. A stage 0 test of the
