@@ -3,22 +3,25 @@
 Measured on 2026-12-31 on the owner's HP OMEN laptop (Windows 11, 1920x1200 at 125%, 165 Hz, RTX 5050), while three other
 sessions were building and testing on it. Numbers are as measured, failures included.
 
+**Disturbed runs.** Stage 1e said afterwards that its full-screen test windows had been in front without the shared turn, at about 20:35 to 20:37, 20:46 to 20:49
+and 20:54 to 20:59. `capture`, `speak` and `picture` were run again after 21:33 under the shared turn, and passed. The disturbed runs are kept below and marked.
+
 ## Summary
 
 | Part | Goal | Measured | Result |
 |---|---|---|---|
-| All tests of `Sarv.Windows.Tests` | All pass | 246 of 246 | Pass |
+| All tests of `Sarv.Windows.Tests` | All pass | 249 of 249 | Pass |
 | Talk key | The keyboard waits under 1 ms (99%) | 1.8 µs, longest 241 µs, over 4000 fed-in keys | Pass; **no real key was pressed** |
 | Microphone, first sound, opened without warning | 150 ms (median) | 222 ms; earlier runs 224 to 273 | **Fail** |
 | Microphone, got ready 200 ms before | the same | 61 ms, longest 65; other runs 61 to 83, one of them longest 575 | Pass |
 | Speech to text, large model | As in stage 0, 800 ms or less each | The same five texts; 740 to 806 ms, second run 755 to 844 | **Fail** in 1 and 2 of 5 |
-| Preparing a spoken sentence | 200 ms or less | Longest 34 to 139 ms | Pass |
+| Preparing a spoken sentence | 200 ms or less | Longest 47 ms; earlier 34 to 139 | Pass |
 | Going silent | 50 ms or less | 2 to 3 ms until the device is stopped, 9 sentences | Pass; measured at the device, not by ear |
 | Picture without drawings and passwords | 20 of 20, in 150 ms or less | see below | Passwords: pass since the fixes, 3 earlier runs failed. Drawings: pass, but **2 early pictures with ink are not explained** |
 | Password fields on a very long web page | Black in every picture, 150 ms | **Both visible in the first picture**; 329 to 342 ms (median) | **Fail** |
-| `capture` five times, moving picture | 500 of 500 without ink | 500 of 500, and 500 of 500 over a still one | Pass; **a 7th run proves nothing**, see below |
+| `capture` five times, moving picture | 500 of 500 without ink | 500 of 500, and 500 of 500 over a still one, repeated after 21:33 | Pass; an earlier disturbed run proves nothing, see below |
 | `capture --sure`, stricter | All without ink | 3000 of 3000, 6 runs | Pass |
-| `capture`, time | 80 ms or less | 6 of 8 runs 34 to 50 ms at most; **run 4: 114 and 102 ms, run 7: 166 ms** | **Fail** in 2 of 8 runs |
+| `capture`, time | 80 ms or less | 5 undisturbed runs: longest 32 to 43 ms. Before that, 2 of 8 runs took up to 114 and 166 ms, both at disturbed times | Pass when undisturbed |
 
 ## The screen picture
 
@@ -27,8 +30,8 @@ dated too early to be sure, `CaptureWithout` used to return the old picture. Now
 are still hidden, and takes only a picture that Windows put together after the hiding. If that fails too, it throws. It also
 used to count from before the call that hides the drawings, not from after it.
 
-**Not explained:** two pictures of the early `picture` runs had ink-coloured pixels, and they were taken with this same capture code. Another window
-is a possible reason, but that is not shown. Since then no picture of any proof had ink.
+**Not explained:** two pictures of the early `picture` runs had ink-coloured pixels, and they were taken with this same capture code. Stage 1e's
+windows are the likely reason for the first, at about 20:37. The second came at about 20:40, just after the times it named, so for that one it is only possible. Since then no picture of any proof had ink.
 
 500 clean pictures alone would not prove much, because the fault came about once in several hundred. So it was forced:
 
@@ -38,8 +41,8 @@ is a possible reason, but that is not shown. Since then no picture of any proof 
 | No new picture comes after hiding (forced), still and moving page, drawing in sight | 20 of 20 and 20 of 20 clean in every run; 118 to 142 ms (median), up to 189 |
 | `capture --sure`: a picture counts only if the drawing could be seen just before and just after it | 3000 of 3000 clean in 6 runs (the first 5 with an earlier form of the command); 421 of them after opening the screen again |
 
-**One run of `capture` is not explained.** In its 7th run the drawing was back in only 82 and 4 of 100 normal pictures, 50 ms later. Either a window
-of another session covered it, or Windows showed it again late. Its "100 of 100 without ink" therefore proves nothing. All other runs had it
+**One disturbed run of `capture`.** In its 7th run, at about 20:58, the drawing was back in only 82 and 4 of 100 normal pictures, 50 ms later. Most likely
+a full-screen window of stage 1e covered it; nothing recorded that at the time. Its "100 of 100 without ink" therefore proves nothing. All other runs had it
 back every time. `capture --sure` was written for this and says what lay on top, but it did not happen again.
 
 **Picture proof** (`picture`): 20 pictures each over a still and a moving page with a real password box and a drawing.
@@ -117,7 +120,8 @@ StartWithWindows.Set(on)                        // only when the student asked
 - `drawings` returns null while nothing is drawn. Otherwise every picture of a still screen pays about 90 ms for certainty.
 - **Our own windows must leave themselves out of pictures**, as `ClearButton` does. For the settings window this is a must: the search skips our own windows, so a box
   with an API key in it would be in the picture unless it has the keyboard.
-- `WindowTracker.Ours()` is there, as `main` asks since a6f85e7. This branch does not contain that commit, so the two were not built together.
+- `WindowTracker.Ours()` takes 0.09 ms (median; 95% within 0.4 ms) with 10 other windows open. `Changed` stays silent for our windows. The island counts with its whole
+  window, also where that is see-through.
 - `IFrameSource.Recycle` is for the page follower only. `ScreenCapture` and `ScreenReader` never call it.
 - Raise nothing slow from `ITalkKey` events or `IWindowTracker.Changed`: the next event waits.
 
