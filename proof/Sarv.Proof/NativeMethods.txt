@@ -43,3 +43,4 @@ PatBlt
 GetCursorPos
 DwmGetWindowAttribute
 CreateCompatibleBitmap
+DestroyWindow

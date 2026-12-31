@@ -11,6 +11,8 @@ internal static class PlantCell
     public const int Width = 1920;
     public const int Height = 1200;
 
+    public static string File => Path.Combine(AppContext.BaseDirectory, "assets", "plant-cell.png");
+
     /// <param name="Names">Words, in English and Hindi, by which an answer may call the part.</param>
     /// <param name="Places">Where it is. Any one of them is a right answer.</param>
     public sealed record Part(string[] Names, RectD[] Places);
@@ -27,6 +29,25 @@ internal static class PlantCell
         new(["membrane", "झिल्ली"], [new(275, 155, 1370, 910)]),
         new(["cytoplasm", "कोशिकाद्रव्य", "कोशिका द्रव्य"], [new(285, 165, 1350, 890)]),
     ];
+
+    /// <summary>The part a label names, or null. "Nucleolus" comes before "nucleus" in the list, so it is not mistaken for it.</summary>
+    public static Part? Named(string label) =>
+        Parts.FirstOrDefault(p => p.Names.Any(n => label.Contains(n, StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>
+    /// Whether an oval marks the part: it must overlap at least half of what the two cover together, or, for the
+    /// thin outer layers, touch their edge.
+    /// </summary>
+    public static bool Marks(Part part, RectD oval) => part.Places.Any(place =>
+    {
+        var shared = place.Intersect(oval);
+        var (sharedArea, all) = (shared.Width * shared.Height, (place.Width * place.Height) + (oval.Width * oval.Height));
+        var isLayer = place.Width > 1300;
+        return sharedArea / (all - sharedArea) >= 0.5 || (isLayer && shared.Width > 0 && !Inside(place.Inflate(-60), oval));
+    });
+
+    private static bool Inside(RectD outer, RectD inner) =>
+        inner.X >= outer.X && inner.Y >= outer.Y && inner.Right <= outer.Right && inner.Bottom <= outer.Bottom;
 
     public static void Draw(ID2D1DeviceContext context)
     {

@@ -18,6 +18,9 @@ internal enum TestPicture
 
     /// <summary>A long page of text that scrolls itself and reports where and when it stopped.</summary>
     Page,
+
+    /// <summary>The plant cell, over the whole screen including the taskbar.</summary>
+    PlantCell,
 }
 
 /// <summary>
@@ -105,7 +108,12 @@ internal static class TestWindow
                 100, 100, 1200, 800, default, null, null, null);
         }
 
-        PInvoke.ShowWindow(window, SHOW_WINDOW_CMD.SW_SHOWMAXIMIZED);
+        if (picture == TestPicture.PlantCell)
+        {
+            window = CoverScreen(window);
+        }
+
+        PInvoke.ShowWindow(window, picture == TestPicture.PlantCell ? SHOW_WINDOW_CMD.SW_SHOW : SHOW_WINDOW_CMD.SW_SHOWMAXIMIZED);
         PInvoke.SetForegroundWindow(window);
 
         var bringToFront = false;
@@ -120,7 +128,15 @@ internal static class TestWindow
             finished = true;
         }) { IsBackground = true }.Start();
 
+        var (width, height) = (PictureWidth, PictureHeight);
         var pixels = new uint[PictureWidth * PictureHeight];
+        if (picture == TestPicture.PlantCell)
+        {
+            var cell = PictureFile.Load(PlantCell.File);
+            (width, height) = (cell.Width, cell.Height);
+            pixels = MemoryMarshal.Cast<byte, uint>(cell.Bgra).ToArray();
+        }
+
         var clock = Stopwatch.StartNew();
         var announced = false;
         TestPage? page = null;
@@ -142,10 +158,14 @@ internal static class TestWindow
                 page ??= new TestPage(window);
                 page.Step();
             }
+            else if (picture == TestPicture.PlantCell)
+            {
+                Paint(window, pixels, width, height);
+            }
             else
             {
                 Fill(pixels, picture, clock.Elapsed.TotalSeconds);
-                Paint(window, pixels);
+                Paint(window, pixels, width, height);
             }
 
             PInvoke.DwmFlush();
@@ -166,6 +186,15 @@ internal static class TestWindow
         }
 
         return 0;
+    }
+
+    private static unsafe HWND CoverScreen(HWND unused)
+    {
+        PInvoke.DestroyWindow(unused);
+        PInvoke.PeekMessage(out _, default, PInvoke.WM_QUIT, PInvoke.WM_QUIT, PEEK_MESSAGE_REMOVE_TYPE.PM_REMOVE);
+        var screen = Sarv.Windows.Monitors.All().Single(m => m.IsPrimary).Bounds;
+        return PInvoke.CreateWindowEx(WINDOW_EX_STYLE.WS_EX_TOPMOST, "Sarv.TestWindow", "Sarv test picture", WINDOW_STYLE.WS_POPUP,
+            (int)screen.X, (int)screen.Y, (int)screen.Width, (int)screen.Height, default, null, null, null);
     }
 
     private static void Fill(uint[] pixels, TestPicture picture, double seconds)
@@ -189,19 +218,19 @@ internal static class TestWindow
         }
     }
 
-    private static unsafe void Paint(HWND window, uint[] pixels)
+    private static unsafe void Paint(HWND window, uint[] pixels, int width, int height)
     {
         PInvoke.GetClientRect(window, out var client);
         var info = new BITMAPINFO();
         info.bmiHeader = new()
         {
-            biSize = (uint)sizeof(BITMAPINFOHEADER), biWidth = PictureWidth, biHeight = -PictureHeight, biPlanes = 1, biBitCount = 32,
+            biSize = (uint)sizeof(BITMAPINFOHEADER), biWidth = width, biHeight = -height, biPlanes = 1, biBitCount = 32,
         };
         var dc = PInvoke.GetDC(window);
         PInvoke.SetStretchBltMode(dc, STRETCH_BLT_MODE.COLORONCOLOR);
         fixed (uint* data = pixels)
         {
-            PInvoke.StretchDIBits(dc, 0, 0, client.right, client.bottom, 0, 0, PictureWidth, PictureHeight,
+            PInvoke.StretchDIBits(dc, 0, 0, client.right, client.bottom, 0, 0, width, height,
                 data, &info, DIB_USAGE.DIB_RGB_COLORS, ROP_CODE.SRCCOPY);
         }
 

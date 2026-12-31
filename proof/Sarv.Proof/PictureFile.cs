@@ -3,12 +3,30 @@ using Sarv.Windows;
 using Vortice.Direct2D1;
 using Vortice.Direct3D11;
 using Vortice.DXGI;
+using Vortice.WIC;
 
 namespace Sarv.Proof;
 
 /// <summary>Draws into a PNG file instead of on the screen.</summary>
 internal static class PictureFile
 {
+    public static unsafe CapturedFrame Load(string path)
+    {
+        using var factory = new IWICImagingFactory();
+        using var decoder = factory.CreateDecoderFromFileName(path);
+        using var page = decoder.GetFrame(0);
+        using var plain = factory.CreateFormatConverter();
+        plain.Initialize(page, Vortice.WIC.PixelFormat.Format32bppBGR, BitmapDitherType.None, null!, 0, BitmapPaletteType.Custom);
+        var (width, height) = (plain.Size.Width, plain.Size.Height);
+        var pixels = new byte[width * height * 4];
+        fixed (byte* to = pixels)
+        {
+            plain.CopyPixels((uint)(width * 4), (uint)pixels.Length, (nint)to);
+        }
+
+        return new(pixels, width, height, width * 4, new("file", new(0, 0, width, height), 1, true));
+    }
+
     public static void Save(string path, int width, int height, Action<ID2D1DeviceContext> draw)
     {
         using var device = MonitorGraphics.CreateDevice(Monitors.All().Single(m => m.IsPrimary).DeviceName);

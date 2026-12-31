@@ -1,0 +1,110 @@
+using System.Text;
+using System.Text.RegularExpressions;
+using Whisper.net;
+using Whisper.net.LibraryLoader;
+
+namespace Sarv.Windows;
+
+/// <summary>
+/// Turns speech into text on this PC with Whisper. It finds out the language by itself. It uses the graphics card
+/// where it can, and the processor otherwise.
+/// </summary>
+public sealed partial class WhisperRecognizer : IAsyncDisposable
+{
+    private const int SamplesPerSecond = 16_000;
+
+    /// <summary>Whisper makes up words when it hears nothing, so quieter sound than this is not given to it.</summary>
+    private const float Silence = 0.01f;
+
+    private readonly SemaphoreSlim _oneAtATime = new(1, 1);
+    private readonly string _modelPath;
+    private readonly bool _useGraphicsCard;
+    private WhisperFactory? _factory;
+    private WhisperProcessor? _processor;
+
+    /// <param name="modelPath">A multilingual ggml model file.</param>
+    /// <param name="useGraphicsCard">False to measure the processor alone.</param>
+    public WhisperRecognizer(string modelPath, bool useGraphicsCard = true) =>
+        (_modelPath, _useGraphicsCard) = (modelPath, useGraphicsCard);
+
+    /// <summary>Loads the model and runs it once, so that the first real sentence is not slowed down.</summary>
+    public async Task WarmUpAsync(CancellationToken ct)
+    {
+        await _oneAtATime.WaitAsync(ct);
+        try
+        {
+            await RunAsync(new float[SamplesPerSecond], ct);
+        }
+        finally
+        {
+            _oneAtATime.Release();
+        }
+    }
+
+    /// <summary>The words that were said, or empty text if none were.</summary>
+    /// <param name="mono16k">One channel, 16,000 samples a second, from -1 to 1.</param>
+    public async Task<string> TranscribeAsync(ReadOnlyMemory<float> mono16k, CancellationToken ct)
+    {
+        if (IsSilent(mono16k.Span))
+        {
+            return "";
+        }
+
+        await _oneAtATime.WaitAsync(ct);
+        try
+        {
+            return NotSpeech().Replace(await RunAsync(mono16k, ct), "").Trim();
+        }
+        finally
+        {
+            _oneAtATime.Release();
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _oneAtATime.WaitAsync();
+        if (_processor is not null)
+        {
+            await _processor.DisposeAsync();
+        }
+
+        _factory?.Dispose();
+        _oneAtATime.Dispose();
+    }
+
+    /// <summary>Notes such as [BLANK_AUDIO] or (music), which Whisper writes for sounds that are not words.</summary>
+    [GeneratedRegex(@"\[[^\]]*\]|\([^)]*\)|♪")]
+    private static partial Regex NotSpeech();
+
+    private static bool IsSilent(ReadOnlySpan<float> samples)
+    {
+        foreach (var sample in samples)
+        {
+            if (Math.Abs(sample) > Silence)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private async Task<string> RunAsync(ReadOnlyMemory<float> samples, CancellationToken ct)
+    {
+        if (_processor is null)
+        {
+            RuntimeOptions.RuntimeLibraryOrder = [RuntimeLibrary.Vulkan, RuntimeLibrary.Cpu];
+            _factory = await Task.Run(() => WhisperFactory.FromPath(_modelPath, new WhisperFactoryOptions { UseGpu = _useGraphicsCard }), ct);
+            _processor = _factory.CreateBuilder().WithLanguageDetection().WithNoContext().Build();
+        }
+
+        var text = new StringBuilder();
+        await foreach (var segment in _processor.ProcessAsync(samples, ct))
+        {
+            text.Append(segment.Text);
+        }
+
+        return text.ToString();
+    }
+}

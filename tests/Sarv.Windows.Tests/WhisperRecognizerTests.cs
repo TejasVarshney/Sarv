@@ -1,0 +1,38 @@
+using System.Runtime.InteropServices;
+using Windows.Media.SpeechSynthesis;
+using Windows.Storage.Streams;
+
+namespace Sarv.Windows.Tests;
+
+/// <summary>Uses a real speech model and one of Windows' own voices. Skipped where tools\models.ps1 has not been run.</summary>
+public class WhisperRecognizerTests
+{
+    [Fact]
+    public async Task Speech_becomes_text()
+    {
+        var model = Path.Combine(Environment.GetEnvironmentVariable("SARV_MODELS") ?? "", "ggml-small-q5_1.bin");
+        Assert.SkipUnless(File.Exists(model), "The speech model is not on this PC.");
+        var stop = TestContext.Current.CancellationToken;
+        await using var recognizer = new WhisperRecognizer(model);
+        await recognizer.WarmUpAsync(stop);
+        Assert.Contains("nucleus", await recognizer.TranscribeAsync(await Speak("Where is the nucleus of this cell?"), stop), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("", await recognizer.TranscribeAsync(new float[16000 * 2], stop));
+    }
+
+    private static async Task<float[]> Speak(string text)
+    {
+        using var voice = new SpeechSynthesizer();
+        voice.Voice = SpeechSynthesizer.AllVoices.First(v => v.Language.StartsWith("en", StringComparison.Ordinal));
+        using var stream = await voice.SynthesizeTextToStreamAsync(text);
+        var bytes = new byte[stream.Size];
+        using var reader = new DataReader(stream);
+        await reader.LoadAsync((uint)stream.Size);
+        reader.ReadBytes(bytes);
+
+        // A plain WAV file: 16-bit samples after a 44-byte header, at 16,000 or another whole multiple of 8,000 a second.
+        var rate = BitConverter.ToInt32(bytes, 24);
+        var samples = MemoryMarshal.Cast<byte, short>(bytes.AsSpan(44)).ToArray();
+        return Enumerable.Range(0, (int)(samples.Length * 16000L / rate) - 1)
+            .Select(i => samples[(int)(i * (long)rate / 16000)] / 32768f).ToArray();
+    }
+}

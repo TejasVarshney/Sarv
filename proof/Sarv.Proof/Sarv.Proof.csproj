@@ -10,6 +10,10 @@
     <PackageReference Include="NAudio.Wasapi" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="assets\*.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Sarv.AI\Sarv.AI.csproj" />
     <ProjectReference Include="..\..\src\Sarv.Core\Sarv.Core.csproj" />
     <ProjectReference Include="..\..\src\Sarv.Windows\Sarv.Windows.csproj" />
     <ProjectReference Include="..\..\src\Sarv.Ink\Sarv.Ink.csproj" />

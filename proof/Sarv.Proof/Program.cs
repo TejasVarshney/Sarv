@@ -29,6 +29,14 @@ switch (args)
         return 0;
     case ["speech", "--record", .. var names] when names.Length > 0:
         return SpeechProof.Record(names);
+    case ["speech"]:
+        return await SpeechProof.Compare();
+    case ["ask", var model]:
+        return await AskProof.Run(model, typed: false);
+    case ["ask", var model, "--typed"]:
+        return await AskProof.Run(model, typed: true);
+    case ["circles", .. var models] when models.Length > 0:
+        return await CircleProof.Run(models);
     case ["test-window", var picture]:
         return TestWindow.Run(Enum.Parse<TestPicture>(picture, ignoreCase: true));
     default:
@@ -44,6 +52,10 @@ switch (args)
               draw --file <png> <s>      The same drawing after <s> seconds, into a picture file
               make-picture <png>         Draw the plant cell used by the ask proof
               speech --record <name>...  Record 5 seconds from the microphone for each name
+              speech                     Read every recording with both speech models, timed
+              ask <model>                Ask Claude Code the recorded questions about the plant cell, timed
+              ask <model> --typed        The same with typed questions, without speech recognition
+              circles <model>...         How exactly each AI circles the parts, for two picture sizes; the screen is not used
             """);
         return 2;
 }
