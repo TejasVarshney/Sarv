@@ -124,6 +124,7 @@ internal static class StageProof
 
         var stops = new List<(int Position, TimeSpan At, bool? InkIsThere, bool StillInkIsThere)>();
         var position = 0;
+        string? reason = null;
         foreach (var (by, seconds) in Steps)
         {
             position += by;
@@ -131,6 +132,12 @@ internal static class StageProof
             await Task.Delay(Rest);
             var ring = new Pt(left.X + 300, left.Y + 420 - position);
             stops.Add((position, at, ring.Y - 60 > left.Y && ring.Y + 60 < left.Bottom ? HasRing(ring) : null, HasRing(new(right.X + 300, right.Y + 420))));
+            if (!stops[^1].StillInkIsThere && OverlayState.Describe() is var state && state != reason)
+            {
+                // Mostly a window of another program that came in front: the test tracker does not know it.
+                reason = state;
+                Report.Info("no ink", $"page at {position}: {state}");
+            }
         }
 
         cost.Tell();
