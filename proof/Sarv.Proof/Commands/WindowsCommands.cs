@@ -11,6 +11,7 @@ internal static class WindowsCommands
         new("microphone", "", "Open and close the default microphone 10 times, timed; no sound is kept", true, _ => SoundProof.Microphone()),
         new("speak", "", "Time Windows' own voices with ten sentences; one short one is heard", true, _ => SoundProof.Speak()),
         new("picture", "", "Check that neither drawings nor passwords are in the picture for the AI", true, typed => PictureProof.Run(typed.FirstOrDefault())),
+        new("picture --browser", "", "The same for password fields on a page of ours in Edge (about 25 s)", true, _ => BrowserPasswordProof.Run()),
 
         // Started by a command that holds the turn already.
         new("password-page", "<still|moving>", "The page that picture tests with", false, Now(typed => PasswordPage.Run(typed[0] == "moving"))),

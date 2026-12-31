@@ -140,7 +140,7 @@ internal static class PictureProof
     }
 
     /// <summary>Only the kind of window and its program: titles can be private.</summary>
-    private static unsafe string Describe(WindowPlace window, long page)
+    public static unsafe string Describe(WindowPlace window, long page)
     {
         uint process = 0;
         _ = PInvoke.GetWindowThreadProcessId((HWND)(nint)window.Id, &process);
@@ -193,7 +193,7 @@ internal static class PictureProof
         return true;
     }
 
-    private static unsafe CapturedFrame Decode(byte[] png, MonitorInfo monitor)
+    public static unsafe CapturedFrame Decode(byte[] png, MonitorInfo monitor)
     {
         using var factory = new IWICImagingFactory();
         using var stream = new MemoryStream(png);
