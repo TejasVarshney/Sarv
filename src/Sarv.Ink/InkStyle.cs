@@ -29,5 +29,8 @@ public sealed record InkStyle(string Colour, double Scale)
         }
     }
 
+    /// <summary>As the page follower sees it, from 0 to 255.</summary>
+    internal double Brightness => ((Pen.B * 29) + (Pen.G * 150) + (Pen.R * 77)) * 255 / 256;
+
     private static bool IsColour(string text) => text.Length == 7 && text[0] == '#' && text.Skip(1).All(char.IsAsciiHexDigit);
 }

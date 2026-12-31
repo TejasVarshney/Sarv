@@ -16,7 +16,6 @@ namespace Sarv.Ink;
 /// </summary>
 public sealed class InkRenderer : IDisposable
 {
-    private const float HighlightOpacity = 0.35f;
     private const float Gap = 6;
     private const float Exactness = 0.25f;
 
@@ -72,7 +71,7 @@ public sealed class InkRenderer : IDisposable
     {
         var prepared = Prepare(item);
         var ink = prepared.Ink;
-        _ink.Opacity = ink.IsHighlight ? opacity * HighlightOpacity : opacity;
+        _ink.Opacity = ink.IsHighlight ? opacity * PreparedInk.HighlightOpacity : opacity;
         for (var i = 0; i < ink.Strokes.Count; i++)
         {
             var visible = ink.VisibleLength(i, sinceStart);

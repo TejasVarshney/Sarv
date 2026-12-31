@@ -11,6 +11,8 @@ namespace Sarv.Ink;
 /// </summary>
 public sealed class PreparedInk : IDisposable
 {
+    internal const float HighlightOpacity = 0.35f;
+
     private const double UnitsPerSecond = 14;
     private const double LongestText = 2.5;
 

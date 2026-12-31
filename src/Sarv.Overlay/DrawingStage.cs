@@ -18,6 +18,7 @@ namespace Sarv.Overlay;
 public sealed class DrawingStage : IDrawingStage, ICaptureExcludable
 {
     private static readonly TimeSpan NextLook = TimeSpan.FromMilliseconds(15);
+    private static readonly TimeSpan LongestSearch = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan BeforeTryingAgain = TimeSpan.FromSeconds(1);
 
     private readonly IWindowTracker _windows;
@@ -25,6 +26,8 @@ public sealed class DrawingStage : IDrawingStage, ICaptureExcludable
     private readonly TimeProvider _time;
     private readonly Func<IReadOnlyList<MonitorInfo>> _listMonitors;
     private readonly Func<MonitorInfo, IStageCanvas> _makeCanvas;
+    private readonly InkMask _ink = new();
+    private readonly PageFollower _follower;
     private readonly AutoResetEvent _wake = new(false);
     private readonly ITimer _alarm;
     private readonly Thread _thread;
@@ -61,7 +64,10 @@ public sealed class DrawingStage : IDrawingStage, ICaptureExcludable
     {
         (_windows, _settings, _time, _listMonitors, _makeCanvas) = (windows, settings, time, listMonitors, makeCanvas);
         _alarm = time.CreateTimer(_ => _wake.Set(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        _follower = new(open, windows, time, _ink);
+        _follower.Moved += OnPageMoved;
         _windows.Changed += OnWindowsChanged;
+        _follower.Start();
         _thread = new Thread(Run) { IsBackground = true, Name = "Sarv drawing" };
         _thread.Start();
     }
@@ -178,7 +184,21 @@ public sealed class DrawingStage : IDrawingStage, ICaptureExcludable
         _wake.Set();
     }
 
-    public bool IsUnmoved(Guid answer, RectD area) => false;
+    public bool IsUnmoved(Guid answer, RectD area)
+    {
+        ScreenPicture picture;
+        lock (_gate)
+        {
+            if (_answers.Find(a => a.Id == answer) is not { } known)
+            {
+                return false;
+            }
+
+            picture = known.Picture;
+        }
+
+        return _follower.IsUnmoved(picture, area);
+    }
 
     public void UndoLast()
     {
@@ -229,10 +249,18 @@ public sealed class DrawingStage : IDrawingStage, ICaptureExcludable
             _thread.Join();
         }
 
+        _follower.Dispose();
         _alarm.Dispose();
     }
 
     private void OnWindowsChanged()
+    {
+        _placesStale = true;
+        _wake.Set();
+        _follower.Wake();
+    }
+
+    private void OnPageMoved()
     {
         _placesStale = true;
         _wake.Set();
@@ -303,14 +331,15 @@ public sealed class DrawingStage : IDrawingStage, ICaptureExcludable
             }
 
             Prepare();
-            var (frames, changed, next) = Advance();
+            var (frames, inked, changed, next) = Advance();
+            Follow();
             if (changed)
             {
                 Tell();
             }
 
             // Painting waits for the screen, so while something moves there is no other wait.
-            if (Paint(frames, ref next))
+            if (Paint(frames, inked, ref next))
             {
                 continue;
             }
@@ -385,7 +414,7 @@ public sealed class DrawingStage : IDrawingStage, ICaptureExcludable
     }
 
     /// <summary>Brings everything to this moment and says what each monitor shows, and when to look again.</summary>
-    private (Dictionary<string, List<InkedItem>> Frames, bool Changed, TimeSpan? Next) Advance()
+    private (Dictionary<string, List<InkedItem>> Frames, List<InkedPlace> Inked, bool Changed, TimeSpan? Next) Advance()
     {
         lock (_gate)
         {
@@ -400,6 +429,13 @@ public sealed class DrawingStage : IDrawingStage, ICaptureExcludable
             {
                 if (item.Started is null)
                 {
+                    // Where the page is now is found out first, but nobody waits long for that.
+                    if (!_follower.Find(item.Scene.Id).IsKnown && !item.IsCompleted && !_hidden && now < item.Asked + LongestSearch)
+                    {
+                        Again(item.Asked + LongestSearch);
+                        continue;
+                    }
+
                     item.Move(Locate(item), now);
                     Start(item, now);
                     changed = true;
@@ -441,11 +477,35 @@ public sealed class DrawingStage : IDrawingStage, ICaptureExcludable
                 .Select(l => Show(l.Item, l.SinceStart, l.Fade, now, m))
                 .Concat(_items.Where(i => i.Started is not null).Select(i => Show(i, i.SinceStart(now), i.Fade, now, m)))
                 .OfType<InkedItem>().ToList());
-            return (frames, changed, next);
+            var inked = _leaving.Select(l => Inked(l.Item, isWhole: false))
+                .Concat(_items.Where(i => i.Started is not null && i.Fade.Opacity(now) > 0)
+                    .Select(i => Inked(i, i.SinceStart(now) >= i.Ink!.Duration && i.Fade.Opacity(now) == 1 && _curtain.Opacity(now) == 1)))
+                .ToList();
+            return (frames, inked, changed, next);
         }
     }
 
-    private Placement Locate(StageItem item) => StageLogic.Locate(item.Home, item.Spot, _windows, _monitors, null, item.Place);
+    private static InkedPlace Inked(StageItem item, bool isWhole) =>
+        new(item.Scene.Id, item.Pieces, item.Place.Scale, item.Place.Shift, isWhole ? item.Tint : null);
+
+    /// <summary>Tells the follower which pages matter now.</summary>
+    private void Follow()
+    {
+        List<string> answering;
+        List<Followed> drawings;
+        lock (_gate)
+        {
+            answering = [.. _answers.Where(a => !a.HasEnded).Select(a => a.Picture.Monitor.DeviceName).Distinct()];
+            drawings = [.. _items.Where(i => i.Ink is not null).Select(i => new Followed(
+                i.Scene.Id, i.Scene.AnswerId, i.Picture, i.Home, i.Spot,
+                !_hidden && (i.Started is null || i.Place.State is DrawnState.Visible or DrawnState.Faint or DrawnState.ScrolledAway)))];
+        }
+
+        _follower.Want(_monitors, answering, drawings);
+    }
+
+    private Placement Locate(StageItem item) =>
+        StageLogic.Locate(item.Home, item.Spot, _windows, _monitors, _follower.Find(item.Scene.Id).Follow, item.Place);
 
     private void Start(StageItem item, TimeSpan now)
     {
@@ -468,7 +528,7 @@ public sealed class DrawingStage : IDrawingStage, ICaptureExcludable
 
     /// <summary>Paints the monitors that show something else than before. False when there was none.</summary>
     [SuppressMessage("Design", "CA1031", Justification = "Whatever goes wrong in the graphics card is told to who asked for the drawing.")]
-    private bool Paint(Dictionary<string, List<InkedItem>> frames, ref TimeSpan? next)
+    private bool Paint(Dictionary<string, List<InkedItem>> frames, List<InkedPlace> inked, ref TimeSpan? next)
     {
         List<Guid> gone;
         lock (_gate)
@@ -480,6 +540,7 @@ public sealed class DrawingStage : IDrawingStage, ICaptureExcludable
         var repaint = _repaint;
         _repaint = false;
         var painted = false;
+        _ink.Painting(inked, Now);
         foreach (var (name, items) in frames)
         {
             var shown = _canvases.GetValueOrDefault(name);
@@ -545,6 +606,7 @@ public sealed class DrawingStage : IDrawingStage, ICaptureExcludable
             }
         }
 
+        _ink.Painted(inked, Now);
         return painted;
     }
 

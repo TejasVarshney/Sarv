@@ -36,6 +36,12 @@ internal sealed class StageItem(Guid answer, ScriptCommand command, ScreenPictur
     /// <summary>What all of its ink covers, in screen pixels of the picture. Known once it has started.</summary>
     public RectD InkBounds { get; private set; }
 
+    /// <inheritdoc cref="PreparedInk.Pieces"/>
+    public IReadOnlyList<RectD> Pieces { get; private set; } = [];
+
+    /// <summary>Set for a highlight.</summary>
+    public Tint? Tint { get; private set; }
+
     public Placement Place { get; private set; } = InPicture;
 
     public Fade Fade { get; private set; } = Fade.At(1);
@@ -79,6 +85,10 @@ internal sealed class StageItem(Guid answer, ScriptCommand command, ScreenPictur
             PlaceLabel(monitor, taken);
         }
 
+        Pieces = [.. Ink.Pieces(new(LabelAt.X, LabelAt.Y))];
+        Tint = Ink.IsHighlight && Scene.Command.Area() is { } area
+            ? new(area, Ink.LabelSize == default ? null : Pieces[^1], Style.Brightness, PreparedInk.HighlightOpacity)
+            : null;
         InkBounds = Ink.Bounds(new(LabelAt.X, LabelAt.Y));
     }
 
@@ -98,7 +108,7 @@ internal sealed class StageItem(Guid answer, ScriptCommand command, ScreenPictur
             return [Place.Map(InkBounds)];
         }
 
-        return Ink!.Pieces(new(LabelAt.X, LabelAt.Y)).Chunk(together).Select(pieces =>
+        return Pieces.Chunk(together).Select(pieces =>
         {
             var (left, top) = (pieces.Min(p => p.X), pieces.Min(p => p.Y));
             return Place.Map(new RectD(left, top, pieces.Max(p => p.Right) - left, pieces.Max(p => p.Bottom) - top));
