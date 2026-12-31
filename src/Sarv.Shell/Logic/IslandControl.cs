@@ -32,8 +32,8 @@ internal sealed class IslandControl(TimeProvider time, Action<Action> onThread)
     /// <summary>The student's own window should get the keyboard back.</summary>
     public event Action? KeyboardDone;
 
-    /// <summary>The problem on show has been there long enough.</summary>
-    public event Action? ProblemOver;
+    /// <summary>The problem or the message on show has been there long enough.</summary>
+    public event Action? MessageOver;
 
     public bool IsOpen { get; private set; }
 
@@ -149,7 +149,7 @@ internal sealed class IslandControl(TimeProvider time, Action<Action> onThread)
             After(stays, ref _ending, () =>
             {
                 SetOpen(false);
-                ProblemOver?.Invoke();
+                MessageOver?.Invoke();
             });
         }
         else if (IsOpen)

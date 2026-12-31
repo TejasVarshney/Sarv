@@ -183,6 +183,19 @@ internal enum Text
     KeyNotRemoved,
 
     CannotStart,
+
+    Saved,
+    ShowInFolder,
+    SaveDiskFull,
+    SaveFailed,
+
+    DownloadNeeded,
+    Download,
+    Downloading,
+    DownloadStop,
+    DownloadStopped,
+    DownloadDamaged,
+    DownloadNoRoom,
 }
 
 internal static class Texts

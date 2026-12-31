@@ -14,7 +14,7 @@ internal static class ApartProof
 
     public static async Task<int> Run(string connectionId)
     {
-        var folder = Path.Combine(AskProof.Tools, "scratch", $"apart-{connectionId}");
+        var folder = Path.Combine(OurPicture.Tools, "scratch", $"apart-{connectionId}");
         Directory.CreateDirectory(folder);
         foreach (var name in new[] { "AGENTS.md", "CLAUDE.md" })
         {

@@ -17,6 +17,19 @@
     <!-- Lets the dotnet command build it without Visual Studio. -->
     <EnableMsixTooling>true</EnableMsixTooling>
   </PropertyGroup>
+  <!--
+    The proof app starts a second build of this program, with the demo and the modes for pictures. They need stand-ins
+    and WinUI, which the proof app cannot show itself. What students get has none of it.
+  -->
+  <PropertyGroup Condition="'$(WithStandIns)' == 'true'">
+    <ArtifactsPivots>standins</ArtifactsPivots>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(WithStandIns)' == 'true'">
+    <ProjectReference Include="..\Sarv.Fakes\Sarv.Fakes.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(WithStandIns)' != 'true'">
+    <Compile Remove="Testing\**" />
+  </ItemGroup>
   <ItemGroup>
     <Content Include="..\..\assets\fonts\*" Link="Assets\Fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
@@ -27,7 +40,6 @@
   <ItemGroup>
     <ProjectReference Include="..\Sarv.AI\Sarv.AI.csproj" />
     <ProjectReference Include="..\Sarv.Core\Sarv.Core.csproj" />
-    <ProjectReference Include="..\Sarv.Fakes\Sarv.Fakes.csproj" />
     <ProjectReference Include="..\Sarv.Ink\Sarv.Ink.csproj" />
     <ProjectReference Include="..\Sarv.Overlay\Sarv.Overlay.csproj" />
     <ProjectReference Include="..\Sarv.Windows\Sarv.Windows.csproj" />

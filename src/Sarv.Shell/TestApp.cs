@@ -18,6 +18,14 @@ internal static class TestApp
                 return $"{app.Icon.IsPaused}";
             case "settings":
                 return $"{settings.Current.Age} {settings.Current.StartWithWindows}";
+            case "start-with-windows":
+                settings.Save(settings.Current with { StartWithWindows = !settings.Current.StartWithWindows });
+                break;
+            case "ready":
+                return $"{app.IsReady}";
+            case "delete-everything":
+                app.DeleteEverything();
+                break;
             case "pause":
                 app.Icon.Pause(!app.Icon.IsPaused);
                 break;

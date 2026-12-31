@@ -2,7 +2,7 @@ using Sarv.Core.Settings;
 using Sarv.Core.Teaching;
 using Sarv.Shell.Logic;
 
-namespace Sarv.Shell.Island;
+namespace Sarv.Shell.Testing;
 
 /// <summary>Every state of the island with words as they really come, for the checks that take pictures of it.</summary>
 internal static class Samples
@@ -21,6 +21,8 @@ internal static class Samples
 
     public static IReadOnlyDictionary<string, IslandView> All { get; } = Make();
 
+    private static IslandView Say(IslandNotice notice) => IslandLogic.Show(new(TeacherState.Idle), true, false, false, false, new(), notice: notice);
+
     private static Dictionary<string, IslandView> Make()
     {
         var made = new Dictionary<string, IslandView>
@@ -31,6 +33,8 @@ internal static class Samples
             ["drawings-hidden"] = Show(new(TeacherState.Idle), hasDrawings: true, hidden: true),
             ["open"] = Show(new(TeacherState.Idle), open: true),
             ["open-drawings"] = Show(new(TeacherState.Idle), hasDrawings: true, open: true),
+            ["saved"] = Say(new(Texts.Get(Text.Saved), CanShowFile: true)),
+            ["save-failed"] = Say(new(Texts.Get(Text.SaveDiskFull), CanShowFile: false)),
             ["listening"] = Show(new(TeacherState.Listening)),
             ["thinking"] = Show(new(TeacherState.Thinking)),
             ["still-thinking"] = Show(new(TeacherState.StillThinking)),

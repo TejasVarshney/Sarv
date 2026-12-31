@@ -36,6 +36,9 @@ internal sealed class IslandPresenter : IDisposable
     /// <summary>What the student typed and has not asked yet. They may look something up in another window meanwhile.</summary>
     private string _draft = "";
 
+    /// <summary>Said once, and only while nothing else goes on.</summary>
+    private IslandNotice? _notice;
+
     public IslandPresenter(IslandWindow window, IslandParts parts, TimeProvider time)
     {
         (_window, _parts) = (window, parts);
@@ -51,10 +54,13 @@ internal sealed class IslandPresenter : IDisposable
 
             _face?.UpdateLayout();
             _face?.TextBox.Focus(FocusState.Programmatic);
+            TypingBegan?.Invoke();
         };
         _control.KeyboardDone += _window.GiveKeyboardBack;
-        _control.ProblemOver += () =>
+        _control.MessageOver += () =>
         {
+            Say(null);
+
             // The student may have begun to speak in this very moment.
             if (parts.Teacher.View.State == TeacherState.Problem)
             {
@@ -84,9 +90,29 @@ internal sealed class IslandPresenter : IDisposable
         window.Appear();
     }
 
+    /// <summary>The student clicked to type a question.</summary>
+    public event Action? TypingBegan;
+
     public IslandWindow Window => _window;
 
     public IslandView? View => _face?.View;
+
+    /// <summary>Shows a message for a few seconds. Null takes it away.</summary>
+    public void Say(IslandNotice? notice)
+    {
+        if (_notice is not null)
+        {
+            // The same words again get their full time again.
+            _notice = null;
+            Refresh();
+        }
+
+        if (notice is not null)
+        {
+            _notice = notice;
+            Refresh();
+        }
+    }
 
     /// <summary>
     /// For the icon and for a second copy of the app: the student wants the island now. That is as good as a click on it,
@@ -197,7 +223,12 @@ internal sealed class IslandPresenter : IDisposable
     {
         var teacher = _parts.Teacher.View;
         var settings = _parts.Settings.Current;
-        IslandView View() => IslandLogic.Show(teacher, _parts.Stage.HasDrawings, _parts.Stage.Hidden, _control.IsOpen, _isFullScreen, settings, _control.IsTyping);
+        if (teacher.State != TeacherState.Idle || _control.IsTyping)
+        {
+            _notice = null;
+        }
+
+        IslandView View() => IslandLogic.Show(teacher, _parts.Stage.HasDrawings, _parts.Stage.Hidden, _control.IsOpen, _isFullScreen, settings, _control.IsTyping, _notice);
 
         // This may close the island, and then comes back here before it returns.
         _control.Follow(teacher, View());
@@ -282,6 +313,7 @@ internal sealed class IslandPresenter : IDisposable
                 _parts.Teacher.Continue();
                 break;
             default:
+                Say(null);
                 _control.Close();
                 _parts.Do(action);
                 break;

@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using Microsoft.UI.Xaml;
 using Sarv.Core.Settings;
 using Sarv.Core.Teaching;
+using Sarv.Overlay;
 using Sarv.Shell.FirstStart;
 using Sarv.Shell.Island;
 using Sarv.Shell.Logic;
@@ -12,7 +14,12 @@ namespace Sarv.Shell;
 /// <summary>The running app: the island, the icon, the windows, and the teacher behind them. Belongs to the app's own thread.</summary>
 internal sealed class SarvApp
 {
+    /// <summary>An agent has 5 seconds to end by itself before it is ended.</summary>
+    private static readonly TimeSpan ClosingLimit = TimeSpan.FromSeconds(8);
+    private static readonly TimeSpan ForgettingLimit = TimeSpan.FromSeconds(5);
+
     private readonly Parts _parts;
+    private readonly SarvFolders _folders;
     private readonly SettingsLogic _settings;
     private readonly AppLog _log;
     private readonly TutorGate _gate;
@@ -20,26 +27,33 @@ internal sealed class SarvApp
     private readonly TrayIcon _icon;
     private SettingsWindow? _settingsWindow;
     private FirstStartWindow? _firstStart;
+    private bool _isDrawn;
+    private bool _startsWithWindows;
+    private bool _isSaving;
+    private string? _lastSaved;
     private bool _isQuitting;
 
     public SarvApp(Parts parts, SarvFolders folders, AppLog log, IDesktop desktop)
     {
-        (_parts, _log) = (parts, log);
+        (_parts, _folders, _log) = (parts, folders, log);
         _settings = new(parts.Settings, parts.Secrets, parts.Checks, folders);
         _gate = new(parts.Tutor, parts.Settings);
         _teacher = parts.MakeTeacher(_gate);
         _teacher.Changed += log.Follow;
         parts.Key.Shortcut = parts.Settings.Current.Shortcut;
+        parts.Key.Paused = true;
+        _startsWithWindows = parts.Settings.Current.StartWithWindows;
 
         var monitor = desktop.MonitorAtPointer() ?? Monitors.All().First(m => m.IsPrimary);
         Island = new(new(monitor), new(_teacher, parts.Stage, parts.Settings, desktop, Do), TimeProvider.System);
+        Island.TypingBegan += GetTheAiReady;
 
         _icon = new(PenColours.Read(parts.Settings.Current.PenColour));
         _icon.OpenWanted += Open;
         _icon.QuitWanted += Quit;
         _icon.PauseChanged += () =>
         {
-            _parts.Key.Paused = _icon.IsPaused;
+            FollowPause();
             if (_icon.IsPaused)
             {
                 _teacher.Stop();
@@ -49,8 +63,13 @@ internal sealed class SarvApp
         };
         parts.Settings.Changed += OnSettings;
 
-        // From here on the speech model may be loaded; before, it would end up on the slow graphics card.
-        Graphics.LetTheDriverChooseAgainOnceDrawn();
+        // The key loads the speech model. Before this moment it would end up on the slow graphics card.
+        Graphics.LetTheDriverChooseAgainOnceDrawn(() =>
+        {
+            _isDrawn = true;
+            FollowPause();
+            log.Note(LogNote.Ready);
+        });
     }
 
     /// <summary>From here on a new copy may start.</summary>
@@ -59,6 +78,9 @@ internal sealed class SarvApp
     public IslandPresenter Island { get; }
 
     public Teacher Teacher => _teacher;
+
+    /// <summary>The island is on the screen, and the key works from now on.</summary>
+    public bool IsReady => _isDrawn;
 
     public TrayIcon Icon => _icon;
 
@@ -95,6 +117,13 @@ internal sealed class SarvApp
         }
     }
 
+    /// <summary>For checks: as after the student said yes to deleting everything, but not the saved drawings.</summary>
+    public void DeleteEverything()
+    {
+        Show(SettingsPage.Privacy);
+        _ = _settingsWindow!.Pages.DeleteAsync(drawingsToo: false);
+    }
+
     public async void Quit()
     {
         if (_isQuitting)
@@ -103,6 +132,9 @@ internal sealed class SarvApp
         }
 
         _isQuitting = true;
+
+        // What the student sees ends at once. The rest may take some seconds.
+        Island.Window.AppWindow.Hide();
         IsQuitting?.Invoke();
         _parts.Settings.Changed -= OnSettings;
         _icon.Dispose();
@@ -111,7 +143,7 @@ internal sealed class SarvApp
         try
         {
             await _teacher.DisposeAsync();
-            await _parts.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3));
+            await _parts.DisposeAsync().AsTask().WaitAsync(ClosingLimit);
         }
         catch (Exception e)
         {
@@ -126,7 +158,77 @@ internal sealed class SarvApp
     private void OnSettings(SarvSettings now)
     {
         _parts.Key.Shortcut = now.Shortcut;
+        if (now.StartWithWindows != _startsWithWindows)
+        {
+            _startsWithWindows = now.StartWithWindows;
+            if (_folders.AreReal)
+            {
+                Safely.Do(() => StartWithWindows.Set(now.StartWithWindows));
+            }
+        }
+
         Island.Window.DispatcherQueue.Queue(() => _icon.Ink = PenColours.Read(now.PenColour));
+    }
+
+    private void FollowPause() => _parts.Key.Paused = _icon.IsPaused || !_isDrawn;
+
+    /// <summary>Whoever clicks to type asks in a moment. Whoever holds the key gets the same from the teacher.</summary>
+    private void GetTheAiReady() => _ = Task.Run(async () =>
+    {
+        try
+        {
+            await _gate.PrepareAsync(default);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            // The question will say so.
+            Trace.TraceWarning($"Getting ready failed: {e}");
+        }
+    });
+
+    private async void Save()
+    {
+        var items = _parts.Stage.Items;
+        if (_isSaving || items.Count == 0)
+        {
+            return;
+        }
+
+        _isSaving = true;
+        try
+        {
+            var colour = _parts.Settings.Current.PenColour;
+            var saved = await new Saving(_folders.Saved).SaveAsync(
+                items, Monitors.All(), _parts.Screen, DateTimeOffset.Now, (page, scale) => SavedPicture.Make(page, colour, scale));
+            _lastSaved = saved.Path;
+            if (!_isQuitting)
+            {
+                Island.Say(new(saved.Message, CanShowFile: saved.Path is not null));
+            }
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            _log.Fault(e);
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private async Task LetGoAsync()
+    {
+        _teacher.Clear();
+        using var limit = new CancellationTokenSource(ForgettingLimit);
+        try
+        {
+            await _parts.Speech.StopAsync().WaitAsync(limit.Token);
+            await _parts.Forget(limit.Token);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            _log.Fault(e);
+        }
     }
 
     private void Do(IslandAction action)
@@ -145,7 +247,11 @@ internal sealed class SarvApp
                 Show(SettingsPage.Voice);
                 break;
             case IslandAction.Save:
-                break; // part B: SavedDrawing.FromAsync into the folder for saved drawings
+                Save();
+                break;
+            case IslandAction.ShowInFolder when _lastSaved is { } saved:
+                Build.ShowInFolder(saved);
+                break;
         }
     }
 
@@ -163,9 +269,9 @@ internal sealed class SarvApp
         {
             var window = new SettingsWindow(_settings, _parts);
             window.Window.Closed += (_, _) => _settingsWindow = null;
+            window.Pages.LetGo = LetGoAsync;
             window.Pages.Emptied += isAllGone =>
             {
-                _teacher.Clear();
                 _firstStart?.Window.Close();
                 if (isAllGone)
                 {

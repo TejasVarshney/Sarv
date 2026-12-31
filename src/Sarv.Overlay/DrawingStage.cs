@@ -85,6 +85,18 @@ public sealed class DrawingStage : IDrawingStage, ICaptureExcludable
         }
     }
 
+    /// <summary>For the screen reader: this, or null while no ink is on any screen. Cleared drawings take a moment to fade.</summary>
+    public ICaptureExcludable? InSight
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _leaving.Count > 0 || _items.Exists(i => i.Started is not null) ? this : null;
+            }
+        }
+    }
+
     public IReadOnlyList<DrawnItem> Items
     {
         get

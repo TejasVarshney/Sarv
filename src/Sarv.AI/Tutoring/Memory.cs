@@ -70,6 +70,12 @@ internal sealed class Memory
         return parts.Count == 0 ? null : [.. parts.SelectMany(p => p.Said)];
     }
 
+    public void Clear()
+    {
+        _exchanges.Clear();
+        (_newest, Interrupted) = (null, null);
+    }
+
     public string Summary() => string.Join('\n', _exchanges.Select(e =>
         $"Student: {Short(e.Question)}\nYou: {(e.Said.Count > 0 ? Short(string.Join(' ', e.Said)) : "(no words were heard)")}"));
 

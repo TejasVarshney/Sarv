@@ -28,28 +28,21 @@ public partial class App : Application
             Trace.Listeners.Add(new TextWriterTraceListener(Console.Error));
         }
 
-        // Only the test modes know this switch.
-        OutOfPictures.IsOff = words is ["--test-windows" or "--test-island", ..] && words.Contains("--visible-to-capture");
-        OutOfPictures.WatchThisThread();
-        switch (words)
+        var isTest = false;
+        StartTest(words, ref isTest);
+        if (!isTest)
         {
-            case ["--test-island", ..]:
-                _running.Add(new TestIsland(new(Monitors.All().Single(m => m.IsPrimary))));
-                break;
-            case ["--test-windows", ..]:
-                _running.Add(new TestWindows());
-                break;
-            case ["--demo", ..]:
-                _running.Add(new Demo(words.Contains("--obey")));
-                break;
-            default:
-                // Another folder is for checks, so that they never touch what the student has.
-                StartForStudent(words is ["--folder", var folder, ..]
-                    ? new(Path.Combine(folder, "private"), Path.Combine(folder, "saved"))
-                    : SarvFolders.Real, words.Contains("--obey"));
-                break;
+            OutOfPictures.WatchThisThread();
+
+            // Another folder is for checks, so that they never touch what the student has.
+            StartForStudent(words is ["--folder", var folder, ..]
+                ? new(Path.Combine(folder, "private"), Path.Combine(folder, "saved"))
+                : SarvFolders.Real, words.Contains("--obey"));
         }
     }
+
+    /// <summary>Does nothing in the program that students get. See the folder Testing.</summary>
+    partial void StartTest(string[] words, ref bool isTest);
 
     private void StartForStudent(SarvFolders folders, bool obeys)
     {
@@ -83,7 +76,7 @@ public partial class App : Application
 
         try
         {
-            app = new(Parts.StandIns(settings), folders, log, new RealDesktop());
+            app = new(Parts.Real(folders, settings), folders, log, new RealDesktop());
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {

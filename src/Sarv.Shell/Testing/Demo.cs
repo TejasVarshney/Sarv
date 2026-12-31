@@ -12,7 +12,7 @@ using Sarv.Shell.Logic;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 
-namespace Sarv.Shell;
+namespace Sarv.Shell.Testing;
 
 /// <summary>
 /// Goes through every state of the island, one every 3 seconds, with a real teacher and stand-ins for everything
@@ -39,8 +39,11 @@ internal sealed class Demo
 
     public Demo(bool obeys)
     {
-        var parts = new Parts(_key, _microphone, _recognizer, _screen, new FakeElementFinder(), _speaker, _stage, _tutor, _settings, new FakeSecretStore(), new FakeAiChecks());
         var folder = Path.Combine(AppContext.BaseDirectory, "demo");
+        var parts = StandIns.Make(_settings, folder) with
+        {
+            Key = _key, Microphone = _microphone, Recognizer = _recognizer, Screen = _screen, Speaker = _speaker, Stage = _stage, Tutor = _tutor,
+        };
         App = new(parts, new(folder, folder), new(Path.Combine(folder, "log.txt"), TimeProvider.System), new RealDesktop());
         _teacher = App.Teacher;
         _steps = Steps();
@@ -144,6 +147,11 @@ internal sealed class Demo
         {
             _speaker.Length = TimeSpan.FromMilliseconds(100);
             Fail(new AiException(AiFailure.Stopped, ""), new Say("This is the"));
+        }),
+        ("saved", () =>
+        {
+            _teacher.Stop();
+            App.Island.Say(new(Texts.Get(Text.Saved), CanShowFile: true));
         }),
         ("nothing-usable", () =>
         {

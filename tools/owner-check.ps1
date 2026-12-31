@@ -83,9 +83,8 @@ if ($Steps -contains 5) {
     Show-Step 5 'How the drawing looks' @(
         'First: put something plain and light on the screen, such as an empty Notepad window, full size.'
         'After Enter you have 5 seconds. Then circles, arrows and words draw themselves for about 20 seconds.'
-        'A small dark Clear button is at the top centre of the screen. When you have seen enough, click it.')
+        'They go away by themselves after 30 seconds.')
     Invoke-Proof @('draw')
-    Read-Answer 'Did one click on Clear remove every drawing, and the button too?'
     Read-Answer 'Does it look drawn by hand?'
     Read-Answer 'Is all the Hindi written correctly, also while it was being written?'
 }

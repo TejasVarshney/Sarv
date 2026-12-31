@@ -41,6 +41,16 @@ public sealed class TutorTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task What_is_forgotten_is_never_sent_again()
+    {
+        await Ask("What is a volcano?");
+        await _tutor.ForgetAsync(Now);
+        await Ask("What is a river?");
+        Assert.Equal(2, _claude.Talks.Count);
+        Assert.Equal("What is a river?", Assert.Single(_claude.Talks[1].Turns).Text);
+    }
+
+    [Fact]
     public async Task The_question_goes_with_its_picture_and_the_instructions_once()
     {
         await Ask("What is it?");

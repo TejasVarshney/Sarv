@@ -36,6 +36,7 @@ internal static class DemoProof
         ("usage-limit", "Problem|Problem|UsageLimit|You've used all your messages*"),
         ("refused", "Problem|Problem|Refused|The AI won't answer this one"),
         ("cut-short", "Problem|Problem|CutShort|The answer stopped halfway"),
+        ("saved", "Notice|Idle||Saved"),
         ("nothing-usable", "Problem|Problem|NothingUsable|That answer didn't come out right"),
         ("unknown", "Problem|Problem|Unknown|Something went wrong"),
     ];

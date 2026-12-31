@@ -21,6 +21,9 @@ public enum IslandKind
     Drawings,
     Open,
     Problem,
+
+    /// <summary>Something was done, such as saving.</summary>
+    Notice,
 }
 
 public enum IslandAction
@@ -41,10 +44,14 @@ public enum IslandAction
     AllowMicrophone,
     SetUpSpeech,
     More,
+    ShowInFolder,
 
     /// <summary>Closes a problem that would stay otherwise.</summary>
     Dismiss,
 }
+
+/// <summary>Something the island says once, which the teacher has nothing to do with.</summary>
+internal sealed record IslandNotice(string Text, bool CanShowFile);
 
 /// <param name="Label">What it says, or what it is called when it shows only a sign.</param>
 internal sealed record IslandButton(IslandAction Action, string Label);

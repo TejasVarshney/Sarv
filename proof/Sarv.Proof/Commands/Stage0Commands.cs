@@ -14,7 +14,7 @@ internal static class Stage0Commands
         new("capture --watch", "", "Take 20 pictures slowly, so a person can look for flicker", true, Now(_ => CaptureProof.Watch())),
         new("scroll --self-test", "", "Follow a test page that scrolls itself, with known positions (about 30 s)", true, Now(_ => ScrollProof.SelfTest())),
         new("scroll", "", "Follow the spot under the pointer for 30 s while a person scrolls", true, Now(_ => ScrollProof.Run(TimeSpan.FromSeconds(30)))),
-        new("draw", "", "Draw one of each screen command, until a person clicks Clear (2 minutes at most)", true, Now(_ => DrawProof.OnScreen())),
+        new("draw", "", "Draw one of each screen command for a person to look at (30 s)", true, Now(_ => DrawProof.OnScreen())),
         new("draw --file", "<png> <seconds>", "The same drawing after that time, into a picture file", false,
             Now(typed => DrawProof.ToFile(typed[0], Seconds(typed[1])))),
         new("make-picture", "<png>", "Draw the plant cell used by the ask proof", false, Now(typed =>
@@ -25,8 +25,6 @@ internal static class Stage0Commands
         new("speech --record", "", "Record five questions, and ask the person whether they were heard right", true, _ => SpeechProof.Record(again: false)),
         new("speech --judge", "", "Ask the same about the recordings that exist", false, _ => SpeechProof.Record(again: true)),
         new("speech", "", "Read every recording with both speech models, timed", true, _ => SpeechProof.Compare()),
-        new("ask", "<model> [--typed]", "Ask Claude Code the recorded questions about the plant cell, timed; or typed ones, without speech recognition", true,
-            typed => AskProof.Run(typed[0], typed.Contains("--typed"))),
         new("circles", "<model>...", "How exactly each AI circles the parts, for two picture sizes; the screen is not used", false, typed => CircleProof.Run(typed)),
 
         // Started by commands that hold the turn already.

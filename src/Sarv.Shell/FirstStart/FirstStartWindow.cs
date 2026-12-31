@@ -32,7 +32,7 @@ internal sealed class FirstStartWindow
             Card(Text.StepWho, Text.CardWho, () => [_pages.Who(isTitled: true)]),
             Card(Text.StepLevel, Text.CardLevel, () => [_pages.Level(), _pages.Language()]),
             Card(Text.StepAi, Text.CardAi, _pages.Ai),
-            Card(Text.StepMicrophone, Text.CardMicrophone, () => [_pages.Microphone()]),
+            Card(Text.StepMicrophone, Text.CardMicrophone, () => [_pages.Microphone(), _pages.Speech()]),
             Card(Text.StepShortcut, Text.CardShortcut, TryTheKeys),
             Card(Text.StepReady, Text.CardReady, Ready),
         ], settings.Settings.PenColour, canChoose: false);
@@ -106,7 +106,10 @@ internal sealed class FirstStartWindow
         _pages.StartWithWindows(),
     ];
 
-    private void OnKey(TalkKeyEvent e)
+    /// <summary>Comes from the thread of the keyboard, which must go on whatever happens here.</summary>
+    private void OnKey(TalkKeyEvent e) => Safely.Do(() => Try(e));
+
+    private void Try(TalkKeyEvent e)
     {
         if (!_gate.IsTryingOut)
         {

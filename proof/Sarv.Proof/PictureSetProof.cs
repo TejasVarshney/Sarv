@@ -27,7 +27,7 @@ internal static class PictureSetProof
 
     private static readonly TestCase[] Set = [.. Diagrams.All, .. MathsPictures.All, .. AppPictures.All, .. TextPictures.All, .. MapsAndCharts.All];
 
-    private static string Folder => Path.Combine(AskProof.Tools, "scratch", "picture-set");
+    private static string Folder => Path.Combine(OurPicture.Tools, "scratch", "picture-set");
 
     /// <summary>Writes every picture, and another with the true places marked, for a person to look at.</summary>
     public static int Draw()

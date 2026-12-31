@@ -19,4 +19,9 @@
     <ProjectReference Include="..\..\src\Sarv.Ink\Sarv.Ink.csproj" />
     <ProjectReference Include="..\..\src\Sarv.Overlay\Sarv.Overlay.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The app itself, as students get it and with stand-ins. The proof starts both as programs of their own. -->
+    <ProjectReference Include="..\..\src\Sarv.Shell\Sarv.Shell.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" Private="false" />
+    <ProjectReference Include="..\..\src\Sarv.Shell\Sarv.Shell.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" Private="false" AdditionalProperties="WithStandIns=true" />
+  </ItemGroup>
 </Project>

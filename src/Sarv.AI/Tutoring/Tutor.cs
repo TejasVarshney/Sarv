@@ -171,6 +171,21 @@ public sealed class Tutor(IReadOnlyList<IAiConnection> connections, ISettingsSto
         }
     }
 
+    /// <summary>Ends the conversation and forgets what was asked and said. During an answer it waits for its end.</summary>
+    public async Task ForgetAsync(CancellationToken ct)
+    {
+        await _oneAtATime.WaitAsync(ct);
+        try
+        {
+            _memory.Clear();
+            await CloseAsync();
+        }
+        finally
+        {
+            _oneAtATime.Release();
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         await _closing.CancelAsync();

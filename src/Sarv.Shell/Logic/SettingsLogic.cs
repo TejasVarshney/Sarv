@@ -10,7 +10,16 @@ internal sealed record SarvFolders(string Private, string Saved)
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sarv"),
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Sarv"));
 
+    /// <summary>Not for checks, which have folders of their own: those must leave Windows' settings and the student's keys alone.</summary>
+    public bool AreReal => this == Real;
+
+    /// <summary>What the names of keys begin with in Windows' password store.</summary>
+    public string SecretPrefix => AreReal ? "Sarv/" : $"Sarv check/{Private}/";
+
     public string Settings => Path.Combine(Private, "settings.json");
+
+    /// <summary>The files that turn speech into text.</summary>
+    public string Models => Path.Combine(Private, "models");
 
     public string Log => Path.Combine(Private, "log.txt");
 

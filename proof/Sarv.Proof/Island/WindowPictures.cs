@@ -15,6 +15,8 @@ internal static class WindowPictures
         ("settings-voice", ["page Voice"]),
         ("settings-voice-no-hindi", ["no-hindi", "page Voice"]),
         ("settings-voice-end", ["end"]),
+        ("settings-voice-download", ["page Voice", "download"]),
+        ("settings-voice-download-stopped", ["stop-download"]),
         ("settings-shortcut", ["page Shortcut"]),
         ("settings-look", ["pen #1F86E0", "page Look"]),
         ("settings-privacy", ["page Privacy"]),

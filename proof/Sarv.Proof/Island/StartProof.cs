@@ -35,12 +35,19 @@ internal static class StartProof
             report.Check("quit-early", Quits(app), "ends when told to, in the middle of the first start");
         }
 
-        File.WriteAllText(settings, """{ "Age": "Adult", "Level": "PhD" }""");
+        // Without a key for this AI, nothing can be sent, even if the owner holds the shortcut meanwhile.
+        File.WriteAllText(settings, """{ "Age": "Adult", "Level": "PhD", "Quick": { "ConnectionId": "anthropic-api", "Model": "claude-sonnet-5-6" } }""");
         File.WriteAllText(Path.Combine(folder, "private", "first-start.txt"), "Over");
         using (var app = new RemoteSarv(words))
         {
             var windows = app.Ask("windows").Split(' ');
+            var isReady = WaitFor(app, "ready", "True");
+            var started = DateTime.Now - app.Process.StartTime;
+            report.Check("start", isReady && started < TimeSpan.FromSeconds(1.5), $"the island is on the screen and the key works {started.TotalSeconds:F2} s after the program began");
             var before = app.Ask("shown");
+            app.Ask("start-with-windows");
+            report.Check("start-up-setting", app.Ask("settings") == "Adult True" && startUp == StartUpList(), "a check that switches it on does not touch Windows' start-up list");
+            app.Ask("start-with-windows");
             var clock = Stopwatch.StartNew();
             using (var second = new RemoteSarv(words))
             {
@@ -88,14 +95,41 @@ internal static class StartProof
 
         var text = File.ReadAllText(settings);
         report.Check("settings-kept", text.Contains("PhD", StringComparison.Ordinal), "the file is as it was");
-        var lines = File.ReadAllLines(log);
-        var notes = new[] { "Started", "AskedToOpenByAnotherCopy", "Paused", "GoesOn", "SettingsAreHeld", "Quit" };
+        CheckLog(report, File.ReadAllLines(log));
+
+        // The shared models of the developers must stay, and so must what the student saved.
+        var models = Directory.CreateDirectory(Path.Combine(folder, "private", "models")).FullName;
+        File.WriteAllText(Path.Combine(models, "ggml-small-q5_1.bin"), "not a model");
+        var drawing = Path.Combine(Directory.CreateDirectory(Path.Combine(folder, "saved")).FullName, "mine.sarv");
+        File.WriteAllText(drawing, "");
+        var shared = Directory.GetFiles(Environment.GetEnvironmentVariable("SARV_MODELS")!).Length;
+        using (var app = new RemoteSarv(words))
+        {
+            app.Ask("delete-everything");
+            var isFirst = WaitFor(app, "settings", "NotAsked False");
+            Thread.Sleep(500);
+            var left = Directory.GetFiles(Path.Combine(folder, "private"), "*", SearchOption.AllDirectories).Select(Path.GetFileName).Where(f => f != "log.txt").ToArray();
+            report.Check("delete-everything", isFirst && left.Length == 0 && app.Ask("windows").Split(' ')[2] != "0" && File.Exists(drawing)
+                && Directory.GetFiles(Environment.GetEnvironmentVariable("SARV_MODELS")!).Length == shared,
+                $"starts as on the first day: {isFirst}; left: {(left.Length == 0 ? "nothing" : string.Join(", ", left))}; the saved drawing and the shared models are still there");
+            Quits(app);
+        }
+
+        var here = Path.GetDirectoryName(RemoteSarv.Program)!;
+        var standIns = Directory.GetFiles(here, "*Fakes*");
+        report.Check("no-stand-ins", standIns.Length == 0, $"files of stand-ins in the students' program: {standIns.Length}");
+
+        report.Check("start-up-list", startUp == StartUpList(), "Windows' start-up list is as before");
+        return report.ExitCode;
+    }
+
+    private static void CheckLog(Report report, string[] lines)
+    {
+        var notes = new[] { "Started", "Ready", "AskedToOpenByAnotherCopy", "Paused", "GoesOn", "SettingsAreHeld", "Quit" };
         var missing = notes.Where(n => !lines.Any(l => l.EndsWith(" " + n, StringComparison.Ordinal))).ToArray();
         var fault = lines.Any(l => l.Contains("InvalidOperationException", StringComparison.Ordinal));
         var tells = lines.Any(l => l.Contains("volcano", StringComparison.OrdinalIgnoreCase));
         report.Check("log", missing.Length == 0 && fault && !tells, $"{lines.Length} lines; missing: {(missing.Length == 0 ? "none" : string.Join(", ", missing))}; the fault is in it: {fault}, its message: {tells}");
-        report.Check("start-up-list", startUp == StartUpList(), "Windows' start-up list is as before");
-        return report.ExitCode;
     }
 
     private static string StartUpList()

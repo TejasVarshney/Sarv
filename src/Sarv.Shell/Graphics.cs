@@ -42,7 +42,8 @@ internal static class Graphics
     }
 
     /// <summary>The same as soon as WinUI has drawn enough to have made its choice.</summary>
-    internal static void LetTheDriverChooseAgainOnceDrawn()
+    /// <param name="then">What had to wait for it.</param>
+    internal static void LetTheDriverChooseAgainOnceDrawn(Action? then = null)
     {
         var frames = 0;
         CompositionTarget.Rendering += OnFrame;
@@ -52,6 +53,7 @@ internal static class Graphics
             {
                 CompositionTarget.Rendering -= OnFrame;
                 LetTheDriverChooseAgain();
+                then?.Invoke();
             }
         }
     }

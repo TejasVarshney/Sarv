@@ -44,6 +44,23 @@ public class IslandLogicTests
             Buttons(Show(Idle, hasDrawings: true, hidden: true)));
 
     [Fact]
+    public void Saved_is_said_with_a_way_there_and_goes_by_itself()
+    {
+        var view = IslandLogic.Show(Idle, hasDrawings: true, hidden: false, open: true, fullScreen: false, new(), notice: new("Saved", CanShowFile: true));
+        Assert.Equal((IslandKind.Notice, "Saved", TimeSpan.FromSeconds(8)), (view.Kind, view.Text, view.GoesAwayAfter));
+        Assert.Equal([IslandAction.ShowInFolder], Buttons(view));
+        Assert.Empty(Buttons(IslandLogic.Show(Idle, true, false, false, false, new(), notice: new("The disk is full.", CanShowFile: false))));
+    }
+
+    [Fact]
+    public void Whoever_types_or_asks_sees_that_and_not_the_note()
+    {
+        var note = new IslandNotice("Saved", CanShowFile: true);
+        Assert.Equal(IslandKind.Open, IslandLogic.Show(Idle, true, false, true, false, new(), typing: true, note).Kind);
+        Assert.Equal(IslandKind.Thinking, IslandLogic.Show(new(TeacherState.Thinking), true, false, false, false, new(), notice: note).Kind);
+    }
+
+    [Fact]
     public void Listening_shows_the_students_voice()
     {
         var view = Show(new(TeacherState.Listening), hasDrawings: true);

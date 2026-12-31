@@ -19,7 +19,7 @@ internal sealed partial class MicrophoneBlock : StackPanel
     private readonly SettingsLogic _settings;
     private readonly IMicrophone _microphone;
     private readonly LevelMeter _meter = new();
-    private readonly ProgressBar _bar = new() { Maximum = 1, Height = 6, MaxWidth = 420, HorizontalAlignment = HorizontalAlignment.Stretch };
+    private readonly ProgressBar _bar = new() { Maximum = 1, Height = 6, Width = 380, HorizontalAlignment = HorizontalAlignment.Left };
     private readonly TextBlock _says = Build.Help("");
     private readonly Button _button;
     private readonly DispatcherQueueTimer _timer;

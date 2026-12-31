@@ -7,7 +7,7 @@ using Sarv.Shell.FirstStart;
 using Sarv.Shell.Logic;
 using Sarv.Shell.Settings;
 
-namespace Sarv.Shell;
+namespace Sarv.Shell.Testing;
 
 /// <summary>Shows the windows with stand-ins, page by page, for the pictures the proof program takes. Saves nothing.</summary>
 internal sealed class TestWindows
@@ -22,7 +22,7 @@ internal sealed class TestWindows
 
     public TestWindows()
     {
-        _parts = Parts.StandIns(_store);
+        _parts = StandIns.Make(_store, Path.Combine(_folders.Private, "models"));
         _settings = new(_store, _parts.Secrets, _parts.Checks, _folders);
         ((FakeAiChecks)_parts.Checks).Statuses[ConnectionIds.Codex] = new(false, Core.Ai.AiFailure.SignedOut, "");
         ((FakeAiChecks)_parts.Checks).Statuses[ConnectionIds.AnthropicApi] = new(false, Core.Ai.AiFailure.SignedOut, "");
@@ -58,6 +58,12 @@ internal sealed class TestWindows
                 _settingsWindow = new(_settings, _parts);
                 _settingsWindow.Show(Enum.Parse<SettingsPage>(page));
                 return Show(_settingsWindow.Window);
+            case ["download"]:
+                _ = _parts.Speech.GetAsync(_store.Current.SpeechModel);
+                break;
+            case ["stop-download"]:
+                _ = _parts.Speech.StopAsync();
+                break;
             case ["end"]:
                 _window!.ScrollToEnd();
                 break;

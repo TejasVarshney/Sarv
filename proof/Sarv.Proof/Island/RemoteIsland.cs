@@ -12,8 +12,10 @@ internal class RemoteSarv : IDisposable
 
     public RemoteSarv(params string[] words)
     {
-        Report.Info("program", $"{Program}, built {File.GetLastWriteTime(Program):HH:mm:ss}");
-        _process = Process.Start(new ProcessStartInfo(Program, words)
+        // What students get knows neither stand-ins nor windows that can be in a picture.
+        var program = words is ["--folder", ..] ? Program : ProgramWithStandIns;
+        Report.Info("program", $"{program}, built {File.GetLastWriteTime(program):HH:mm:ss}");
+        _process = Process.Start(new ProcessStartInfo(program, words)
         {
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false,
             StandardInputEncoding = new System.Text.UTF8Encoding(false), StandardOutputEncoding = System.Text.Encoding.UTF8,
@@ -22,8 +24,13 @@ internal class RemoteSarv : IDisposable
         _process.BeginErrorReadLine();
     }
 
-    public static string Program { get; } = Path.GetFullPath(Path.Combine(
-        AppContext.BaseDirectory, "..", "..", "Sarv.Shell", $"{Path.GetFileName(AppContext.BaseDirectory.TrimEnd('\\'))}_win-x64", "Sarv.exe"));
+    /// <summary>The app as students get it.</summary>
+    public static string Program { get; } = Built($"{Path.GetFileName(AppContext.BaseDirectory.TrimEnd('\\'))}_win-x64");
+
+    /// <summary>The same with a demo and modes for pictures; see the folder Testing in Sarv.Shell.</summary>
+    public static string ProgramWithStandIns { get; } = Built("standins");
+
+    private static string Built(string how) => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "Sarv.Shell", how, "Sarv.exe"));
 
     /// <summary>What it wrote as errors.</summary>
     public string Complaints => _complaints.ToString().Trim();

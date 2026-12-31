@@ -20,7 +20,7 @@ public class IslandControlTests
         _control = new(_time, now => now());
         _control.KeyboardWanted += () => _log.Add("take");
         _control.KeyboardDone += () => _log.Add("give back");
-        _control.ProblemOver += () => _log.Add("problem over");
+        _control.MessageOver += () => _log.Add("problem over");
     }
 
     private void Teach(TeacherView view) => _control.Follow(view, Shown(view));

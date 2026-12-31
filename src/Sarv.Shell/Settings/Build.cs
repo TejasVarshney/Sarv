@@ -92,5 +92,18 @@ internal static class Build
         }
     }
 
+    /// <summary>Opens the folder of a file, with the file chosen in it.</summary>
+    public static void ShowInFolder(string file)
+    {
+        try
+        {
+            using var _ = Process.Start("explorer.exe", $"/select,\"{file}\"");
+        }
+        catch (System.ComponentModel.Win32Exception e)
+        {
+            Trace.TraceWarning($"A folder could not be opened: {e}");
+        }
+    }
+
     private static TextBlock Words(string text, string style) => new() { Text = text, Style = (Style)Application.Current.Resources[style] };
 }

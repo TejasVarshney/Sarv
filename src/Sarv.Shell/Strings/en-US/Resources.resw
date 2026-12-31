@@ -166,4 +166,15 @@
   <data name="KeyNotSaved" xml:space="preserve"><value>Windows did not store the key. Try again.</value></data>
   <data name="KeyNotRemoved" xml:space="preserve"><value>Windows did not remove the key. Try again, or remove it in Windows' Credential Manager.</value></data>
   <data name="CannotStart" xml:space="preserve"><value>Sarv could not start. Start it again. If that does not help, restart the PC.</value></data>
+  <data name="Saved" xml:space="preserve"><value>Saved</value></data>
+  <data name="ShowInFolder" xml:space="preserve"><value>Show in folder</value></data>
+  <data name="SaveDiskFull" xml:space="preserve"><value>The disk is full, so the drawing was not saved.</value></data>
+  <data name="SaveFailed" xml:space="preserve"><value>The drawing was not saved. Try again.</value></data>
+  <data name="DownloadNeeded" xml:space="preserve"><value>To understand speech, Sarv needs a file that is not on this PC yet: {0} MB, once, from huggingface.co. After that, your voice is turned into text on this PC.</value></data>
+  <data name="Download" xml:space="preserve"><value>Download {0} MB</value></data>
+  <data name="Downloading" xml:space="preserve"><value>Downloading, {0}%</value></data>
+  <data name="DownloadStop" xml:space="preserve"><value>Stop the download</value></data>
+  <data name="DownloadStopped" xml:space="preserve"><value>The download stopped. Check the internet connection and try again.</value></data>
+  <data name="DownloadDamaged" xml:space="preserve"><value>The download was damaged. Try again.</value></data>
+  <data name="DownloadNoRoom" xml:space="preserve"><value>There is no room for the file on this PC's disk.</value></data>
 </root>

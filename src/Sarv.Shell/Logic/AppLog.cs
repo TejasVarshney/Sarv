@@ -8,6 +8,9 @@ namespace Sarv.Shell.Logic;
 internal enum LogNote
 {
     Started,
+
+    /// <summary>The island is on the screen, and the key works.</summary>
+    Ready,
     AskedToOpenByAnotherCopy,
     SettingsAreHeld,
     Paused,

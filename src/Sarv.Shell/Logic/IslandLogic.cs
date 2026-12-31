@@ -6,16 +6,22 @@ namespace Sarv.Shell.Logic;
 /// <summary>Decides what the island shows. How it looks is decided in the Island folder.</summary>
 internal static class IslandLogic
 {
-    private static readonly TimeSpan ProblemStays = TimeSpan.FromSeconds(8);
+    private static readonly TimeSpan MessageStays = TimeSpan.FromSeconds(8);
 
     /// <param name="typing">The student clicked the island to type.</param>
-    public static IslandView Show(TeacherView teacher, bool hasDrawings, bool hidden, bool open, bool fullScreen, SarvSettings settings, bool typing = false) => teacher.State switch
+    /// <param name="notice">Shown also under the pointer, which is still there after a click on Save.</param>
+    public static IslandView Show(TeacherView teacher, bool hasDrawings, bool hidden, bool open, bool fullScreen, SarvSettings settings, bool typing = false,
+        IslandNotice? notice = null) => teacher.State switch
     {
         TeacherState.Listening => View(IslandKind.Listening, Text.Listening),
         TeacherState.Thinking => View(IslandKind.Thinking, Text.Thinking, IslandAction.Stop),
         TeacherState.StillThinking => View(IslandKind.Thinking, Text.StillThinking, IslandAction.Stop),
         TeacherState.Answering => Answer(teacher.Caption, settings.Captions),
         TeacherState.Problem => Problem(teacher, typing),
+        _ when notice is not null && !typing => View(IslandKind.Notice, null, notice.CanShowFile ? [IslandAction.ShowInFolder] : []) with
+        {
+            Text = notice.Text, GoesAwayAfter = MessageStays,
+        },
         _ when open => View(IslandKind.Open, null, [.. hasDrawings ? ForDrawings(hidden) : [], IslandAction.Settings]) with { HasTextBox = true },
         _ when fullScreen => View(IslandKind.Line, null),
         _ when hasDrawings => View(IslandKind.Drawings, null, ForDrawings(hidden)),
@@ -69,7 +75,7 @@ internal static class IslandLogic
             Text = problem == TeacherProblem.UsageLimit && detail is not null ? detail : view.Text,
             Detail = hasMore ? detail : null,
             HasTextBox = typing || problem is TeacherProblem.NoMicrophone or TeacherProblem.MicrophoneInUse or TeacherProblem.MicrophoneBlocked,
-            GoesAwayAfter = stays ? null : ProblemStays,
+            GoesAwayAfter = stays ? null : MessageStays,
         };
     }
 
@@ -92,6 +98,7 @@ internal static class IslandLogic
         IslandAction.AllowMicrophone => Text.AllowMicrophone,
         IslandAction.SetUpSpeech => Text.SetUpSpeech,
         IslandAction.More => Text.More,
+        IslandAction.ShowInFolder => Text.ShowInFolder,
         _ => Text.Dismiss,
     });
 }

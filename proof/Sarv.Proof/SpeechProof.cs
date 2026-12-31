@@ -91,14 +91,14 @@ internal static class SpeechProof
         await small.WarmUpAsync(default);
         await large.WarmUpAsync(default);
 
-        for (var i = 0; i < AskProof.Questions.Length; i++)
+        for (var i = 0; i < OurPicture.Questions.Length; i++)
         {
-            var (name, sentence) = AskProof.Questions[i];
+            var (name, sentence) = OurPicture.Questions[i];
             var path = Path.Combine(Folder, name + ".wav");
             while (true)
             {
                 Console.WriteLine();
-                Console.WriteLine($"--- Question {i + 1} of {AskProof.Questions.Length} ---");
+                Console.WriteLine($"--- Question {i + 1} of {OurPicture.Questions.Length} ---");
                 Console.WriteLine();
                 Console.WriteLine($"      {sentence}");
                 Console.WriteLine();
@@ -126,7 +126,7 @@ internal static class SpeechProof
                 }
 
                 File.AppendAllText(
-                    Path.Combine(AskProof.Tools, "owner-check.log"),
+                    Path.Combine(OurPicture.Tools, "owner-check.log"),
                     $"Q: {name}  {sentence}\n   1 small: {first}\n   2 large: {second}\nA: {answer}\n");
                 break;
             }

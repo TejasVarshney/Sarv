@@ -3,10 +3,11 @@ using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Sarv.Shell.Island;
 using Sarv.Shell.Logic;
 using Windows.UI.ViewManagement;
 
-namespace Sarv.Shell.Island;
+namespace Sarv.Shell.Testing;
 
 /// <summary>
 /// The island for the proof app, which cannot show WinUI itself: it obeys lines on standard input, answers each with

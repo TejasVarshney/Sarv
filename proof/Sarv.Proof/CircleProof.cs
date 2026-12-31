@@ -24,9 +24,9 @@ internal static class CircleProof
 
     public static async Task<int> Run(string[] models)
     {
-        AskProof.ForgetCallingSession();
-        var connection = new ClaudeCodeConnection(Path.Combine(AskProof.Tools, "app-data"));
-        if (AskProof.TestPictureFile() is not { } picture)
+        OurPicture.ForgetCallingSession();
+        var connection = new ClaudeCodeConnection(Path.Combine(OurPicture.Tools, "app-data"));
+        if (OurPicture.TestPictureFile() is not { } picture)
         {
             return 1;
         }
@@ -65,7 +65,7 @@ internal static class CircleProof
     private static async Task<List<Found>> Ask(ClaudeCodeConnection connection, string model, PixelMap map, AiImage image)
     {
         var found = new List<Found>();
-        await using var conversation = await connection.StartAsync(new(AskProof.Instructions(map), model), default);
+        await using var conversation = await connection.StartAsync(new(OurPicture.Instructions(map), model), default);
         foreach (var question in Questions)
         {
             var parser = new ScriptParser();
@@ -80,7 +80,7 @@ internal static class CircleProof
             {
                 if ((circle.Label ?? circle.Target) is { } label && PlantCell.Named(label) is { } part)
                 {
-                    var oval = AskProof.InPicture(circle, map);
+                    var oval = OurPicture.InPicture(circle, map);
                     found.Add(new(part.Names[0], PlantCell.Marks(part, oval), part.Places.Min(p => Distance(p, oval))));
                 }
             }
