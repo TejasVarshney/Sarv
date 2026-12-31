@@ -16,7 +16,7 @@ namespace Sarv.Proof;
 /// <summary>Times everything between letting go of the key and the first line of the answer.</summary>
 internal static class AskProof
 {
-    private const string SpeechModel = "ggml-small-q5_1.bin";
+    private const string SpeechModel = "ggml-large-v3-turbo-q5_0.bin";
 
     public static readonly (string Name, string Text)[] Questions =
     [

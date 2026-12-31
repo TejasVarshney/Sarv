@@ -17,7 +17,9 @@ fallback was not needed.
 | Idle cost over 5 s | Under 0.5% processor | 0.00% of one core | Pass |
 | Can be left out of captures (added) | Gone while excluded, back afterwards | Both | Pass |
 | Not taken for a full-screen app (added) | Windows' notification state unchanged | Unchanged, after a fix | Pass |
-| Owner: smooth over a real video, clicking and typing work, lines up after a scaling change | Yes | | Pending |
+| Owner: smooth over a real video | Yes | "yes it was all wavy" | Pass |
+| Owner: clicking and typing underneath | Work as normal | "yes only drawback was i was unable to see much", because the test covers the whole screen with lines | Pass |
+| Owner: lines up after a scaling change | On all four edges | "yes", at 100%, 175%, 200% and back at 125%. 150% was not tried | Pass |
 
 - Frame gaps are measured in the app, from one completed frame to the next. The screen runs at 165 Hz.
 - **Use the graphics card that drives the screen.** This PC's NVIDIA driver makes every app start on the NVIDIA
@@ -39,7 +41,7 @@ fallback was not needed.
 | Drawings left out by `CaptureWithout` | Every time | 100 of 100 / 100 of 100 | Pass |
 | Drawings back in the next normal capture | Every time | 100 of 100 / 100 of 100 | Pass |
 | Time of `CaptureWithout` | 80 ms or less | Longest 32 / 35 ms, median 20 / 23 | Pass |
-| Owner: no flicker during 20 captures | None seen | | Pending |
+| Owner: no flicker during 20 captures | None seen | "no" | Pass |
 
 - Waiting for two `DwmFlush` calls, as planned, left the drawings in some pictures. A picture that Windows is already
   putting together keeps them, for up to one refresh. `CaptureWithout` now only accepts a picture dated at least one
@@ -58,13 +60,69 @@ positions, so every stop can be checked exactly.
 | Circle on the right spot at each stop | Every stop, never a wrong one | 12 of 12 / 12 of 12 | Pass |
 | Delay after the page stops | 100 ms or less | Longest 42 / 62 ms, median 6 / 9 | Pass |
 | Time to find one shift, 440x1150 px | 25 ms or less | Median 8.4 / 8.3 ms, longest 28 / 37 | Pass |
-| Owner: browser article | On its spot within 100 ms, never on the wrong thing | | Pending |
-| Owner: PDF | Same | | Pending |
-| Owner: code editor | Same | | Pending |
+| Owner: browser article (Brave), first try | On its spot within 100 ms, never on the wrong thing | "it was never on a word in first place"; 1 stop, lost | **Fail** |
+| Owner: browser article, second try | Same | On the word, never on the wrong thing. 16 of 20 stops found, 4 lost; longest 49 ms | Pass |
+| Owner: PDF | Same | On the word, never on the wrong thing. 3 of 7 stops found, 4 lost; longest 18 ms | Pass |
+| Owner: code editor, two tries | Same | On the word both times, never on the wrong thing. 10 of 14 and 11 of 16 stops found, 1 off screen, 3 and 5 lost; longest 51 / 36 ms | Pass |
+
+- **First browser try:** most likely the circle was placed before the article was in front, as the check gave 5 seconds
+  to switch windows. That was not proven. The check now waits for the pointer to rest and names the program it follows.
+- **"Lost" stops** are shown by a faint circle. They came mostly when the word was scrolled away, and the place was
+  found again when it came back. Changing the text size loses the place for good, which is a real limit.
+- **A second, independent check** compares the marked word's pixels with what is inside the circle at each stop. It
+  agreed exactly at 5 of 5 stops of the self-test and 11 of 12 in the browser. In VS Code it could not confirm any of
+  6: only 61% of the word's pixels looked the same, the same share at every stop. The likely reason is that the word
+  looked different when it was marked, for example highlighted under the pointer. The owner saw the circle on the word.
 
 ## Drawing by hand
 
 | Check | Goal | Measured | Result |
 |---|---|---|---|
 | Hindi letters joined correctly, finished and half-written | No broken letters | Checked in rendered pictures of क्षेत्र, हिन्दी, केंद्रक, प्रकाश संश्लेषण | Pass |
-| Owner: looks hand-drawn, Hindi correct | Yes | | Pending |
+| Owner: looks hand-drawn | Yes | "sure but it can be better but we can take it" | Pass, improve in stage 1 |
+| Owner: Hindi correct, also while being written | Yes | "yes" | Pass |
+
+## Understanding speech
+
+Five questions recorded by the owner. The owner judged whether each model wrote down what was said. Times are for one
+question; on the graphics card the slowest of three runs.
+
+| | small (190 MB) | large-v3-turbo (574 MB) |
+|---|---|---|
+| English, 2 questions | Both accepted | Both accepted |
+| Hindi, 2 questions | None accepted; one came out in Urdu letters | Both accepted |
+| Mixed, 1 question | Not accepted | Accepted |
+| Time on the RTX 5050, goal 800 ms or less | 310 to 442 ms | 709 to 789 ms |
+| Time on the processor alone | 3.0 to 3.2 s | 16.2 s |
+
+**Decision: `ggml-large-v3-turbo-q5_0.bin`.** It is the only one the owner accepted for Hindi, and it meets the time
+goal, narrowly: inside the full path below it took 770 to 883 ms.
+
+- **Without a graphics card this is far too slow.** Such students need another answer; see the list for stage 1.
+- Sound that Whisper could not read once kept it busy for 6.8 s, because it tried again and again. It now tries once
+  (1.1 s for the same recording). Results without a single letter are dropped.
+
+## The whole path: from letting go of the key to the first line
+
+Five questions about our own plant cell picture, with the owner's recordings, through Claude Code 2.1.358.
+Times in ms after the key is released, in the order asked.
+
+| | Haiku 5.5 | Sonnet 5.6 |
+|---|---|---|
+| Question understood | 824, 883, 835, 770, 787 | 874, 844, 853, 789, 792 |
+| Picture ready | 84, 59, 56, 60, 59 | 67, 45, 55, 47, 57 |
+| First AI text | 1683, 1558, 1669, 1547, 1570 | 2077, 2137, 2234, 1688, 1759 |
+| **First line; goal 2500 or less in 4 of 5** | 1754, 1722, 1834, 1626, 1776: 5 of 5, **Pass** | 2432, 2364, 2535, 2034, 2097: 4 of 5, **Pass** |
+| First stroke drawn | 1889, 1888, 1975, 1710, 1924 | 2462, 2484, 2696, 2047, 2447 |
+| **Circles on the right part; goal 90%** | 4 of 5, **Fail** | 9 of 9, **Pass** |
+| Circles, separate check with 18 each | 16 of 18, **Fail** | 18 of 18, **Pass** |
+
+**Decision: Sonnet 5.6 for answers.** It is the only one that met both goals.
+
+- Both place circles very exactly, usually within 1 px. Haiku's misses are all one mistake: asked for the nucleus, it
+  circles the nucleolus inside it.
+- A sharper picture (1920 instead of 1568 px wide) did not help, so 1568 stays.
+- Both answered in the language of the question.
+- With typed questions the first line came after 0.8 to 1.1 s (Haiku) and 1.3 to 1.8 s (Sonnet), so understanding
+  speech costs about 0.8 s of the wait.
+- This is one simple, clean picture and few questions. The 20-picture set in stage 1 has to confirm it.
