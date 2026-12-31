@@ -1,4 +1,4 @@
-namespace Sarv.AI.ClaudeCode;
+namespace Sarv.AI.Programs;
 
 /// <summary>A running program that takes and gives one JSON message per line.</summary>
 internal interface IJsonLineProcess : IAsyncDisposable

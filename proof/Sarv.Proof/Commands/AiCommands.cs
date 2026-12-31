@@ -3,5 +3,20 @@ namespace Sarv.Proof.Commands;
 /// <summary>The commands of stage 1d.</summary>
 internal static class AiCommands
 {
-    public static IReadOnlyList<ProofCommand> All { get; } = [];
+    public static IReadOnlyList<ProofCommand> All { get; } =
+    [
+        new("apart", "<codex|claude-code>", "Ask one short question beside notes that say to answer BANANA; they must change nothing", false,
+            typed => ApartProof.Run(typed[0])),
+        new("test-picture", "<png>", "Draw the picture that is built into the app for testing an AI", false, ProofCommand.Now(typed =>
+        {
+            Pictures.HousePicture.Save(typed[0]);
+            return 0;
+        })),
+        new("picture-set --draw", "", "Draw the twenty pictures, and again with the true places marked", false, ProofCommand.Now(_ => PictureSetProof.Draw())),
+        new("picture-set --judge", "<name>", "Judge answers that were stored before, without asking", false, ProofCommand.Now(typed => PictureSetProof.JudgeFile(typed[0]))),
+        new("picture-set", "<connection> <model> <name>", "Ask 60 questions about the twenty pictures and store the answers under that name (uses the plan)", false,
+            typed => PictureSetProof.AskAll(typed[0], typed[1], typed[2])),
+        new("levels", "<connection> <model>", "Ask one question at five levels and print the answers as text (uses the plan)", false,
+            typed => PictureSetProof.Levels(typed[0], typed[1])),
+    ];
 }

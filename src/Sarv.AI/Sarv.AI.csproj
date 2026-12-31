@@ -2,6 +2,11 @@
   <ItemGroup>
     <ProjectReference Include="..\Sarv.Core\Sarv.Core.csproj" />
     <InternalsVisibleTo Include="Sarv.AI.Tests" />
+    <InternalsVisibleTo Include="Sarv.Proof" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\skills\**\SKILL.md" LogicalName="skills/%(RecursiveDir)SKILL.md" />
+    <EmbeddedResource Include="Tutoring\test-picture.png" LogicalName="test-picture.png" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Anthropic" />

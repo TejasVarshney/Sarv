@@ -1,8 +1,11 @@
+using System.Diagnostics;
 using Sarv.AI.ClaudeCode;
+using Sarv.AI.Programs;
 using Sarv.Core.Ai;
 
 namespace Sarv.AI.Tests;
 
+[Collection("Windows' settings")]
 public class ClaudeCodeConnectionTests
 {
     private static CancellationToken Now => TestContext.Current.CancellationToken;
@@ -28,11 +31,78 @@ public class ClaudeCodeConnectionTests
     [InlineData(0, "something else", false, AiFailure.Unknown)]
     public async Task Sign_in_is_checked(int exit, string output, bool ready, AiFailure? problem)
     {
-        var connection = new ClaudeCodeConnection(Path.GetTempPath(), () => "claude.exe", (_, arguments, _) =>
+        var connection = new ClaudeCodeConnection(Path.GetTempPath(), () => new("claude.exe", []), (_, arguments, _) =>
             Task.FromResult(arguments[0] == "--version" ? (0, "2.1.358 (Claude Code)") : (exit, output)));
         var status = await connection.CheckAsync(Now);
         Assert.Equal((ready, problem), (status.Ready, status.Problem));
         Assert.Contains(ready ? "2.1.358" : "", status.Detail);
+    }
+
+    [Fact]
+    public async Task A_program_that_cannot_be_asked_is_a_problem_and_not_a_crash()
+    {
+        var connection = new ClaudeCodeConnection(Path.GetTempPath(), () => new(@"C:\not\there\claude.exe", []));
+        var status = await connection.CheckAsync(Now);
+        Assert.Equal((false, AiFailure.NotInstalled), (status.Ready, status.Problem));
+    }
+
+    [Fact]
+    public async Task A_program_that_never_answers_is_given_up()
+    {
+        var clock = Stopwatch.StartNew();
+        var sleeping = new ProgramStart(Cmd, ["/d", "/c", "ping -n 20 127.0.0.1 >nul & rem"]);
+        await Assert.ThrowsAsync<TimeoutException>(() => sleeping.AskAsync([], _ => false, TimeSpan.FromMilliseconds(300), Now));
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 5000);
+
+        var connection = new ClaudeCodeConnection(Path.GetTempPath(), () => sleeping, (_, _, _) => throw new TimeoutException());
+        Assert.Equal(AiFailure.Unknown, (await connection.CheckAsync(Now)).Problem);
+    }
+
+    [Fact]
+    public void The_students_own_settings_are_left_out()
+    {
+        Assert.Equal(
+            [
+                "-p", "--model", "claude-sonnet-5-6", "--effort", "low",
+                "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+                "--system-prompt-file", "i.txt",
+                "--tools", "", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence",
+            ],
+            ClaudeCodeConnection.Arguments("claude-sonnet-5-6", "i.txt"));
+    }
+
+    /// <summary>A key left in Windows' settings would be billed in place of the student's plan.</summary>
+    [Fact]
+    public async Task The_environment_has_no_CLAUDE_or_ANTHROPIC_names()
+    {
+        Environment.SetEnvironmentVariable("ANTHROPIC_API_KEY", "stray");
+        Environment.SetEnvironmentVariable("Claude_Code_Test", "stray");
+        Environment.SetEnvironmentVariable("SARV_TEST", "kept");
+        var shows = new ProgramStart(Cmd, ["/d", "/c", "set"]);
+
+        var asked = await ClaudeCodeConnection.RunAsync(shows, [], Now);
+        await using var process = new JsonLineProcess(ClaudeCodeConnection.Info(shows, [], Path.GetTempPath()));
+        var talked = new List<string>();
+        await foreach (var line in process.ReadAsync(Now))
+        {
+            talked.Add(line);
+        }
+
+        foreach (var names in new[] { asked.Output.Split('\n'), [.. talked] })
+        {
+            Assert.Contains(names, n => n.StartsWith("SARV_TEST=kept", StringComparison.Ordinal));
+            Assert.DoesNotContain(names, n => n.StartsWith("CLAUDE", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(names, n => n.StartsWith("ANTHROPIC", StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    [Fact]
+    public void Sonnet_is_the_normal_model()
+    {
+        var offer = ClaudeCodeConnection.Offer;
+        Assert.Equal(("claude-code", "claude-sonnet-5-6"), (offer.ConnectionId, offer.Normal));
+        Assert.Equal(["claude-sonnet-5-6", "claude-haiku-5-5", "claude-opus-5-6"], offer.Models.Select(m => m.Id));
+        Assert.Contains("faster, less exact", offer.Models[1].Name);
     }
 
     [Fact]
@@ -55,7 +125,7 @@ public class ClaudeCodeConnectionTests
         var instructions = new string('क', 40_000);
         try
         {
-            var connection = new ClaudeCodeConnection(app, () => Path.Combine(Environment.SystemDirectory, "cmd.exe"), NeverRun);
+            var connection = new ClaudeCodeConnection(app, () => new(Cmd, []), NeverRun);
             await using (await connection.StartAsync(new(instructions, "m"), Now))
             {
                 var file = Assert.Single(Directory.GetFiles(app, "*", SearchOption.AllDirectories));
@@ -77,7 +147,7 @@ public class ClaudeCodeConnectionTests
         var app = Directory.CreateTempSubdirectory("sarv-test").FullName;
         try
         {
-            var connection = new ClaudeCodeConnection(app, () => Path.Combine(app, "gone.exe"), NeverRun);
+            var connection = new ClaudeCodeConnection(app, () => new(Path.Combine(app, "gone.exe"), []), NeverRun);
             var e = await Assert.ThrowsAsync<AiException>(() => connection.StartAsync(new("x", "m"), Now));
             Assert.Equal(AiFailure.NotInstalled, e.Failure);
             Assert.Empty(Directory.GetDirectories(Path.Combine(app, "claude-code")));
@@ -88,6 +158,8 @@ public class ClaudeCodeConnectionTests
         }
     }
 
-    private static Task<(int Exit, string Output)> NeverRun(string file, IReadOnlyList<string> arguments, CancellationToken ct) =>
+    private static string Cmd => Path.Combine(Environment.SystemDirectory, "cmd.exe");
+
+    private static Task<(int Exit, string Output)> NeverRun(ProgramStart program, IReadOnlyList<string> arguments, CancellationToken ct) =>
         throw new InvalidOperationException("Nothing should be run.");
 }
