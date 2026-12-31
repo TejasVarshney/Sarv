@@ -52,4 +52,59 @@ public static class ScriptPlacement
             return new(from.X, from.Y, to.X - from.X, to.Y - from.Y);
         }
     }
+
+    /// <summary>The reverse of <see cref="ToScreen"/>, for telling the AI what is drawn already.</summary>
+    public static ScriptCommand ToPicture(this PixelMap map, ScriptCommand onScreen)
+    {
+        var (across, down) = (map.ImageWidth / map.Monitor.Width, map.ImageHeight / map.Monitor.Height);
+        return Change(
+            onScreen,
+            p => map.ToImage(p) is var at ? new(Short(at.X), Short(at.Y)) : default,
+            size => new(Short(size.X * across), Short(size.Y * down)));
+
+        // Long fractions would only cost the AI time.
+        static double Short(double pixels) => Math.Round(pixels, 2);
+    }
+
+    /// <summary>The same screen command somewhere else.</summary>
+    public static ScriptCommand Moved(this ScriptCommand command, Pt by) =>
+        Change(command, p => new(p.X + by.X, p.Y + by.Y), size => size);
+
+    /// <summary>The area a screen command covers, without its texts, or null for a command that has no place.</summary>
+    public static RectD? Area(this ScriptCommand command) => command switch
+    {
+        Circle c => new(c.Center.X - c.Rx, c.Center.Y - c.Ry, c.Rx * 2, c.Ry * 2),
+        Box b => b.Rect,
+        Underline u => Around([u.From, u.To]),
+        Polyline p => Around(p.Points),
+        WrittenText t => Around([t.At]),
+        PointedLabel l => Around(l.To is { } to ? [l.At, to] : [l.At]),
+        _ => null,
+    };
+
+    private static RectD Around(IReadOnlyList<Pt> points)
+    {
+        var (left, top) = (points.Min(p => p.X), points.Min(p => p.Y));
+        return new(left, top, points.Max(p => p.X) - left, points.Max(p => p.Y) - top);
+    }
+
+    private static ScriptCommand Change(ScriptCommand command, Func<Pt, Pt> place, Func<Pt, Pt> size)
+    {
+        return command switch
+        {
+            Circle c => size(new(c.Rx, c.Ry)) is var radii ? c with { Center = place(c.Center), Rx = radii.X, Ry = radii.Y } : c,
+            Box b => b with { Rect = Rect(b.Rect) },
+            Underline u => u with { From = place(u.From), To = place(u.To) },
+            Polyline p => p with { Points = [.. p.Points.Select(place)] },
+            WrittenText t => t with { At = place(t.At) },
+            PointedLabel l => l with { At = place(l.At), To = l.To is { } to ? place(to) : null },
+            _ => command,
+        };
+
+        RectD Rect(RectD r)
+        {
+            var (corner, extent) = (place(new(r.X, r.Y)), size(new(r.Width, r.Height)));
+            return new(corner.X, corner.Y, extent.X, extent.Y);
+        }
+    }
 }

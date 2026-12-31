@@ -1,12 +1,28 @@
+using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using Sarv.Core.Geometry;
 
 namespace Sarv.Core.Script;
 
 /// <summary>Writes commands in the format <see cref="ScriptParser"/> reads.</summary>
-internal static class ScriptWriter
+public static class ScriptWriter
 {
-    public static void Write(Utf8JsonWriter json, ScriptCommand command)
+    private static readonly JsonWriterOptions Readable = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    /// <summary>The command as one line of an answer, without a line end.</summary>
+    public static string Line(ScriptCommand command)
+    {
+        using var stream = new MemoryStream();
+        using (var json = new Utf8JsonWriter(stream, Readable))
+        {
+            Write(json, command);
+        }
+
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    internal static void Write(Utf8JsonWriter json, ScriptCommand command)
     {
         json.WriteStartObject();
         switch (command)
@@ -147,7 +163,7 @@ internal static class ScriptWriter
         json.WriteEndObject();
     }
 
-    public static void Numbers(Utf8JsonWriter json, string key, params ReadOnlySpan<double> numbers)
+    internal static void Numbers(Utf8JsonWriter json, string key, params ReadOnlySpan<double> numbers)
     {
         json.WriteStartArray(key);
         foreach (var number in numbers)
