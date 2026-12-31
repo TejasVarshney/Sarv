@@ -8,7 +8,7 @@ that is reset without a word has no test and was never seen at work, and `Captur
 if no picture newer than the hiding came; it returns the last one, which means that the screen had stopped changing.
 The self-running proofs were then repeated on the fixed
 code; where both runs are given, the second is the later one. The owner's checks were made before the fixes unless a
-row says otherwise.
+row says "final code".
 
 ## Summary
 
@@ -16,7 +16,7 @@ row says otherwise.
 |---|---|---|---|---|
 | See-through overlay | 95% of frame gaps within 17.5 ms; clicks pass through; never takes focus | 6.7 ms; 9 of 9; focus unchanged | Pass, also by the owner | Win32 window with DirectComposition; no fallback needed |
 | Screen capture without the drawings | Clean every time, in 80 ms or less, no flicker | 400 of 400 clean in two runs, longest 35 ms | Pass, also by the owner | Windows Graphics Capture instead of desktop duplication |
-| Following a scrolling page | On its spot within 100 ms, never on the wrong thing | Self-test 12 of 12, longest 62 ms; owner's browser 49, PDF 18, code editor 51 ms | Pass in all three apps, but the first browser try **failed**, and the review found it could trust a wrong place | Keep it, with the fix: when unsure, the drawing fades |
+| Following a scrolling page | On its spot within 100 ms, never on the wrong thing | Self-test 12 of 12, longest 62 ms; owner's browser 49, PDF 18, code editor 51 ms | Self-test pass. By the owner, on the final code: browser and PDF pass, **code editor fail** (faint at 17 of 25 stops) | It never rests on a wrong place any more, but fades too often in code editors. The owner decided to leave it for now |
 | Drawing by hand | Looks hand-drawn, Hindi correct | Owner: "can be better but we can take it"; Hindi correct | Pass | Keep the engine, improve the look |
 | Claude Code connection | Unmodified, tools off, cancel works | Works on 2.1.358; cancel in under 10 ms | Pass | Keep one process running per conversation |
 | Speech to text | Words accepted by the owner, 800 ms or less on the graphics card | 709 to 789 ms; accepted 5 of 5 | Pass; 16.2 s without a graphics card | `ggml-large-v3-turbo-q5_0.bin` |
@@ -96,10 +96,19 @@ positions, so every stop can be checked exactly.
 | Delay after the page stops | 100 ms or less | Longest 42 / 62 ms, median 6 / 9; after the fix 42, median 10 | Pass |
 | Time to find one shift, 440x1150 px | 25 ms or less | Median 8.4 / 8.3 ms, longest 28 / 37; after the fix 8.4, longest 21 | Pass |
 | Owner: browser article (Brave), first try | On its spot within 100 ms, never on the wrong thing | "it was never on a word in first place", and "yes", it came to rest on the wrong thing. 1 stop, lost; median search 92.7 ms, goal 25 | **Fail** |
-| Owner: browser article, second try | Same | On the word, never on the wrong thing. 16 of 20 stops found, 4 lost; longest 49 ms | Pass |
-| Owner: PDF | Same | On the word, never on the wrong thing. 3 of 7 stops found, 4 lost; longest 18 ms | Pass |
-| Owner: code editor, two tries | Same | On the word both times, never on the wrong thing. 10 of 14 and 11 of 16 stops found, 1 off screen, 3 and 5 lost; longest 51 / 36 ms | Pass |
+| Owner: browser article, second try, before the fix | Same | On the word, never on the wrong thing. 16 of 20 stops found, 4 lost; longest 49 ms | Pass |
+| Owner: PDF, before the review's fix | Same | On the word, never on the wrong thing. 3 of 7 stops found, 4 lost; longest 18 ms | Pass |
+| Owner: code editor, two tries before the fix | Same | On the word both times, never on the wrong thing. 10 of 14 and 11 of 16 stops found, 1 off screen, 3 and 5 lost; longest 51 / 36 ms | Pass |
+| Owner: browser article, final code | Same | On the word, never clear on the wrong thing. 6 of 14 stops found, 8 lost, partly from switching desktops; longest 17 ms | Pass |
+| Owner: PDF, final code | Same | On the word, never clear on the wrong thing. 3 of 6 stops found, 1 off screen, 2 lost; longest 16 ms | Pass |
+| Owner: code editor, final code | Same | **Not on the word when scrolling stopped**, never clear on the wrong thing. 8 of 25 stops found, 17 lost; longest 62 ms | **Fail** |
+| Owner: spreadsheet, final code | Fades rather than marks the wrong row | Faint after scrolling, never clear on the wrong row. 13 of 28 stops found, 15 lost | Pass |
+| Owner: something that does not scroll, final code | Stays put | The owner said it stayed on the web address, but the marked thing moved 114 px with the page, so it was not the address | **Not shown** |
 
+- **Code editor:** the fix made this worse. Only 33% of the marked area looked the same, and the same 33% at every stop.
+  The likely reason, not proven, is that the editor's box about the word under the pointer covered part of the area
+  when it was marked, and the new check compares the area as a whole. Comparing it in small parts should help. The owner
+  decided on 2026-12-31 to leave word tracking as it is.
 - **The review found a serious fault that these checks had missed.** The follower could say it was sure while the drawing
   was on the wrong thing: on another row after a sheet of similar rows scrolled by whole rows, sliding off a fixed
   toolbar button when the page scrolled, or staying put in a scrolling pane beside a larger still one. Now a page only
@@ -232,6 +241,8 @@ Times in ms after the key is released, in the order asked. This is the first run
 
 - The owner accepts the hand-drawn look but wants it better.
 - Labels are put in a simple default place and can cover things. Pen width and text size ignore display scaling.
+- **Page following fades too often in code editors.** Compare the marked area in small parts, so that a box covering some
+  of it does not matter, and try again with the owner.
 - Changing a page's text size loses the drawing's place, and in a sheet of similar rows it fades after scrolling.
 - `InkRenderer` keeps every drawing it has prepared, also after Clear. Make a new one then, or memory grows.
 - Labels on shapes at the top edge land above the screen. Very long lines take very long to draw.
