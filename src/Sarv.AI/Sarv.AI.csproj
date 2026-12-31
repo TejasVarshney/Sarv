@@ -3,4 +3,7 @@
     <ProjectReference Include="..\Sarv.Core\Sarv.Core.csproj" />
     <InternalsVisibleTo Include="Sarv.AI.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Anthropic" />
+  </ItemGroup>
 </Project>

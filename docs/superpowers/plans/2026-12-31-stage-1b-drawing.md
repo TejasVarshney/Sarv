@@ -45,7 +45,7 @@ public sealed class InkRenderer(ID2D1DeviceContext context, InkStyle style) : ID
 }
 ```
 
-`Handwriting` loads `assets/fonts/Kalam-*.ttf` from beside the program into a private DirectWrite font set; the current two fonts remain as fallback for missing signs.
+`Handwriting` loads `assets/fonts/Kalam-*.ttf` from beside the program into a private DirectWrite font set; the current two fonts remain as fallback for missing signs. Copy the font files and `OFL.txt` to the output from `Sarv.Ink`'s project. Kalam has no `→`, no subscripts (`H₂O`), and none of the Greek letters tried (θ Δ Σ α β λ μ), so the fallback is used often in science: its size and weight must sit well beside Kalam.
 
 - [ ] **Step 1: Failing tests**
   - `The_pen_slows_at_the_ends_and_in_tight_curves`: for a straight 600 px line, the first and last 10% of the length take more than 14% of the time each; total time for a stroke of length L is within 10% of `0.12 s + L / (1100 × Scale)`.
@@ -53,7 +53,7 @@ public sealed class InkRenderer(ID2D1DeviceContext context, InkStyle style) : ID
   - `A_circle_overshoots_its_start`: the end passes the start by 4 to 12% of its length and does not meet it exactly.
   - `The_pen_is_thinner_when_fast`: stroke width varies between 0.75 and 1.15 of the style's width along one stroke, without steps above 5% between neighbouring points.
   - `Twice_the_scale_gives_twice_the_pen_and_text`.
-  - `Devanagari_and_Latin_use_the_same_font`: the font found for "न" and "n" is Kalam. `A_missing_sign_falls_back`.
+  - `Devanagari_and_Latin_use_the_same_font`: the font found for "न" and "n" is Kalam. `A_missing_sign_falls_back` for each of `→ ₂ θ Δ`, in the middle of a word.
   - `Forget_frees_what_was_prepared`: after 1,000 adds and forgets, the count of prepared items is 0.
   - Existing tests keep passing, including whole syllables.
 - [ ] **Step 2–4:** FAIL, implement (a varying width needs filled outlines or short segments; keep a frame with 40 finished items under 3 ms), `dotnet test tests/Sarv.Ink.Tests -c Release` PASS.
@@ -94,11 +94,12 @@ public sealed class DrawingStage(IWindowTracker windows, Func<MonitorInfo, IFram
 | Scrolled away | `ScrolledAway`, opacity 0 |
 | Spot not found | `Faint`: opacity goes to 0.25 over 200 ms |
 | All other changes of opacity | 120 ms |
+| `End` of an answer | its picture is let go unless something was drawn on it, and the page is no longer read for it alone |
 | Window resized | page following decides the place |
 
 One overlay per monitor that has drawings, made on first use and hidden when it has none.
 
-- [ ] **Step 1: Failing tests:** one per row of the table, plus `Two_answers_undo_one_at_a_time`; `Cancelling_completes_the_drawing_at_once` (`DrawAsync` ends within 50 ms and the item is whole); `Drawing_for_a_removed_answer_does_nothing`; `Clear_during_a_drawing_ends_DrawAsync`; `Items_say_where_a_moved_drawing_is_now`; `A_window_opened_over_the_spot_while_thinking_does_not_get_the_drawing`; `Hidden_keeps_everything_and_shows_it_again`.
+- [ ] **Step 1: Failing tests:** one per row of the table, plus `Two_answers_undo_one_at_a_time`; `Undo_skips_an_answer_without_drawings`; `Removing_an_answer_while_it_is_drawn_ends_it`; `Cancelling_completes_the_drawing_at_once` (`DrawAsync` ends within 50 ms and the item is whole); `Drawing_for_a_removed_answer_does_nothing`; `Clear_during_a_drawing_ends_DrawAsync`; `Items_say_where_a_moved_drawing_is_now`; `A_window_opened_over_the_spot_while_thinking_does_not_get_the_drawing`; `Hidden_keeps_everything_and_shows_it_again`.
 - [ ] **Step 2–4:** FAIL, implement, `dotnet test tests/Sarv.Overlay.Tests -c Release` PASS. **Step 5:** Commit `feat: the drawing stage`.
 
 ### Task 4: Following pages

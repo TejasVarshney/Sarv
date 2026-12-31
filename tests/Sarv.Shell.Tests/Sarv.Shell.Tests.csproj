@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <!-- A WinUI program cannot be referenced by tests, so its logic is compiled here as well. -->
+    <Compile Include="..\..\src\Sarv.Shell\Logic\**\*.cs" LinkBase="Logic" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Sarv.Core\Sarv.Core.csproj" />
+    <ProjectReference Include="..\..\src\Sarv.Fakes\Sarv.Fakes.csproj" />
+  </ItemGroup>
+</Project>

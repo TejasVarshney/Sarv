@@ -16,6 +16,7 @@
     <Project Path="tests/Sarv.Core.Tests/Sarv.Core.Tests.csproj" />
     <Project Path="tests/Sarv.Ink.Tests/Sarv.Ink.Tests.csproj" />
     <Project Path="tests/Sarv.Overlay.Tests/Sarv.Overlay.Tests.csproj" />
+    <Project Path="tests/Sarv.Shell.Tests/Sarv.Shell.Tests.csproj" />
     <Project Path="tests/Sarv.Windows.Tests/Sarv.Windows.Tests.csproj" />
   </Folder>
 </Solution>

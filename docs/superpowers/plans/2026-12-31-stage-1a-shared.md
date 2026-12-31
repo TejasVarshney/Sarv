@@ -51,6 +51,12 @@ These hold for **every** stage 1 plan. The other plans refer here instead of rep
 - One branch per session, cut from `main` after this plan has landed. Never merge or push. End commit messages with `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`.
 - Each session ends with `docs/superpowers/results/stage-1<letter>.md`: what passed with numbers, what failed, what was not tested, decisions the plan did not settle, and "For the owner".
 
+*Where to find things, now that 1a is built*
+
+- The contracts are the code in `src/Sarv.Core`, not the listings below. They differ in small ways, for example `IDrawingStage.End` and `Remove`, and `ScriptPlacement.Area`.
+- Tests that show windows, read the screen or use sound carry `[Collection(ScreenCollection.Name)]`; new test projects link `tests/Shared/ScreenCollection.cs` as `Sarv.Overlay.Tests` does. Proof commands say `UsesScreen: true`.
+- Tests that depend on time use `ManualTime` from `Sarv.Fakes`.
+
 ## Calls made in this plan
 
 The design leaves these open. Each can still be changed.

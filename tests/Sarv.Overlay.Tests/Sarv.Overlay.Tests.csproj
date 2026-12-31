@@ -6,4 +6,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Sarv.Overlay\Sarv.Overlay.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\ScreenCollection.cs" Link="ScreenCollection.cs" />
+    <Compile Include="..\..\proof\Sarv.Proof\ScreenTurn.cs" Link="ScreenTurn.cs" />
+  </ItemGroup>
 </Project>

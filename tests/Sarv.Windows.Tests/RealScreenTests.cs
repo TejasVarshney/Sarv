@@ -1,6 +1,9 @@
+using Sarv.Tests;
+
 namespace Sarv.Windows.Tests;
 
 /// <summary>These use the real screen of the PC running the tests. Pictures stay in memory.</summary>
+[Collection(ScreenCollection.Name)]
 public class RealScreenTests
 {
     [Fact]

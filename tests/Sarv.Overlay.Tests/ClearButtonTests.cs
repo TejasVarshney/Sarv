@@ -3,11 +3,13 @@ using Sarv.Core.Geometry;
 using Sarv.Core.Scenes;
 using Sarv.Core.Script;
 using Sarv.Overlay;
+using Sarv.Tests;
 using Sarv.Windows;
 
 namespace Sarv.Overlay.Tests;
 
 /// <summary>Uses a real window on this screen. Clicks are messages to that window only; the mouse is not touched.</summary>
+[Collection(ScreenCollection.Name)]
 public class ClearButtonTests
 {
     private const uint MouseMove = 0x0200, ButtonDown = 0x0201, ButtonUp = 0x0202;
