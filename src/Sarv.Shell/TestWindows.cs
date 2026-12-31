@@ -84,9 +84,13 @@ internal sealed class TestWindows
     private string Show(BoardWindow window)
     {
         window.Everything.RequestedTheme = _theme;
+        window.AppWindow.Show(activateWindow: false);
+
+        // Above the window behind it without taking the keyboard, but not above everything for good: these are ordinary
+        // windows, and one that was left open would lie over the checks of others.
         var presenter = (OverlappedPresenter)window.AppWindow.Presenter;
         presenter.IsAlwaysOnTop = true;
-        window.AppWindow.Show(activateWindow: false);
+        presenter.IsAlwaysOnTop = false;
         _window?.Close();
         _window = window;
         return $"{WinRT.Interop.WindowNative.GetWindowHandle(window)}";

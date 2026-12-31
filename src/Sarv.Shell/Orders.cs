@@ -28,5 +28,9 @@ internal static class Orders
         }
 
         thread.TryEnqueue(Application.Current.Exit);
+
+        // Whoever gave the orders may have been stopped by force, and then nobody else would end a program that hangs.
+        Thread.Sleep(TimeSpan.FromSeconds(2));
+        Environment.Exit(1);
     }
 }

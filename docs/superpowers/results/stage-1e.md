@@ -83,6 +83,9 @@ processor cycles, at the start of the run and at the end.
 - Some checks ran without the shared screen turn, about 20:35 to 20:37, 20:46 to 20:49 and 20:54 to 20:59, because the
   program was started without `tools/dev.ps1`. Those results are not used here. The sessions for drawing and for Windows
   were told, because their checks in those minutes may be wrong too.
+  A settings window of these checks lay over the drawing session's, because the picture mode kept it on top of everything.
+  It no longer does, and when a check is killed in the middle its windows are gone after 0.2 s. The settings window that
+  students see was always an ordinary window; only the island stays on top.
 
 ## The review
 
