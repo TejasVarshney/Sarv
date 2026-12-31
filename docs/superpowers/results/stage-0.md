@@ -3,6 +3,26 @@
 Measured on 2026-12-31 on the owner's HP OMEN laptop: Windows 11, 1920x1200 screen at 125% scaling, Intel UHD
 graphics driving the display, plus an RTX 5050. Numbers are as measured, including failures.
 
+## Summary
+
+| Proof | Goal | Measured | Result | Decision |
+|---|---|---|---|---|
+| See-through overlay | 95% of frame gaps within 17.5 ms; clicks pass through; never takes focus | 6.7 ms; 9 of 9; focus unchanged | Pass, also by the owner | Win32 window with DirectComposition; no fallback needed |
+| Screen capture without the drawings | Clean every time, in 80 ms or less, no flicker | 200 of 200 clean, longest 35 ms | Pass, also by the owner | Windows Graphics Capture instead of desktop duplication |
+| Following a scrolling page | On its spot within 100 ms, never on the wrong thing | Self-test 12 of 12, longest 62 ms; owner's browser 49, PDF 18, code editor 51 ms | Pass in all three apps; the first browser try failed | Keep it; "lost" is shown as a faint drawing |
+| Drawing by hand | Looks hand-drawn, Hindi correct | Owner: "can be better but we can take it"; Hindi correct | Pass | Keep the engine, improve the look |
+| Claude Code connection | Unmodified, tools off, cancel works | Works on 2.1.358; cancel in under 10 ms | Pass | Keep one process running per conversation |
+| Speech to text | Words accepted by the owner, 800 ms or less on the graphics card | 709 to 789 ms; accepted 5 of 5 | Pass; 16.2 s without a graphics card | `ggml-large-v3-turbo-q5_0.bin` |
+| First line of the answer | 2.5 s or less in 4 of 5 | Sonnet 4 of 5; Haiku 5 of 5 | Pass | Sonnet 5.6 |
+| Circles on the right part | 90% | Sonnet 27 of 27; Haiku 20 of 23 | Sonnet pass, **Haiku fail** | Sonnet 5.6 |
+| App shell | Builds with `dotnet` alone, under 250 MB | Builds; 30 MB private, 118 MB in total after 30 s | Pass | WinUI 3, unpackaged until stage 5 |
+
+**For the owner to decide:**
+
+1. What students without a graphics card should get, as the chosen speech model takes 16 s there.
+2. Whether Sonnet 5.6 as the normal model is right, or Haiku 5.5, which is about half a second faster but made one
+   repeated mistake.
+
 ## Overlay
 
 **Approach used:** the plan's first one, a Win32 window with DirectComposition and Direct2D. The layered-window
@@ -126,3 +146,64 @@ Times in ms after the key is released, in the order asked.
 - With typed questions the first line came after 0.8 to 1.1 s (Haiku) and 1.3 to 1.8 s (Sonnet), so understanding
   speech costs about 0.8 s of the wait.
 - This is one simple, clean picture and few questions. The 20-picture set in stage 1 has to confirm it.
+
+## App shell
+
+| Check | Goal | Measured | Result |
+|---|---|---|---|
+| Builds with only the `dotnet` command | Yes | Yes, together with all other projects | Pass |
+| Window shows `Sarv` and `सर्व` | Both correct | Both correct in a picture of the window | Pass |
+| Memory after 30 s | Under 250 MB | 30 MB private working set, 118 MB working set | Pass |
+
+- The window appeared after 4.8 s the very first time and after about 0.2 s from then on.
+- It is an empty window. The overlay, capture and speech are not running in it yet, so their memory comes on top.
+- The built folder is 283 MB. 117 MB of that is the speech engine for graphics cards.
+
+## What stage 1 must do differently
+
+**Names and formats that differ from the plan**
+
+- `ScreenCapture.CaptureWithout` takes an `ICaptureExcludable`, which `OverlayWindow` implements, so that
+  `Sarv.Windows` need not know `Sarv.Overlay`.
+- `GraphicsCaptureFrameSource` replaces `DuplicationFrameSource`.
+- Added: `CapturedFrame.ComposedAt`, `ToGray` and `ToPng`; `OverlayWindow.Monitor` and `MonitorChanged`;
+  `MonitorGraphics`; `ScriptPlacement.ToScreen(map, command)`; `InkRenderer.Duration(item)`.
+- `InkRenderer` must be disposed. Make one per drawing context and a new one when the context changes.
+- `WhisperRecognizer` has an optional second parameter, `useGraphicsCard`.
+- Cancelling an answer ends with `OperationCanceledException`, not `AiException`.
+
+**Speed**
+
+- Open the overlay, the capture, the speech model and Claude Code when the app starts. First use costs up to 3 s for
+  capture, 1 s for the overlay and, the first time ever, 11 s for the speech model.
+- Get graphics devices from `MonitorGraphics`, never from the default card.
+- First lines from Sonnet are close to the limit. Speaking the first words before the whole line has arrived could
+  save about 0.3 s, and starting to read the speech while the key is still held up to 0.8 s. Neither was tried.
+- A lost drawing costs up to three searches per frame. Search less often while lost.
+- One full-screen picture takes about 9 MB of memory. Reuse the buffers when following a page.
+
+**Speech**
+
+- Allow only English and Hindi. The small model once took Hindi for Urdu.
+- Decide what happens without a graphics card, and test it on such a PC.
+
+**AI**
+
+- Keep pictures at 1568 px on the long edge. Claude models before 4.7 shrink a 1568x980 picture without saying so,
+  which would shift every circle. For those the picture must also stay within 1568 tiles of 28x28 px.
+- Tell the AI to circle the whole part, not something inside it, if Haiku is offered.
+- A restarted Claude Code process forgets the earlier questions, so the app has to give it a summary.
+- Only `claude.exe` is found. Installations through npm have a `claude.cmd` instead and need support.
+
+**Drawing**
+
+- The owner accepts the hand-drawn look but wants it better.
+- Labels are put in a simple default place and can cover things. Pen width and text size ignore display scaling.
+- Changing a page's text size loses the drawing's place.
+
+**Not tested**
+
+- Windows 10, where a yellow frame shows while the screen is captured.
+- More than one real monitor. Tests cover the positions only.
+- 150% scaling in person; 100%, 175% and 200% were tried.
+- A spreadsheet or other repeating page in a real app. Tests cover it with made-up pictures.

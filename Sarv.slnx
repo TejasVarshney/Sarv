@@ -7,6 +7,7 @@
     <Project Path="src/Sarv.Core/Sarv.Core.csproj" />
     <Project Path="src/Sarv.Ink/Sarv.Ink.csproj" />
     <Project Path="src/Sarv.Overlay/Sarv.Overlay.csproj" />
+    <Project Path="src/Sarv.Shell/Sarv.Shell.csproj" />
     <Project Path="src/Sarv.Windows/Sarv.Windows.csproj" />
   </Folder>
   <Folder Name="/tests/">
