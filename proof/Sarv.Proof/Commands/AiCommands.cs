@@ -16,5 +16,7 @@ internal static class AiCommands
         new("picture-set --judge", "<name>", "Judge answers that were stored before, without asking", false, ProofCommand.Now(typed => PictureSetProof.JudgeFile(typed[0]))),
         new("picture-set", "<connection> <model> <name>", "Ask 60 questions about the twenty pictures and store the answers under that name (uses the plan)", false,
             typed => PictureSetProof.AskAll(typed[0], typed[1], typed[2])),
+        new("levels", "<connection> <model>", "Ask one question at five levels and print the answers as text (uses the plan)", false,
+            typed => PictureSetProof.Levels(typed[0], typed[1])),
     ];
 }

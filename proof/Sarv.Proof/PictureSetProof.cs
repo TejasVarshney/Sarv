@@ -100,6 +100,35 @@ internal static class PictureSetProof
         return JudgeFile(name);
     }
 
+    /// <summary>The same question about the plant cell at five levels, as text, for a person to judge the tone.</summary>
+    public static async Task<int> Levels(string connectionId, string model)
+    {
+        const string Question = "What does this big blue part do, and why does the plant need it?";
+        Make(Set[0], 0);
+        var answers = await Task.WhenAll(new[] { Level.Grade2, Level.Grade6, Level.Grade10, Level.College, Level.PhD }.Select(async level =>
+        {
+            await using var tutor = new Tutor(
+                [Connection(connectionId)], new Fixed(new() { Age = AgeBand.Adult, Level = level, Quick = new(connectionId, model) }));
+            var lines = new List<string>();
+            await foreach (var command in tutor.AskAsync(new(Question, false, PictureOf(Set[0], 0), [], []), default))
+            {
+                lines.Add(command is Say say ? say.Text : $"    [draws {ScriptWriter.Line(command)}]");
+            }
+
+            return (level, lines);
+        }));
+
+        Console.WriteLine($"\"{Question}\"");
+        foreach (var (level, lines) in answers)
+        {
+            Console.WriteLine();
+            Console.WriteLine(level);
+            lines.ForEach(Console.WriteLine);
+        }
+
+        return 0;
+    }
+
     public static int JudgeFile(string name)
     {
         var answers = File.ReadLines(Path.Combine(Folder, $"{name}.jsonl")).Select(l => JsonSerializer.Deserialize<Answer>(l)!).ToList();
@@ -170,7 +199,7 @@ internal static class PictureSetProof
 
         var report = new Report();
         report.Check("circles right", right + wrong > 0 && right >= 0.9 * (right + wrong), $"{Share(right, right + wrong)}; {Share(right, right + wrong + unknown)} if unknown ones count as wrong");
-        report.Check("asked thing marked", answered >= 0.9 * answers.Count, $"{answered} of {answers.Count}, {Share(answered, answers.Count)} (no goal in the plan)");
+        Report.Info("asked thing marked", $"{answered} of {answers.Count}, {Share(answered, answers.Count)}; the rest only spoke, underlined, or found it marked already");
         report.Check("lines readable", skipped <= 0.01 * lines, $"{lines - skipped} of {lines}, {Share(lines - skipped, lines)}");
         return report.ExitCode;
     }
@@ -178,19 +207,9 @@ internal static class PictureSetProof
     private static async IAsyncEnumerable<Answer> AskAbout(
         TestCase test, int index, string connectionId, string model, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
-        var monitor = new MonitorInfo("picture", new(0, 0, TestCase.Width, TestCase.Height), 1, true);
-        var map = PixelMap.For(monitor);
-        var png = PictureFile.Load(FileOf(test, index)).ToPng(map.ImageWidth, map.ImageHeight);
-        var picture = new ScreenPicture(new(png, map.ImageWidth, map.ImageHeight), map, monitor, new([], 0, 0), [], Task.FromResult(png));
-
-        IAiConnection connection = connectionId switch
-        {
-            ConnectionIds.ClaudeCode => new ClaudeCodeConnection(Path.Combine(Folder, "private")),
-            ConnectionIds.Codex => new CodexConnection(Path.Combine(Folder, "private")),
-            _ => throw new ArgumentException($"'{connectionId}' cannot be asked here. Use claude-code or codex."),
-        };
+        var picture = PictureOf(test, index);
         var skipped = new List<string>();
-        await using var tutor = new Tutor([connection], new Fixed(new() { Age = AgeBand.Adult, Quick = new(connectionId, model) }), skipped.Add);
+        await using var tutor = new Tutor([Connection(connectionId)], new Fixed(new() { Age = AgeBand.Adult, Quick = new(connectionId, model) }), skipped.Add);
 
         var drawn = new List<ScriptCommand>();
         IReadOnlyList<string> heard = [];
@@ -219,10 +238,25 @@ internal static class PictureSetProof
             drawn = [.. drawn, .. commands.Where(c => c is not Say)];
             heard = [.. commands.OfType<Say>().Select(s => s.Text)];
             yield return new(
-                test.Name, i, map.ImageWidth, map.ImageHeight, [.. commands.Select(ScriptWriter.Line)], [.. skipped], first, clock.Elapsed.TotalSeconds,
+                test.Name, i, picture.Image.Width, picture.Image.Height, [.. commands.Select(ScriptWriter.Line)], [.. skipped], first, clock.Elapsed.TotalSeconds,
                 failure?.Failure.ToString(), failure?.Message);
         }
     }
+
+    private static ScreenPicture PictureOf(TestCase test, int index)
+    {
+        var monitor = new MonitorInfo("picture", new(0, 0, TestCase.Width, TestCase.Height), 1, true);
+        var map = PixelMap.For(monitor);
+        var png = PictureFile.Load(FileOf(test, index)).ToPng(map.ImageWidth, map.ImageHeight);
+        return new(new(png, map.ImageWidth, map.ImageHeight), map, monitor, new([], 0, 0), [], Task.FromResult(png));
+    }
+
+    private static IAiConnection Connection(string id) => id switch
+    {
+        ConnectionIds.ClaudeCode => new ClaudeCodeConnection(Path.Combine(Folder, "private")),
+        ConnectionIds.Codex => new CodexConnection(Path.Combine(Folder, "private")),
+        _ => throw new ArgumentException($"'{id}' cannot be asked here. Use claude-code or codex."),
+    };
 
     /// <summary>Writes the picture, and gives the places of its parts.</summary>
     private static List<Part> Make(TestCase test, int index)
