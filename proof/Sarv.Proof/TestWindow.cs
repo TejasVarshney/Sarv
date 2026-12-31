@@ -96,7 +96,7 @@ internal static class TestWindow
     /// Over all ordinary windows, but not over those that always stay on top. Windows does not give the front to a program
     /// that the owner did not start, so asking for it is not enough while another program has it.
     /// </summary>
-    private static void PutAbove(nint window)
+    internal static void PutAbove(nint window)
     {
         const uint noSizeNoMoveNoActivate = 0x1 | 0x2 | 0x10;
         const nint topmost = -1, notTopmost = -2;

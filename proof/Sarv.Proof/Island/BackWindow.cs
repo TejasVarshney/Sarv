@@ -92,6 +92,7 @@ internal static class BackWindow
             200, 700, 600, 40, window, null, null, null);
         PInvoke.ShowWindow(window, SHOW_WINDOW_CMD.SW_SHOWMAXIMIZED);
         PInvoke.SetForegroundWindow(window);
+        TestWindow.PutAbove(window);
         Console.WriteLine($"{(nint)window} {_edit}");
 
         var finished = false;
