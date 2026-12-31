@@ -13,11 +13,16 @@ internal sealed class Memory
 
     public bool IsEmpty => _exchanges.Count == 0;
 
-    /// <param name="said">Null or empty when only drawings came.</param>
+    /// <summary>The last answer, when the student interrupted it, until another question is answered.</summary>
+    public (string Question, IReadOnlyList<string> Heard)? Interrupted { get; private set; }
+
+    /// <param name="goesOn">Whether it was the rest of the answer before it.</param>
+    /// <param name="said">Empty when only drawings came.</param>
     /// <param name="isWhole">Whether the answer came to its end.</param>
-    public void Add(string question, IReadOnlyList<string> said, bool isWhole)
+    public void Add(string question, bool goesOn, IReadOnlyList<string> said, bool isWhole)
     {
-        _newest = new(question, said, isWhole);
+        Interrupted = null;
+        _newest = new(question, goesOn, said, isWhole);
         _exchanges.Add(_newest);
         if (_exchanges.Count > MostExchanges)
         {
@@ -25,26 +30,41 @@ internal sealed class Memory
         }
     }
 
-    /// <summary>Nothing came of the last question, so what was heard "last" is not about the newest answer here.</summary>
-    public void AddNothing() => _newest = null;
-
-    /// <summary>Takes in how much of the newest answer the student heard.</summary>
-    /// <returns>The question, if its answer was interrupted.</returns>
-    public string? Hear(IReadOnlyList<string> heard)
+    /// <summary>
+    /// Takes in how much of the newest answer the student heard. Call it with every question, also one that then
+    /// fails: what is heard "last" at the question after that is about the failed one, and says nothing new here.
+    /// </summary>
+    public void Hear(IReadOnlyList<string> heard)
     {
         if (_newest is not { } newest)
         {
-            return null;
+            return;
         }
 
         _newest = null;
-        var wasInterrupted = !newest.IsWhole || newest.Said.Except(heard).Any();
-        if (wasInterrupted)
+        if (!newest.IsWhole || newest.Said.Except(heard).Any())
         {
-            _exchanges[^1] = newest with { Said = [.. heard.Distinct()] };
+            var really = heard.Distinct().ToList();
+            _exchanges[^1] = newest with { Said = really };
+            Interrupted = (newest.Question, really);
+        }
+    }
+
+    /// <summary>What the student heard of the answer to the last question, over all tries to go on with it.</summary>
+    /// <returns>Null when that question is not the last one here.</returns>
+    public IReadOnlyList<string>? HeardOf(string question)
+    {
+        var parts = new List<Exchange>();
+        for (var i = _exchanges.Count - 1; i >= 0 && _exchanges[i].Question == question; i--)
+        {
+            parts.Insert(0, _exchanges[i]);
+            if (!_exchanges[i].GoesOn)
+            {
+                break;
+            }
         }
 
-        return wasInterrupted ? newest.Question : null;
+        return parts.Count == 0 ? null : [.. parts.SelectMany(p => p.Said)];
     }
 
     public string Summary() => string.Join('\n', _exchanges.Select(e =>
@@ -56,5 +76,5 @@ internal sealed class Memory
         return line.Length <= MostCharacters ? line : line[..(MostCharacters - 1)] + "…";
     }
 
-    private sealed record Exchange(string Question, IReadOnlyList<string> Said, bool IsWhole);
+    private sealed record Exchange(string Question, bool GoesOn, IReadOnlyList<string> Said, bool IsWhole);
 }

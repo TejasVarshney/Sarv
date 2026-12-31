@@ -29,7 +29,10 @@ public sealed partial class InstructionsTests
         var text = Instructions.For(Grade9 with { Level = level }, 1568, 980);
         Assert.All(OnlyIn, words => Assert.Equal(words.Value.Contains(level), text.Contains(words.Key, StringComparison.Ordinal)));
         Assert.Contains($"level is {level switch { Level.College => "college", Level.PhD => "PhD", _ => $"grade {(int)level + 1}" }}.", text);
-        Assert.Equal(level <= Level.Grade12, text.Contains("adult they trust", StringComparison.Ordinal));
+        Assert.Equal(level <= Level.Grade12, text.Contains("suitable for a school student", StringComparison.Ordinal));
+
+        // A student under 18 can choose any level, and saying so would tell the age. So everybody gets this.
+        Assert.Contains("an adult they trust", text);
     }
 
     [Fact]

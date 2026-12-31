@@ -59,6 +59,8 @@ public sealed class Tutor(IReadOnlyList<IAiConnection> connections, ISettingsSto
 
     public async IAsyncEnumerable<ScriptCommand> AskAsync(TutorQuestion question, [EnumeratorCancellation] CancellationToken ct)
     {
+        // Before anything that can fail or be cancelled.
+        _memory.Hear(question.HeardLast);
         using var either = CancellationTokenSource.CreateLinkedTokenSource(ct, _closing.Token);
         await _oneAtATime.WaitAsync(either.Token);
         try
@@ -67,9 +69,8 @@ public sealed class Tutor(IReadOnlyList<IAiConnection> connections, ISettingsSto
             _size = (image.Width, image.Height);
             var talk = await ReadyAsync(either.Token);
 
-            var interrupted = _memory.Hear(question.HeardLast);
             var getsSummary = !talk.KnowsBefore;
-            var text = Wording.Of(question, talk.Size == _size ? null : _size, getsSummary ? _memory.Summary() : null, interrupted);
+            var text = Wording.Of(question, talk.Size == _size ? null : _size, getsSummary ? _memory.Summary() : null, _memory);
 
             var parser = new ScriptParser();
             var said = new List<string>();
@@ -95,15 +96,12 @@ public sealed class Tutor(IReadOnlyList<IAiConnection> connections, ISettingsSto
             }
             finally
             {
-                // A program that ended unnoticed was started again for this question, and knows nothing before it.
-                talk.KnowsBefore = getsSummary ? isWhole : talk.Starts == starts;
+                // Not every AI keeps a question whose answer was cut off. And a program that ended unnoticed was
+                // started again for this question, and knows nothing before it.
+                talk.KnowsBefore = isWhole && (getsSummary || talk.Starts == starts);
                 if (hasCommands)
                 {
-                    _memory.Add(question.Text, said, isWhole);
-                }
-                else
-                {
-                    _memory.AddNothing();
+                    _memory.Add(question.Text, question.GoesOn, said, isWhole);
                 }
 
                 foreach (var line in parser.Skipped)

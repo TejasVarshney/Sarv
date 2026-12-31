@@ -414,6 +414,122 @@ public sealed class TutorTests : IAsyncDisposable
         Assert.Equal(["One?", "Two?"], _claude.Talks[0].Turns.Select(t => t.Text));
     }
 
+    /// <summary>The student switches to an AI that is not there, asks, and switches back. Nothing was heard of that question.</summary>
+    [Fact]
+    public async Task A_question_whose_AI_cannot_start_does_not_spoil_what_is_remembered()
+    {
+        await Ask("What is it?", "{\"say\":\"A leaf.\"}");
+        await FailToStart(heard: ["A leaf."]);
+        await Ask("And?", heard: []);
+        var text = _claude.Talks[^1].Turns[0].Text;
+        Assert.DoesNotContain("interrupted", text);
+        Assert.Contains("You: A leaf.", text);
+    }
+
+    [Fact]
+    public async Task The_note_about_an_interruption_waits_for_a_question_that_is_answered()
+    {
+        await Ask("What is it?", "{\"say\":\"A leaf.\"}\n{\"say\":\"It is green.\"}");
+        await FailToStart(heard: ["A leaf."]);
+        await Ask("And?", heard: []);
+        Assert.Contains("interrupted your answer to \"What is it?\". They heard only: \"A leaf.\"", _claude.Talks[^1].Turns[0].Text);
+        await Ask("Then?");
+        Assert.Equal("Then?", _claude.Talks[^1].Turns[1].Text);
+    }
+
+    /// <summary>Not every conversation keeps a question whose answer was cut off.</summary>
+    [Fact]
+    public async Task Two_interruptions_in_a_row_are_both_told()
+    {
+        foreach (var (question, heard) in new[] { ("What is it?", "Hello."), ("Why is it green?", "A leaf.") })
+        {
+            _claude.Replies.Enqueue(new("{\"say\":\"A leaf.\"}\n") { Failure = new(AiFailure.Unknown, "Cut off.") });
+            await Assert.ThrowsAsync<AiException>(() => Ask(question, heard: [heard]));
+        }
+
+        await Ask("And?", heard: ["A leaf."]);
+        var text = Assert.Single(_claude.Talks).Turns[2].Text;
+        Assert.Contains("What is it?", text);
+        Assert.Contains("Why is it green?", text);
+    }
+
+    /// <summary>What cut the answer off usually also breaks the first try to go on.</summary>
+    [Fact]
+    public async Task With_the_real_teacher_going_on_after_a_failed_try_does_not_start_again()
+    {
+        _claude.Replies.Enqueue(new("{\"say\":\"One.\"}\n{\"say\":\"Two.\"}\n") { Failure = new(AiFailure.Offline, "No network.") });
+        _claude.Replies.Enqueue(new() { Failure = new(AiFailure.Offline, "No network.") });
+        _claude.Replies.Enqueue(new("{\"say\":\"Three.\"}\n") { Failure = new(AiFailure.Offline, "No network.") });
+        await using var teacher = RealTeacher();
+        await Until(teacher, () => teacher.Ask("Why?"), TeacherState.Problem);
+        await Until(teacher, teacher.Continue, TeacherState.Problem);
+        await Until(teacher, teacher.Retry, TeacherState.Problem);
+        await Until(teacher, teacher.Continue, TeacherState.Idle);
+        var turns = _claude.Talks.SelectMany(t => t.Turns).Select(t => t.Text).ToList();
+        Assert.Equal(4, turns.Count);
+        Assert.Contains("The student heard this much: \"One. Two.\"", turns[1]);
+        Assert.Contains("The student heard this much: \"One. Two.\"", turns[2]);
+        Assert.Contains("The student heard this much: \"One. Two. Three.\"", turns[3]);
+    }
+
+    [Fact]
+    public async Task With_the_real_teacher_an_AI_that_cannot_start_leaves_no_false_note()
+    {
+        await using var teacher = RealTeacher();
+        await Until(teacher, () => teacher.Ask("What is it?"), TeacherState.Idle);
+        _settings.Save(_settings.Current with { Quick = new(ConnectionIds.Codex, "m") });
+        _codex.CannotStart = new(AiFailure.NotInstalled, "Codex was not found.");
+        await Until(teacher, () => teacher.Ask("Why?"), TeacherState.Problem);
+        _settings.Save(_settings.Current with { Quick = new(ConnectionIds.ClaudeCode, "m") });
+        await Until(teacher, () => teacher.Ask("And?"), TeacherState.Idle);
+        Assert.DoesNotContain("interrupted", _claude.Talks[^1].Turns[^1].Text);
+        Assert.Contains("You: Hello.", _claude.Talks[^1].Turns[^1].Text);
+    }
+
+    private async Task FailToStart(string[] heard)
+    {
+        var before = _settings.Current;
+        _settings.Save(before with { Quick = new(ConnectionIds.Codex, "m") });
+        _codex.CannotStart = new(AiFailure.NotInstalled, "Codex was not found.");
+        await Assert.ThrowsAsync<AiException>(() => Ask("Lost?", heard: heard));
+        _settings.Save(before);
+    }
+
+    private Teacher RealTeacher()
+    {
+        var time = TimeProvider.System;
+        return new(new(
+            new FakeTalkKey(), new FakeMicrophone(time), new FakeRecognizer(time), new FakeScreenReader(), new FakeElementFinder(),
+            new FakeSpeaker(time) { Length = TimeSpan.FromMilliseconds(5) }, new FakeDrawingStage(time), _tutor, _settings, time));
+    }
+
+    private static async Task Until(Teacher teacher, Action start, TeacherState end)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Look(TeacherView view)
+        {
+            if (view.State == end)
+            {
+                done.TrySetResult();
+            }
+        }
+
+        // It is idle or showing a problem already; only what comes after thinking began counts.
+        void Begun(TeacherView view)
+        {
+            if (view.State == TeacherState.Thinking)
+            {
+                teacher.Changed -= Begun;
+                teacher.Changed += Look;
+            }
+        }
+
+        teacher.Changed += Begun;
+        start();
+        await done.Task.WaitAsync(TimeSpan.FromSeconds(5), Now);
+        teacher.Changed -= Look;
+    }
+
     private static TutorQuestion Q(string text) => new(text, false, FakeScreenReader.PictureOf(FakeScreenReader.DefaultMonitor), [], []);
 
     private Task<List<ScriptCommand>> Ask(string text, string? answer = null, string[]? heard = null)
@@ -458,8 +574,15 @@ public sealed class TutorTests : IAsyncDisposable
 
         public Task<AiStatus> CheckAsync(CancellationToken ct) => Task.FromResult(new AiStatus(true, null, $"{id} 1"));
 
+        public AiException? CannotStart { get; set; }
+
         public Task<IAiConversation> StartAsync(AiOptions options, CancellationToken ct)
         {
+            if (CannotStart is { } problem)
+            {
+                return Task.FromException<IAiConversation>(problem);
+            }
+
             var talk = new FakeTalk(this, options);
             Talks.Add(talk);
             return Task.FromResult<IAiConversation>(talk);

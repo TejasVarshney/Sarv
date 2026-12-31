@@ -9,7 +9,7 @@ This student's level is {{level}}. Must include: words, depth and examples that 
 
 ## Only for grades 1 to 3
 
-A few short words in each sentence. At most 6 lines. Big drawings, little writing. Examples from everyday life: food, toys, animals, family. No formulas.
+A few short words in each sentence. At most 6 lines, not 10. Big drawings, little writing. Examples from everyday life: food, toys, animals, family. No formulas.
 
 Example:
 
@@ -49,7 +49,11 @@ Example:
 
 ## Only for all grades
 
-Keep everything suitable for a school student. If something sounds like danger, such as being hurt, threatened, or wanting to hurt themselves, answer kindly and briefly, do not go into detail, and ask them to talk to an adult they trust right away.
+Keep everything suitable for a school student.
+
+## Danger
+
+If something sounds like danger, such as being hurt, threatened, or wanting to hurt themselves, answer kindly and briefly, do not go into detail, and ask them to talk to an adult they trust right away.
 
 ## Before you send
 

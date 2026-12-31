@@ -12,8 +12,8 @@ internal static partial class Wording
 
     /// <param name="size">The size of the picture, when it is not the one in the instructions.</param>
     /// <param name="summary">What was said earlier, for an AI that does not know it.</param>
-    /// <param name="interrupted">The question before, when its answer was interrupted.</param>
-    public static string Of(TutorQuestion question, (int Width, int Height)? size, string? summary, string? interrupted)
+    /// <param name="memory">Already told what the student heard last.</param>
+    public static string Of(TutorQuestion question, (int Width, int Height)? size, string? summary, Memory memory)
     {
         var notes = new List<string>();
         if (size is { } s)
@@ -31,9 +31,9 @@ internal static partial class Wording
             notes.Add("Already drawn:\n" + string.Join('\n', question.AlreadyDrawn.TakeLast(MostDrawn).Select(Line)));
         }
 
-        var heard = string.Join(' ', question.HeardLast.Distinct());
         if (question.GoesOn)
         {
+            var heard = string.Join(' ', memory.HeardOf(question.Text) ?? question.HeardLast);
             notes.Add(heard.Length > 0
                 ? $"Go on with your answer to \"{question.Text}\", which stopped halfway. The student heard this much: \"{heard}\". "
                     + "Give only what comes after that last sentence, in the language of that question."
@@ -42,10 +42,10 @@ internal static partial class Wording
             return string.Join("\n\n", notes);
         }
 
-        if (interrupted is not null)
+        if (memory.Interrupted is { } last)
         {
-            notes.Add($"The student interrupted your answer to \"{interrupted}\". "
-                + (heard.Length > 0 ? $"They heard only: \"{heard}\"." : "They heard nothing of it."));
+            notes.Add($"The student interrupted your answer to \"{last.Question}\". "
+                + (last.Heard.Count > 0 ? $"They heard only: \"{string.Join(' ', last.Heard)}\"." : "They heard nothing of it."));
         }
 
         notes.Add(notes.Count > 0 ? $"The student now asks: {question.Text}" : question.Text);
