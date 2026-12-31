@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Sarv.Core.Speaking;
 using Sarv.Windows.Sound;
 
 namespace Sarv.Proof;
@@ -17,6 +18,75 @@ internal static class SoundProof
         // Windows keeps a microphone ready for a moment after use, which would make the next opening look quick.
         await Measure(report, microphone, "alone", prepared: false);
         await Measure(report, microphone, "prepared", prepared: true);
+        return report.ExitCode;
+    }
+
+    /// <summary>Only the first sentence is heard. The others are stopped as soon as they begin.</summary>
+    public static async Task<int> Speak()
+    {
+        string[] sentences =
+        [
+            "This is the nucleus.",
+            "It holds the instructions for every part of the cell.",
+            "Water, or H₂O, moves in through the roots.",
+            "The area is x², so doubling the side gives four times as much.",
+            "Look at the green parts: they are chloroplasts, and they turn light into sugar.",
+            "6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂.",
+            "At 100 °C water boils.",
+            "The cell wall gives the plant its shape, while the membrane decides what may come in and what has to stay out.",
+            "Why do you think the vacuole is so big?",
+            "Try the next one yourself.",
+        ];
+        var report = new Report();
+        using var speaker = new Speaker();
+        var options = new SpeakingOptions(null, null, 1);
+        Report.Info("voices", string.Join(", ", speaker.Voices.Select(v => $"{v.Name} ({v.Language})")));
+        Report.Info("Hindi", speaker.CanSpeak("यह केंद्रक है।") ? "can be spoken" : "cannot be spoken: no Hindi voice is installed");
+
+        var ready = new List<ISpokenSentence>();
+        var times = new List<double>();
+        foreach (var sentence in sentences)
+        {
+            var clock = Stopwatch.StartNew();
+            ready.Add(await speaker.PrepareAsync(sentence, options, default));
+            times.Add(clock.Elapsed.TotalMilliseconds);
+            Report.Info($"sentence {ready.Count}", $"ready after {times[^1]:F0} ms, lasts {ready[^1].Length.TotalSeconds:F1} s");
+        }
+
+        report.Check("preparing", times.Max() <= 200, $"longest {times.Max():F0} ms, median {times.Order().ElementAt(times.Count / 2):F0}");
+
+        var playing = Stopwatch.StartNew();
+        double begun = 0;
+        await ready[0].PlayAsync(() => begun = playing.Elapsed.TotalMilliseconds, default);
+        var (whole, length) = (playing.Elapsed.TotalMilliseconds, ready[0].Length.TotalMilliseconds);
+        report.Check("playing", Math.Abs(whole - begun - length) < 300, $"begins after {begun:F0} ms, ends {whole - begun:F0} ms later; the sentence lasts {length:F0}");
+
+        var stops = new List<double>();
+        var begins = new List<double>();
+        foreach (var sentence in ready.Skip(1))
+        {
+            using var quiet = new CancellationTokenSource();
+            var heard = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var clock = Stopwatch.StartNew();
+            var saying = sentence.PlayAsync(() => heard.TrySetResult(), quiet.Token);
+            await Task.WhenAny(heard.Task, saying).WaitAsync(TimeSpan.FromSeconds(10));
+            begins.Add(clock.Elapsed.TotalMilliseconds);
+            clock.Restart();
+            quiet.Cancel();
+            stops.Add(clock.Elapsed.TotalMilliseconds);
+            try
+            {
+                await saying;
+                report.Check("cancelling", false, "a sentence went on");
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+
+        Report.Info("beginning", $"longest {begins.Max():F0} ms, median {begins.Order().ElementAt(begins.Count / 2):F0}");
+        report.Check("stopping", stops.Max() <= 50, $"the device was stopped within {stops.Max():F0} ms at the longest, in {stops.Count} sentences");
+        ready.ForEach(r => r.Dispose());
         return report.ExitCode;
     }
 

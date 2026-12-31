@@ -20,12 +20,8 @@ public sealed class Microphone : IMicrophone
     /// <summary>Long enough to hold the key until the app listens.</summary>
     private static readonly TimeSpan ReadyFor = TimeSpan.FromSeconds(2);
 
-    private readonly object _gate = new();
     private readonly Func<string?, Task<ISoundSource>> _open;
-    private readonly Func<string?, IDisposable> _hold;
-    private readonly ITimer _letGo;
-    private Task<IDisposable?>? _held;
-    private string? _heldId;
+    private readonly KeptReady _ready;
 
     public Microphone()
         : this(WasapiSource.OpenAsync, WasapiSource.Hold, TimeProvider.System)
@@ -39,11 +35,8 @@ public sealed class Microphone : IMicrophone
 
     /// <param name="open">Opens the device with this id, or Windows' default for null.</param>
     /// <param name="hold">Makes Windows get this device ready without listening, until it is disposed.</param>
-    internal Microphone(Func<string?, Task<ISoundSource>> open, Func<string?, IDisposable> hold, TimeProvider time)
-    {
-        (_open, _hold) = (open, hold);
-        _letGo = time.CreateTimer(_ => LetGo(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-    }
+    internal Microphone(Func<string?, Task<ISoundSource>> open, Func<string?, IDisposable> hold, TimeProvider time) =>
+        (_open, _ready) = (open, new KeptReady(hold, ReadyFor, time));
 
     /// <summary>What speech recognition needs. Windows converts to it from whatever the microphone gives.</summary>
     internal static WaveFormat Format { get; } = new(SamplesPerSecond, 16, 1);
@@ -67,20 +60,7 @@ public sealed class Microphone : IMicrophone
     /// Call it when the key goes down, so that <see cref="StartAsync"/> is quick: Windows needs about 200 ms to get a
     /// microphone ready. It does not wait and does not listen. Safe to call often.
     /// </summary>
-    public void Prepare(string? deviceId)
-    {
-        lock (_gate)
-        {
-            if (_held is null || _heldId != deviceId)
-            {
-                LetGo();
-                _heldId = deviceId;
-                _held = Task.Run(() => TryHold(deviceId));
-            }
-
-            _letGo.Change(ReadyFor, Timeout.InfiniteTimeSpan);
-        }
-    }
+    public void Prepare(string? deviceId) => _ready.Keep(deviceId);
 
     /// <remarks>A chosen microphone that is not connected now gives way to Windows' default.</remarks>
     public Task<IRecording> StartAsync(string? deviceId, CancellationToken ct) => Task.Run(() => OpenAsync(deviceId, ct), ct);
@@ -94,31 +74,6 @@ public sealed class Microphone : IMicrophone
             _ => MicrophoneProblem.Unknown,
         },
         e);
-
-    private static bool IsFromDevice(Exception e) =>
-        e is COMException or InvalidOperationException or UnauthorizedAccessException or IOException or ArgumentException;
-
-    private IDisposable? TryHold(string? deviceId)
-    {
-        try
-        {
-            return _hold(deviceId);
-        }
-        catch (Exception e) when (IsFromDevice(e))
-        {
-            // Starting will say what is wrong, if the student goes on.
-            return null;
-        }
-    }
-
-    private void LetGo()
-    {
-        lock (_gate)
-        {
-            _held?.ContinueWith(held => held.Result?.Dispose(), CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
-            _held = null;
-        }
-    }
 
     private async Task<IRecording> OpenAsync(string? deviceId, CancellationToken ct)
     {
@@ -137,7 +92,7 @@ public sealed class Microphone : IMicrophone
             source?.Dispose();
             throw;
         }
-        catch (Exception e) when (IsFromDevice(e))
+        catch (Exception e) when (e is COMException or InvalidOperationException or UnauthorizedAccessException or IOException or ArgumentException)
         {
             source?.Dispose();
             throw Explain(e);
