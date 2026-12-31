@@ -5,8 +5,8 @@ tutor that joins them, and twenty pictures that measure how well an AI points.
 
 | Check | Result |
 |---|---|
-| AI tests | 237 of 237 |
-| Independent review | No critical fault, 4 important ones, fixed, each with a test that failed first. One part of the first needs the change in `Teacher` named at the end |
+| AI tests | 241 of 241, with `main` at 73eb90a merged in |
+| Independent review | No critical fault, 4 important ones, all fixed, each with a test that failed first. The part in `Teacher` was fixed by the main session (73eb90a) |
 | Claude Code answers apart from the student's own notes (`apart claude-code`) | Pass, 1.4 s |
 | Codex answers apart from the student's own notes (`apart codex`) | Pass, 2.9 s |
 | 90% of circles right with the normal model | Pass in round 1: 93.2% of marks with a known name. The 5 unknown ones were looked at and are right, which makes 73 of 78, 93.6% |
@@ -186,12 +186,11 @@ Vacuole types and their biogenesis are still debated, and meristematic cells man
 - Final: Ruling: after any answer that did not come to its end, the next question carries the summary again, for every connection — simpler than asking which AI keeps cut-off questions — cost if wrong: a few hundred characters more after an interruption.
 - Final: Ruling: whether Claude Code repeats text after a retry in mid-answer was set aside by the reviewer; Codex does and is guarded, Claude Code was not tried — cost if wrong: a sentence spoken twice after a network fault. Listed under Not tested.
 
-## Needed from the main session
+## After the review: what counts as heard
 
-- **`Teacher` should replace `_heardLast` only when the tutor was really asked.** Now a question that fails earlier (locked screen,
-  Esc while waiting) empties it, and the next question tells the AI that nothing of the last answer was heard. Change: a
-  `Turn.WasAsked`, set in `ReadAsync` right before `AskAsync` is called, and in `Retire` `if (turn.WasAsked)` instead of
-  `if (turn.Question is not null)`.
+`Teacher` now changes `HeardLast` only when the tutor was really asked, and keeps the older one when the rest of an answer was asked
+for but not heard. So `HeardLast` can be from before the newest answer. The tutor counts only that answer's own sentences as heard.
+Tests with the real `Teacher` cover a locked screen, a failed Continue, and a Continue that was stopped before a word was heard.
 
 ## Small problems left for later
 

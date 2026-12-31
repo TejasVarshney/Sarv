@@ -15,6 +15,8 @@ public sealed class TutorTests : IAsyncDisposable
     private readonly FakeConnection _claude = new(ConnectionIds.ClaudeCode);
     private readonly FakeConnection _codex = new(ConnectionIds.Codex);
     private readonly FakeConnection _api = new(ConnectionIds.AnthropicApi);
+    private readonly FakeScreenReader _screen = new();
+    private readonly FakeDrawingStage _stage = new(TimeProvider.System) { Length = TimeSpan.FromMilliseconds(5) };
     private readonly List<string> _log = [];
     private readonly Tutor _tutor;
 
@@ -513,6 +515,36 @@ public sealed class TutorTests : IAsyncDisposable
         Assert.Contains("You: Hello.", _claude.Talks[^1].Turns[^1].Text);
     }
 
+    [Fact]
+    public async Task With_the_real_teacher_a_locked_screen_leaves_no_false_note()
+    {
+        await using var teacher = RealTeacher();
+        await Until(teacher, () => teacher.Ask("What is it?"), TeacherState.Idle);
+        _screen.IsUnavailable = true;
+        await Until(teacher, () => teacher.Ask("Why?"), TeacherState.Problem);
+        _screen.IsUnavailable = false;
+        await Until(teacher, () => teacher.Ask("And?"), TeacherState.Idle);
+        Assert.Equal(["What is it?", "And?"], _claude.Talks[0].Turns.Select(t => t.Text));
+    }
+
+    /// <summary>The rest arrives, but the student stops it while its first drawing is still being made.</summary>
+    [Fact]
+    public async Task With_the_real_teacher_a_rest_that_was_stopped_unheard_is_asked_for_again_from_the_same_place()
+    {
+        _claude.Replies.Enqueue(new("{\"say\":\"One.\"}\n{\"say\":\"Two.\"}\n") { Failure = new(AiFailure.Offline, "No network.") });
+        _claude.Replies.Enqueue(new("{\"circle\":[500,250,50,50]}\n{\"say\":\"Three.\"}\n"));
+        await using var teacher = RealTeacher();
+        await Until(teacher, () => teacher.Ask("Why?"), TeacherState.Problem);
+        _stage.Length = TimeSpan.FromSeconds(20);
+        await Until(teacher, teacher.Continue, TeacherState.Answering);
+        await Task.Delay(100, Now);
+        teacher.Stop();
+        await Until(teacher, teacher.Continue, TeacherState.Idle);
+        var turns = _claude.Talks[0].Turns;
+        Assert.Equal(3, turns.Count);
+        Assert.Contains("The student heard this much: \"One. Two.\"", turns[2].Text);
+    }
+
     private async Task FailToStart(string[] heard)
     {
         var before = _settings.Current;
@@ -526,8 +558,8 @@ public sealed class TutorTests : IAsyncDisposable
     {
         var time = TimeProvider.System;
         return new(new(
-            new FakeTalkKey(), new FakeMicrophone(time), new FakeRecognizer(time), new FakeScreenReader(), new FakeElementFinder(),
-            new FakeSpeaker(time) { Length = TimeSpan.FromMilliseconds(5) }, new FakeDrawingStage(time), _tutor, _settings, time));
+            new FakeTalkKey(), new FakeMicrophone(time), new FakeRecognizer(time), _screen, new FakeElementFinder(),
+            new FakeSpeaker(time) { Length = TimeSpan.FromMilliseconds(5) }, _stage, _tutor, _settings, time));
     }
 
     private static async Task Until(Teacher teacher, Action start, TeacherState end)
