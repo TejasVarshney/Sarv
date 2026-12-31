@@ -13,6 +13,7 @@ internal static class WindowsCommands
         new("picture", "", "Check that neither drawings nor passwords are in the picture for the AI", true, typed => PictureProof.Run(typed.FirstOrDefault())),
         new("picture --browser", "", "The same for password fields on a page of ours in Edge (about 25 s)", true, _ => BrowserPasswordProof.Run()),
 
+        new("capture --sure", "", "As capture, but counts only pictures with the drawing in sight before and after (about 60 s)", true, _ => Task.FromResult(SureCaptureProof.Run())),
         // Started by a command that holds the turn already.
         new("password-page", "<still|moving>", "The page that picture tests with", false, Now(typed => PasswordPage.Run(typed[0] == "moving"))),
     ];

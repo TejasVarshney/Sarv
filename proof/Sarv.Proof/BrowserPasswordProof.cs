@@ -71,7 +71,7 @@ internal static class BrowserPasswordProof
                 var middle = plain.Capture(monitor);
                 var at = (330 * middle.Stride) + (400 * 4);
                 Report.Info("instead", $"Edge {(browser.HasExited ? "has ended" : "runs")}; the colour there is {middle.Bgra[at + 2]},{middle.Bgra[at + 1]},{middle.Bgra[at]}; "
-                    + $"windows: {string.Join("; ", windows.All().Where(w => !w.Minimised).Take(5).Select(w => PictureProof.Describe(w, 0)))}");
+                    + $"windows: {string.Join("; ", windows.All().Select((w, i) => $"{i} {(w.Minimised ? "minimised " : "")}{PictureProof.Describe(w, 0)}").Where((d, i) => i < 3 || d.Contains("msedge")))}");
                 return;
             }
 
