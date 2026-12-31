@@ -106,7 +106,7 @@ public sealed class Tutor(IReadOnlyList<IAiConnection> connections, ISettingsSto
 
                 foreach (var line in parser.Skipped)
                 {
-                    Log($"A line of an answer was skipped, because {line.Reason}: {line.Text}");
+                    Log($"A line of an answer was skipped: {line.Reason}: {line.Text}");
                 }
             }
 

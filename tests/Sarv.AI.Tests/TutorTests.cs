@@ -351,6 +351,9 @@ public sealed class TutorTests : IAsyncDisposable
         Assert.Equal([new Say("One.")], await Ask("Hi?", "Sure! Here it is\n{\"circle\":[1]}\n{\"say\":\"One.\"}"));
         Assert.Equal(2, _log.Count);
         Assert.Contains("circle", _log[1]);
+
+        // The app's log keeps only what comes before the first colon, so nothing of the answer may stand there.
+        Assert.All(_log, line => Assert.StartsWith("A line of an answer was skipped: ", line, StringComparison.Ordinal));
     }
 
     [Fact]

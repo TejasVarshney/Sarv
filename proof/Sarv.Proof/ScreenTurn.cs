@@ -11,7 +11,9 @@ internal static class ScreenTurn
 
     /// <summary>In .tools, which all worktrees share. tools/dev.ps1 finds it and sets SARV_MODELS.</summary>
     private static string Shared => Path.Combine(
-        Path.GetDirectoryName(Environment.GetEnvironmentVariable("SARV_MODELS")) ?? Path.GetTempPath(), "screen-turn");
+        Path.GetDirectoryName(Environment.GetEnvironmentVariable("SARV_MODELS"))
+            ?? throw new InvalidOperationException("Run . .\\tools\\dev.ps1 first: without SARV_MODELS, no other program knows about this turn."),
+        "screen-turn");
 
     /// <param name="who">Shown to those who have to wait.</param>
     /// <exception cref="TimeoutException">Someone else had it for 15 minutes.</exception>
