@@ -206,6 +206,8 @@ What the reviewer set aside, and what holds:
 
 ## For part B
 
+Part B is done; its results are in [stage-1.md](stage-1.md). What follows is what it started from.
+
 - `Parts.StandIns` is the one place to replace. `SarvApp.Do` has an empty case for Save.
 - Load the speech model only after the island is on the screen (`Graphics.LetTheDriverChooseAgainOnceDrawn`), or it ends up
   on the slow graphics card. The proof checks this (`speech-card`).
