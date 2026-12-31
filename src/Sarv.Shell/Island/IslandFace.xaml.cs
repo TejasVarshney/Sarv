@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
@@ -17,6 +18,7 @@ internal sealed partial class IslandFace : UserControl
     private const double LineHeight = 22;
     private const int CaptionLines = 2;
     private const double OpenWidth = 440;
+    private const double SideGap = 10;
 
     private readonly FaceStyle _style;
     private double _captionHeight;
@@ -33,7 +35,7 @@ internal sealed partial class IslandFace : UserControl
             Rows.Children.Clear();
             if (view.Kind == IslandKind.Dot)
             {
-                Rows.Children.Add(new InkSign(SignKind.Dot, style.Ink, null, false) { Margin = new(0, 4, 0, 0) });
+                Rows.Children.Add(new InkSign(SignKind.Dot, style.Ink, null, false));
             }
 
             Pill = view.Kind == IslandKind.Dot ? new(44, 12, IslandPlace.FromTop) : new(80, 4, 0);
@@ -83,6 +85,18 @@ internal sealed partial class IslandFace : UserControl
         (Width, Height, Margin) = (Pill.Width, Pill.Height, new(0, Pill.Top, 0, 0));
     }
 
+    /// <summary>Shows the details of a problem, or hides them again.</summary>
+    public void ShowMore()
+    {
+        More.Visibility = More.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        Resize();
+        (Width, Height) = (Pill.Width, Pill.Height);
+        Resized?.Invoke();
+    }
+
+    /// <summary>A control like this has nothing for screen readers unless it says so, and could announce nothing.</summary>
+    protected override AutomationPeer OnCreateAutomationPeer() => new FrameworkElementAutomationPeer(this);
+
     private void Fill()
     {
         var view = View;
@@ -99,7 +113,7 @@ internal sealed partial class IslandFace : UserControl
 
         // Without a sign the words need the room that the round end takes.
         Sign.Visibility = kind is null ? Visibility.Collapsed : Visibility.Visible;
-        Words.Margin = new(kind is null ? 8 : 0, 0, view.Buttons.Count == 0 ? 8 : 0, 0);
+        Words.Margin = new(kind is null ? SideGap : 0, 0, 0, 0);
 
         Beside.Children.Clear();
         Below.Children.Clear();
@@ -124,7 +138,7 @@ internal sealed partial class IslandFace : UserControl
         var unlimited = new Size(double.PositiveInfinity, double.PositiveInfinity);
         Beside.Measure(unlimited);
         Said.Measure(unlimited);
-        var room = _style.Widest - Rows.Padding.Left - Rows.Padding.Right - Words.Margin.Left - Words.Margin.Right - (2 * First.ColumnSpacing);
+        var room = _style.Widest - Rows.Padding.Left - Rows.Padding.Right - Words.Margin.Left - SideGap;
         if (View.Kind != IslandKind.Caption && hasWords && Said.DesiredSize.Width + Beside.DesiredSize.Width > room)
         {
             while (Beside.Children.FirstOrDefault() is { } button)
@@ -135,7 +149,10 @@ internal sealed partial class IslandFace : UserControl
         }
 
         Below.Visibility = Below.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Below.HorizontalAlignment = View.Kind == IslandKind.Problem ? HorizontalAlignment.Right : HorizontalAlignment.Center;
         Beside.Visibility = Beside.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Beside.Margin = new(hasWords ? SideGap : 0, 0, 0, 0);
+        Words.Margin = Words.Margin with { Right = Beside.Children.Count > 0 ? 0 : SideGap };
         First.Visibility = Sign.Child is not null || hasWords || Beside.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -144,7 +161,12 @@ internal sealed partial class IslandFace : UserControl
         (Width, Height, Margin) = (double.NaN, double.NaN, default);
         Rows.MinWidth = View.HasTextBox ? Math.Min(OpenWidth, _style.Widest) : 0;
         Words.Height = double.NaN;
+        Said.MinWidth = 0;
         InvalidateMeasure();
+        Measure(new Size(_style.Widest, double.PositiveInfinity));
+
+        // Sizes are rounded to pixels. A line that is a fraction too narrow in the end would become two.
+        Said.MinWidth = Math.Ceiling(Said.DesiredSize.Width);
         Measure(new Size(_style.Widest, double.PositiveInfinity));
         _captionHeight = Said.DesiredSize.Height;
         if (View.Caption is not null && _captionHeight > CaptionLines * LineHeight)
@@ -209,10 +231,7 @@ internal sealed partial class IslandFace : UserControl
         {
             if (button.Action == IslandAction.More)
             {
-                More.Visibility = More.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
-                Resize();
-                (Width, Height) = (Pill.Width, Pill.Height);
-                Resized?.Invoke();
+                ShowMore();
                 return;
             }
 

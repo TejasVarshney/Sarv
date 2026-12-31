@@ -26,6 +26,7 @@ internal static class BackWindow
     private static uint _colour = Light;
     private static nint _edit;
     private static int _losses;
+    private static string _taker = "nobody";
 
     public sealed class Remote : IDisposable
     {
@@ -117,10 +118,29 @@ internal static class BackWindow
                 Console.WriteLine(Obey(window, order.Split(' ')));
             }
 
+            if (PInvoke.GetForegroundWindow() is var front && front != window)
+            {
+                _taker = Describe(front);
+            }
+
             Thread.Sleep(2);
         }
 
         return 0;
+    }
+
+    /// <summary>Its program and kind. Not its title, which can say what the owner is doing.</summary>
+    private static string Describe(HWND window)
+    {
+        IslandNative.GetWindowThreadProcessId(window, out var process);
+        try
+        {
+            return process == 0 ? "no window at all" : $"{Process.GetProcessById((int)process).ProcessName} {process}";
+        }
+        catch (ArgumentException)
+        {
+            return $"program {process}, which has ended";
+        }
     }
 
     private static string Obey(HWND window, string[] order)
@@ -129,6 +149,8 @@ internal static class BackWindow
         {
             case ["losses"]:
                 return $"{_losses}";
+            case ["taker"]:
+                return _taker;
             case ["colour", var name]:
                 _colour = name == "light" ? Light : Dark;
                 IslandNative.InvalidateRect(window, 0, true);
@@ -136,6 +158,17 @@ internal static class BackWindow
             case ["front"]:
                 PInvoke.BringWindowToTop(window);
                 PInvoke.SetForegroundWindow(window);
+                break;
+            case ["fullscreen"]:
+                // As browsers do it for a video: no frame at all, and as large as the monitor.
+                var all = Sarv.Windows.Monitors.All().Single(m => m.IsPrimary).Bounds;
+                IslandNative.SetWindowLongPtr(window, -16, unchecked((nint)(uint)(WINDOW_STYLE.WS_POPUP | WINDOW_STYLE.WS_VISIBLE | WINDOW_STYLE.WS_CLIPCHILDREN)));
+                IslandNative.SetWindowPos(window, 0, (int)all.X, (int)all.Y, (int)all.Width, (int)all.Height, 0x20);
+                break;
+            case ["windowed"]:
+                IslandNative.SetWindowLongPtr(window, -16, (nint)(uint)(WINDOW_STYLE.WS_OVERLAPPEDWINDOW | WINDOW_STYLE.WS_VISIBLE | WINDOW_STYLE.WS_CLIPCHILDREN));
+                PInvoke.ShowWindow(window, SHOW_WINDOW_CMD.SW_SHOWNORMAL);
+                PInvoke.ShowWindow(window, SHOW_WINDOW_CMD.SW_SHOWMAXIMIZED);
                 break;
             case ["allow", var process]:
                 return IslandNative.AllowSetForegroundWindow(int.Parse(process)) ? "yes" : "no";

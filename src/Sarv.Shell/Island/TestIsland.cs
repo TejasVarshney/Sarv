@@ -28,30 +28,16 @@ internal sealed class TestIsland
         _content.Child = _text;
         _window.Show(_content, () => new(44, 12, IslandPlace.FromTop), isMoving: false);
         Size(44, 12);
-        var frames = 0;
+        Graphics.LetTheDriverChooseAgainOnceDrawn();
         CompositionTarget.Rendering += (_, _) =>
         {
-            if (++frames == 5)
-            {
-                Graphics.LetTheDriverChooseAgain();
-            }
-
             var now = Stopwatch.GetTimestamp();
             _gaps.Add(Stopwatch.GetElapsedTime(_last, now).TotalMilliseconds);
             _last = now;
         };
         _window.Appear();
         Console.WriteLine(_window.Handle);
-        new Thread(() =>
-        {
-            using var orders = new StreamReader(Console.OpenStandardInput(), System.Text.Encoding.UTF8);
-            while (orders.ReadLine() is { } line)
-            {
-                _window.DispatcherQueue.TryEnqueue(() => Console.WriteLine(Obey(line)));
-            }
-
-            _window.DispatcherQueue.TryEnqueue(Application.Current.Exit);
-        }) { IsBackground = true }.Start();
+        Orders.Obey(_window.DispatcherQueue, Obey);
     }
 
     private static double Number(string word) => double.Parse(word, CultureInfo.InvariantCulture);
@@ -100,6 +86,9 @@ internal sealed class TestIsland
                 break;
             case "move-to":
                 Show(words[1], isMoving: new UISettings().AnimationsEnabled);
+                break;
+            case "more":
+                _face!.ShowMore();
                 break;
             case "scale":
                 _window.MoveTo(_window.Monitor with { Scale = Number(words[1]) });

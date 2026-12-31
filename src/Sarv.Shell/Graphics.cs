@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Microsoft.UI.Xaml.Media;
 using Sarv.Shell.Logic;
 using Windows.Win32;
 using Windows.Win32.Graphics.Gdi;
@@ -31,12 +32,27 @@ internal static class Graphics
     /// Call once WinUI has drawn its first frames, and before the speech model is loaded: on the card of the screen that
     /// takes 25 times as long.
     /// </summary>
-    internal static void LetTheDriverChooseAgain()
+    private static void LetTheDriverChooseAgain()
     {
         if (_isChanged)
         {
             _isChanged = false;
             Environment.SetEnvironmentVariable(GraphicsChoice.Variable, _before);
+        }
+    }
+
+    /// <summary>The same as soon as WinUI has drawn enough to have made its choice.</summary>
+    internal static void LetTheDriverChooseAgainOnceDrawn()
+    {
+        var frames = 0;
+        CompositionTarget.Rendering += OnFrame;
+        void OnFrame(object? sender, object e)
+        {
+            if (++frames == 5)
+            {
+                CompositionTarget.Rendering -= OnFrame;
+                LetTheDriverChooseAgain();
+            }
         }
     }
 

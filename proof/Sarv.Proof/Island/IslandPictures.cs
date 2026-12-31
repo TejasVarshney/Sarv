@@ -42,12 +42,20 @@ internal static class IslandPictures
                     }
                 }
 
-                // Windows shows messages of its own at the start of a program now and then.
+                // Windows shows messages of its own now and then, for some seconds.
                 Crop? Later(RectD place)
                 {
-                    Thread.Sleep(1500);
-                    using var again = new ScreenCapture(m => new GraphicsCaptureFrameSource(m));
-                    return Pictures.Take(again, back.Handle, island.Handle, monitor, place, 8);
+                    for (var tries = 0; tries < 6; tries++)
+                    {
+                        Thread.Sleep(1500);
+                        using var again = new ScreenCapture(m => new GraphicsCaptureFrameSource(m));
+                        if (Pictures.Take(again, back.Handle, island.Handle, monitor, place, 8) is { } crop)
+                        {
+                            return crop;
+                        }
+                    }
+
+                    return null;
                 }
 
                 var sheet = Crop.Sheet(crops, colour == "light" ? BackWindow.Light : BackWindow.Dark);

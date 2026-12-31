@@ -45,6 +45,51 @@ internal static class IslandNative
         return SendMessage(under, mouseActivate, top, onContent | (leftDown << 16)) == noActivate;
     }
 
+    [DllImport("user32.dll", EntryPoint = "PostMessageW")]
+    public static extern bool PostMessage(nint window, uint message, nint wParam, nint lParam);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    public static extern nint SetWindowLongPtr(nint window, int index, nint value);
+
+    [DllImport("user32.dll")]
+    public static extern bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
+
+    [DllImport("user32.dll", EntryPoint = "FindWindowExW", CharSet = CharSet.Unicode)]
+    private static extern nint FindWindowEx(nint parent, nint after, string? className, string? title);
+
+    [DllImport("user32.dll")]
+    public static extern uint GetWindowThreadProcessId(nint window, out uint process);
+
+    [DllImport("user32.dll")]
+    public static extern bool IsWindow(nint window);
+
+    /// <summary>A window of this kind that belongs to this program; 0 when it has none.</summary>
+    public static nint WindowOf(int process, string className)
+    {
+        for (var window = FindWindowEx(0, 0, className, null); window != 0; window = FindWindowEx(0, window, className, null))
+        {
+            GetWindowThreadProcessId(window, out var owner);
+            if (owner == process)
+            {
+                return window;
+            }
+        }
+
+        return 0;
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmGetWindowAttribute(nint window, int what, out Rect value, int size);
+
+    /// <summary>Without the shadow and the invisible frame; null when there is no such window.</summary>
+    public static Sarv.Core.Geometry.RectD? VisiblePart(nint window)
+    {
+        const int extendedFrameBounds = 9;
+        return DwmGetWindowAttribute(window, extendedFrameBounds, out var r, Marshal.SizeOf<Rect>()) == 0
+            ? new(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top)
+            : null;
+    }
+
     [DllImport("gdi32.dll")]
     public static extern nint CreateSolidBrush(uint bgr);
 

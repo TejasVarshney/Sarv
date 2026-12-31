@@ -11,13 +11,13 @@
         VerticalAlignment="Center"
         Padding="8,6,8,6"
         Spacing="6">
-        <Grid x:Name="First" ColumnSpacing="10">
+        <Grid x:Name="First">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <Border x:Name="Sign" Margin="8,0,0,0" VerticalAlignment="Center" />
+            <Border x:Name="Sign" Margin="8,0,10,0" VerticalAlignment="Center" />
             <Grid x:Name="Words" Grid.Column="1" VerticalAlignment="Center">
                 <TextBlock x:Name="Said" Style="{StaticResource IslandTextStyle}" />
             </Grid>

@@ -36,6 +36,29 @@ internal static class Pictures
         return true;
     }
 
+    /// <summary>
+    /// A window with a frame. Windows counts some pixels round it as part of it through which one sees what is behind,
+    /// so only the visible part is taken, and what lies round that has to be ours as well.
+    /// </summary>
+    public static bool SaveWindow(string path, nint back, nint window, MonitorInfo monitor)
+    {
+        const int invisibleFrame = 16;
+        if (IslandNative.VisiblePart(window) is not { } seen)
+        {
+            return false;
+        }
+
+        var around = new RectD(seen.X - invisibleFrame, seen.Y - invisibleFrame, seen.Width + (2 * invisibleFrame), seen.Height + (2 * invisibleFrame));
+        using var capture = new ScreenCapture(m => new GraphicsCaptureFrameSource(m));
+        if (!IsOurs(around, back, window) || Take(capture, back, window, monitor, seen, 0) is not { } crop || !IsOurs(around, back, window))
+        {
+            return false;
+        }
+
+        crop.Save(path);
+        return true;
+    }
+
     /// <returns>Null when a window that is not ours is in the way.</returns>
     public static Crop? Take(ScreenCapture capture, nint back, nint island, MonitorInfo monitor, RectD area, int more)
     {

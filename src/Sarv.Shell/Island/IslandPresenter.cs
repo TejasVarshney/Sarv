@@ -58,15 +58,27 @@ internal sealed class IslandPresenter : IDisposable
 
         _timer = window.DispatcherQueue.CreateTimer();
         _timer.Interval = LookAround;
-        _timer.Tick += (_, _) => OnLookAround();
+        _timer.Tick += (_, _) => Safely.Do(OnLookAround);
         _timer.Start();
         OnLookAround();
         Refresh();
         window.Appear();
     }
 
+    public IslandWindow Window => _window;
+
+    public IslandView? View => _face?.View;
+
     /// <summary>For the icon and for a second copy of the app: the student wants the island now.</summary>
     public void Open() => _control.OfferTextBox();
+
+    /// <summary>What a screen reader calls the thing that has the keyboard.</summary>
+    public string Focused() => FocusManager.GetFocusedElement(_window.Content.XamlRoot) is UIElement at
+        ? FrameworkElementAutomationPeer.CreatePeerForElement(at)?.GetName() ?? at.GetType().Name
+        : "";
+
+    /// <summary>As after a click on the pill.</summary>
+    public void Click() => _control.Click();
 
     public void Dispose()
     {
@@ -79,7 +91,7 @@ internal sealed class IslandPresenter : IDisposable
         _window.Close();
     }
 
-    private void OnThread(Action action) => _window.DispatcherQueue.TryEnqueue(() => action());
+    private void OnThread(Action action) => _window.DispatcherQueue.Queue(action);
 
     private void OnTeacher(TeacherView view) => OnThread(Refresh);
 
