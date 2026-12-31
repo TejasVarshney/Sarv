@@ -23,3 +23,7 @@ PostThreadMessage
 GetCurrentThreadId
 GetModuleHandle
 WM_QUIT
+CredWrite
+CredRead
+CredDelete
+CredFree
