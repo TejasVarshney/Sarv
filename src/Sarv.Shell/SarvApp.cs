@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Microsoft.UI.Xaml;
+using Sarv.Core.Listening;
 using Sarv.Core.Settings;
 using Sarv.Core.Teaching;
 using Sarv.Overlay;
@@ -78,6 +79,9 @@ internal sealed class SarvApp
     public IslandPresenter Island { get; }
 
     public Teacher Teacher => _teacher;
+
+    /// <summary>For checks.</summary>
+    public ISpeechRecognizer Recognizer => _parts.Recognizer;
 
     /// <summary>The island is on the screen, and the key works from now on.</summary>
     public bool IsReady => _isDrawn;

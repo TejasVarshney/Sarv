@@ -177,7 +177,9 @@ internal static class WholeProof
     private static void ScrollMeanwhile(WholeRun run, int to) => run.Tutor.Asked = () =>
     {
         run.Tutor.Asked = null;
-        run.Scroll(to, 0.5);
+
+        // Beside the question, which must not wait for it.
+        _ = Task.Run(() => run.Scroll(to, 0.5));
     };
 
     private static bool Stopped(WholeRun run)

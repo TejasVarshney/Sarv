@@ -46,3 +46,6 @@ CreateCompatibleBitmap
 DestroyWindow
 GetWindowThreadProcessId
 StretchBlt
+CreateToolhelp32Snapshot
+Process32FirstW
+Process32NextW
