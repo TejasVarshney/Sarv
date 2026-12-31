@@ -10,14 +10,19 @@ public sealed record InkStyle(string Colour, double Scale)
 {
     private const string NormalColour = "#FF3B6B";
 
+    private readonly double? _textSize;
+    private readonly double? _lineWidth;
+
     /// <summary>The size used before drawings knew their monitor. The stage 0 proofs draw with it.</summary>
     internal static readonly InkStyle Normal = new(NormalColour, 1.25);
 
     internal double PenWidth => 4 * Scale;
 
-    internal double TextSize => 26 * Scale;
+    /// <summary>With the scaling already in it, as is <see cref="LineWidth"/>.</summary>
+    internal double TextSize { get => _textSize ?? 26 * Scale; init => _textSize = value; }
 
-    internal double LineWidth => 900 * Scale;
+    /// <summary>Longer text goes on in a new line.</summary>
+    internal double LineWidth { get => _lineWidth ?? 900 * Scale; init => _lineWidth = value; }
 
     internal Color4 Pen
     {

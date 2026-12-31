@@ -111,6 +111,19 @@ public class HandTests
         Assert.Equal(2, two.LabelSize.Y / one.LabelSize.Y, 0.05f);
     }
 
+    /// <summary>The board shows what a fine pen drew three times as large. Half a pixel off is not seen.</summary>
+    [Fact]
+    public void A_small_circle_of_a_fine_pen_has_no_corners()
+    {
+        using var ink = new PreparedInk(new Circle(new(0, 0), 14, 14, null, null), 7, One with { Scale = 0.45 });
+        var points = ink.Strokes[0].Points;
+        Assert.All(points.Zip(points.Skip(1)), p =>
+        {
+            var half = Stroke.Distance(p.First, p.Second) / 2;
+            Assert.InRange((14 - Math.Sqrt((14 * 14) - (half * half))) * 3, 0, 0.25);
+        });
+    }
+
     [Fact]
     public void A_highlight_keeps_straight_edges()
     {

@@ -44,6 +44,9 @@ public sealed class Handwriting
     /// <summary>Any thread may use it.</summary>
     public static Handwriting Shared => One.Value;
 
+    /// <summary>How far below the top of a line the middle of its capital letters is, as a share of the text's size.</summary>
+    internal double MiddleOfLine => _faces[Main].Ascent - (_faces[Main].LetterHeight / 2);
+
     /// <summary>
     /// Which font writes which part of the text. It is chosen for whole written units, because letters that join must
     /// come from one font.

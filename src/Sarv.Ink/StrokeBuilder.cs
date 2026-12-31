@@ -18,7 +18,7 @@ public static class StrokeBuilder
         var pen = new InkStyle("", scale).PenWidth;
         return command switch
         {
-            Circle c => [Stroke.Through(Oval(c, hand), pen)],
+            Circle c => [Stroke.Through(Oval(c, hand, scale), pen)],
             Box { Filled: true } b => Marker(b.Rect, scale),
             Box b => [Stroke.Through(Outline(b.Rect, hand, scale), pen)],
             Underline u => [Stroke.Through(Line(u.From, u.To, hand, scale), pen)],
@@ -30,11 +30,11 @@ public static class StrokeBuilder
     }
 
     /// <summary>Hands do not stop where they began: the pen runs on past the start, a little inside or outside it.</summary>
-    private static List<Pt> Oval(Circle c, Random hand)
+    private static List<Pt> Oval(Circle c, Random hand, double scale)
     {
         var overlap = 0.35 + (hand.NextDouble() * 0.3);
         var around = Math.PI * (c.Rx + c.Ry);
-        var count = (int)Math.Clamp(around / 6, 24, 400);
+        var count = (int)Math.Clamp(around / (6 * Math.Min(1, scale)), 24, 400);
         var start = -1.8 + (hand.NextDouble() * 0.4);
         var (wave1, wave2) = (hand.NextDouble() * Math.Tau, hand.NextDouble() * Math.Tau);
         var spiral = hand.Next(2) == 0 ? 0.055 : -0.055;

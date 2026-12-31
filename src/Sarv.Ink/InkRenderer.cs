@@ -19,6 +19,9 @@ public sealed class InkRenderer : IDisposable
     private const float Gap = 6;
     private const float Exactness = 0.25f;
 
+    // The board can be looked at three times as large.
+    private const float ExactnessOnBoard = 0.08f;
+
     private readonly Dictionary<Guid, Kept> _prepared = [];
     private readonly InkStyle _style;
     private readonly ID2D1DeviceContext1 _context;
@@ -67,9 +70,41 @@ public sealed class InkRenderer : IDisposable
 
     /// <summary>Draws the item as far as the hand has got after <paramref name="sinceStart"/>.</summary>
     /// <param name="labelAt">The top left corner of a shape's label. Texts and pointed labels have their own place.</param>
-    public void Draw(SceneItem item, TimeSpan sinceStart, float opacity, Vector2 labelAt)
+    public void Draw(SceneItem item, TimeSpan sinceStart, float opacity, Vector2 labelAt) =>
+        Draw(_context, Prepare(item), sinceStart, opacity, labelAt);
+
+    /// <summary>
+    /// Keeps ink that was prepared with a text size of its own, and makes everything now that finished ink needs.
+    /// <see cref="Forget"/> disposes it.
+    /// </summary>
+    /// <returns>The name to draw and forget it by.</returns>
+    internal Guid Keep(PreparedInk ink)
     {
-        var prepared = Prepare(item);
+        var id = Guid.NewGuid();
+        var prepared = _prepared[id] = new(ink, new ID2D1GeometryRealization?[ink.Strokes.Count]);
+        try
+        {
+            for (var i = 0; i < ink.Strokes.Count; i++)
+            {
+                prepared.Whole[i] = Whole(ink.Strokes[i], ExactnessOnBoard);
+            }
+        }
+        catch
+        {
+            Forget([id]);
+            throw;
+        }
+
+        return id;
+    }
+
+    /// <summary>Draws ink from <see cref="Keep"/>.</summary>
+    /// <param name="on">Any context of the same graphics device.</param>
+    internal void Draw(ID2D1DeviceContext1 on, Guid kept, TimeSpan sinceStart, float opacity, Vector2 labelAt) =>
+        Draw(on, _prepared[kept], sinceStart, opacity, labelAt);
+
+    private void Draw(ID2D1DeviceContext1 on, Kept prepared, TimeSpan sinceStart, float opacity, Vector2 labelAt)
+    {
         var ink = prepared.Ink;
         _ink.Opacity = ink.IsHighlight ? opacity * PreparedInk.HighlightOpacity : opacity;
         for (var i = 0; i < ink.Strokes.Count; i++)
@@ -77,14 +112,14 @@ public sealed class InkRenderer : IDisposable
             var visible = ink.VisibleLength(i, sinceStart);
             if (visible > 0)
             {
-                DrawStroke(prepared, i, visible);
+                DrawStroke(on, prepared, i, visible);
             }
         }
 
         _ink.Opacity = opacity;
         if (ink.Text is { } text && ink.UnitsWritten(sinceStart) is > 0 and var written)
         {
-            DrawText(text, ink.TextAt(labelAt), written, opacity);
+            DrawText(on, prepared, text, ink.TextAt(labelAt), written, opacity);
         }
     }
 
@@ -110,24 +145,24 @@ public sealed class InkRenderer : IDisposable
         _context.Dispose();
     }
 
-    private void DrawStroke(Kept prepared, int index, double visible)
+    private void DrawStroke(ID2D1DeviceContext1 on, Kept prepared, int index, double visible)
     {
         var stroke = prepared.Ink.Strokes[index];
         if (visible >= stroke.Length)
         {
             // Finished strokes are drawn again and again, so the graphics card keeps their shape.
-            if (prepared.Whole[index] is not { } whole)
-            {
-                using var shape = Shape(stroke, stroke.Length);
-                prepared.Whole[index] = whole = _context.CreateFilledGeometryRealization(shape, Exactness);
-            }
-
-            _context.DrawGeometryRealization(whole, _ink);
+            on.DrawGeometryRealization(prepared.Whole[index] ??= Whole(stroke, Exactness), _ink);
             return;
         }
 
         using var part = Shape(stroke, visible);
-        _context.FillGeometry(part, _ink);
+        on.FillGeometry(part, _ink);
+    }
+
+    private ID2D1GeometryRealization Whole(PenMotion stroke, float exactness)
+    {
+        using var shape = Shape(stroke, stroke.Length);
+        return _context.CreateFilledGeometryRealization(shape, exactness);
     }
 
     /// <summary>
@@ -197,17 +232,31 @@ public sealed class InkRenderer : IDisposable
     /// The whole text is laid out once and the part not yet written is made invisible, so letters that join never
     /// change shape or move while the text is being written.
     /// </summary>
-    private void DrawText(PreparedInk.Written text, Vector2 at, double written, float opacity)
+    private void DrawText(ID2D1DeviceContext1 on, Kept prepared, PreparedInk.Written text, Vector2 at, double written, float opacity)
     {
         var whole = (int)written;
         var end = (uint)text.Starts[^1];
+        if (whole == text.Units.Count)
+        {
+            // Finished texts are drawn again and again, and colouring their parts takes longer than drawing them.
+            if (!prepared.HasOneColour)
+            {
+                text.Layout.SetDrawingEffect(null, new TextRange(0, end));
+                prepared.HasOneColour = true;
+            }
+
+            on.DrawTextLayout(at, text.Layout, _ink, DrawTextOptions.None);
+            return;
+        }
+
+        prepared.HasOneColour = false;
         var arrivingFrom = (uint)text.Starts[whole];
         var arrivingTo = (uint)text.Starts[Math.Min(whole + 1, text.Units.Count)];
         Colour(0, arrivingFrom, _ink);
         _arriving.Opacity = opacity * (float)(written - whole);
         Colour(arrivingFrom, arrivingTo, _arriving);
         Colour(arrivingTo, end, _unwritten);
-        _context.DrawTextLayout(at, text.Layout, _ink, DrawTextOptions.None);
+        on.DrawTextLayout(at, text.Layout, _ink, DrawTextOptions.None);
 
         void Colour(uint from, uint to, ID2D1SolidColorBrush brush)
         {
@@ -233,6 +282,9 @@ public sealed class InkRenderer : IDisposable
 
     private sealed record Kept(PreparedInk Ink, ID2D1GeometryRealization?[] Whole) : IDisposable
     {
+        /// <summary>Whether no part of the text has a brush of its own.</summary>
+        public bool HasOneColour { get; set; } = true;
+
         public void Dispose()
         {
             foreach (var whole in Whole)

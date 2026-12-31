@@ -42,7 +42,8 @@ internal sealed class PenMotion
 
     public static PenMotion Of(Stroke stroke, double scale)
     {
-        var points = Evenly(stroke, Math.Clamp((int)Math.Ceiling(stroke.Length / 5), 12, 600));
+        // A fine pen draws small things, and the board shows them three times as large. No corners must be seen then.
+        var points = Evenly(stroke, Math.Clamp((int)Math.Ceiling(stroke.Length / (5 * Math.Min(1, scale))), 12, 600));
         var spacing = stroke.Length / (points.Length - 1);
         var speeds = Speeds(points, spacing, scale);
         var times = new double[points.Length];
