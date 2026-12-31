@@ -16,6 +16,10 @@ switch (args)
         return CaptureProof.Run();
     case ["capture", "--watch"]:
         return CaptureProof.Watch();
+    case ["scroll", "--self-test"]:
+        return ScrollProof.SelfTest();
+    case ["scroll"]:
+        return ScrollProof.Run(TimeSpan.FromSeconds(40));
     case ["test-window", var picture]:
         return TestWindow.Run(Enum.Parse<TestPicture>(picture, ignoreCase: true));
     default:
@@ -25,6 +29,8 @@ switch (args)
               overlay --watch <seconds>  Keep drawing over whatever is on screen, for a person to judge
               capture                    Check that the screen can be read without the drawings (about 25 s)
               capture --watch            Take 20 pictures slowly, so a person can look for flicker
+              scroll --self-test         Follow a test page that scrolls itself, with known positions (about 30 s)
+              scroll                     Follow the spot under the pointer for 40 s while a person scrolls
             """);
         return 2;
 }

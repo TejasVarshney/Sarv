@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Windows.Win32;
@@ -14,6 +15,9 @@ internal enum TestPicture
 
     /// <summary>Plain grey.</summary>
     Grey,
+
+    /// <summary>A long page of text that scrolls itself and reports where and when it stopped.</summary>
+    Page,
 }
 
 /// <summary>
@@ -30,6 +34,8 @@ internal static class TestWindow
     public sealed class Remote : IDisposable
     {
         private readonly Process _process;
+        private readonly BlockingCollection<string> _replies = [];
+        private readonly ConcurrentQueue<(int Position, TimeSpan At)> _stops = [];
 
         public Remote(TestPicture picture)
         {
@@ -39,15 +45,36 @@ internal static class TestWindow
                 RedirectStandardOutput = true,
                 UseShellExecute = false,
             })!;
-            Handle = nint.Parse(_process.StandardOutput.ReadLine() ?? throw new InvalidOperationException("The test window did not start."));
+            _process.OutputDataReceived += (_, line) => OnLine(line.Data);
+            _process.BeginOutputReadLine();
+            Handle = nint.Parse(Reply());
         }
+
+        /// <summary>Where the page came to rest so far, and when, on the clock of <see cref="Stopwatch"/>.</summary>
+        public IReadOnlyCollection<(int Position, TimeSpan At)> Stops => _stops;
 
         public nint Handle { get; }
 
         public void BringToFront()
         {
             _process.StandardInput.WriteLine("front");
-            _process.StandardOutput.ReadLine();
+            Reply();
+        }
+
+        private string Reply() => _replies.TryTake(out var line, 10_000)
+            ? line
+            : throw new InvalidOperationException("The test window does not answer.");
+
+        private void OnLine(string? line)
+        {
+            if (line?.Split(' ') is ["stop", var position, var ticks])
+            {
+                _stops.Enqueue((int.Parse(position), new TimeSpan(long.Parse(ticks))));
+            }
+            else if (line is not null)
+            {
+                _replies.Add(line);
+            }
         }
 
         public void Dispose()
@@ -96,6 +123,7 @@ internal static class TestWindow
         var pixels = new uint[PictureWidth * PictureHeight];
         var clock = Stopwatch.StartNew();
         var announced = false;
+        TestPage? page = null;
         while (!Volatile.Read(ref finished))
         {
             while (PInvoke.PeekMessage(out var message, default, 0, 0, PEEK_MESSAGE_REMOVE_TYPE.PM_REMOVE))
@@ -109,8 +137,17 @@ internal static class TestWindow
                 PInvoke.DispatchMessage(message);
             }
 
-            Fill(pixels, picture, clock.Elapsed.TotalSeconds);
-            Paint(window, pixels);
+            if (picture == TestPicture.Page)
+            {
+                page ??= new TestPage(window);
+                page.Step();
+            }
+            else
+            {
+                Fill(pixels, picture, clock.Elapsed.TotalSeconds);
+                Paint(window, pixels);
+            }
+
             PInvoke.DwmFlush();
 
             if (!announced)

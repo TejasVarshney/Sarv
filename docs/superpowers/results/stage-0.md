@@ -47,3 +47,17 @@ fallback was not needed.
 - Opening the screen takes about 100 ms, but 1 to 3 s the first time a new program does it.
 - On Windows 10, Windows draws a yellow frame around the screen while capture is open. Windows 11 does not. Not
   tested: there is no Windows 10 PC here.
+
+## Following a scrolling page
+
+Self-test: a test window scrolls real text by itself through 12 glides and jumps of up to 1600 px, at known
+positions, so every stop can be checked exactly.
+
+| Check | Goal | Measured (two runs) | Result |
+|---|---|---|---|
+| Circle on the right spot at each stop | Every stop, never a wrong one | 12 of 12 / 12 of 12 | Pass |
+| Delay after the page stops | 100 ms or less | Longest 42 / 62 ms, median 6 / 9 | Pass |
+| Time to find one shift, 440x1150 px | 25 ms or less | Median 8.4 / 8.3 ms, longest 28 / 37 | Pass |
+| Owner: browser article | On its spot within 100 ms, never on the wrong thing | | Pending |
+| Owner: PDF | Same | | Pending |
+| Owner: code editor | Same | | Pending |

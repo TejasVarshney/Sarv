@@ -1,4 +1,5 @@
 using Sarv.Core.Geometry;
+using Sarv.Core.Tracking;
 using Vortice.WIC;
 
 namespace Sarv.Windows;
@@ -10,6 +11,23 @@ public sealed record CapturedFrame(byte[] Bgra, int Width, int Height, int Strid
 {
     /// <summary>When Windows put this picture together, on the clock of <see cref="System.Diagnostics.Stopwatch"/>.</summary>
     public TimeSpan ComposedAt { get; init; }
+
+    /// <summary>Part of the picture in brightness only, for following a scrolling page. The part must lie inside the picture.</summary>
+    public GrayFrame ToGray(int x, int y, int width, int height)
+    {
+        var grey = new byte[width * height];
+        for (var row = 0; row < height; row++)
+        {
+            var from = Bgra.AsSpan(((y + row) * Stride) + (x * 4), width * 4);
+            var to = grey.AsSpan(row * width, width);
+            for (var i = 0; i < to.Length; i++)
+            {
+                to[i] = (byte)(((from[i * 4] * 29) + (from[(i * 4) + 1] * 150) + (from[(i * 4) + 2] * 77)) >> 8);
+            }
+        }
+
+        return new(grey, width, height);
+    }
 
     /// <summary>The picture as an opaque PNG, resized to the given size.</summary>
     public unsafe byte[] ToPng(int width, int height)

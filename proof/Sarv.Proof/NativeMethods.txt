@@ -35,3 +35,11 @@ WM_QUIT
 WM_ERASEBKGND
 WM_KEYDOWN
 DwmGetCompositionTimingInfo
+CreateFontIndirect
+TextOut
+SetBkMode
+SetTextColor
+PatBlt
+GetCursorPos
+DwmGetWindowAttribute
+CreateCompatibleBitmap

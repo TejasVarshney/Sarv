@@ -135,6 +135,17 @@ public class ScreenCaptureTests
         Assert.Equal(new byte[] { 0, 0, 255 }, decoded[((5 * 20 * 4) + (16 * 4))..][..3]);
     }
 
+    [Fact]
+    public void Part_of_a_frame_becomes_a_grey_picture_for_following()
+    {
+        // 3x2 pixels: black, white, black / blue, green, red.
+        byte[] pixels = [0, 0, 0, 0, 255, 255, 255, 0, 0, 0, 0, 0, 255, 0, 0, 0, 0, 255, 0, 0, 0, 0, 255, 0];
+        var grey = new CapturedFrame(pixels, 3, 2, 12, Left).ToGray(1, 0, 2, 2);
+        Assert.Equal((2, 2), (grey.Width, grey.Height));
+        Assert.Equal((255, 0), (grey.Pixels[0], grey.Pixels[1]));
+        Assert.True(grey.Pixels[2] > grey.Pixels[3], "green is brighter than red");
+    }
+
     private sealed class FakeSource(FrameStatus[] statuses, MonitorInfo monitor) : IFrameSource
     {
         private int _next;
