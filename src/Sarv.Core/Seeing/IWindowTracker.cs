@@ -24,9 +24,9 @@ public interface IWindowTracker : IDisposable
     double VisibleShare(long windowId, RectD area);
 
     /// <summary>
-    /// What our own windows cover now, in screen pixels: the island, the settings and the buttons, but not the drawings,
-    /// which cover nothing. A picture of the screen can show them on top of the student's page. <see cref="Changed"/>
-    /// does not tell when they move.
+    /// What our own windows cover now in a picture of the screen, in screen pixels, but not the drawings, which cover
+    /// nothing. Windows that are left out of pictures, as all of Sarv's are, do not count: the picture shows the page
+    /// beneath them. <see cref="Changed"/> does not tell when they move.
     /// </summary>
     IReadOnlyList<RectD> Ours();
 }
