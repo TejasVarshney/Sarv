@@ -16,6 +16,9 @@ public sealed partial class WhisperRecognizer : IAsyncDisposable
     /// <summary>Whisper makes up words when it hears nothing, so quieter sound than this is not given to it.</summary>
     private const float Silence = 0.01f;
 
+    /// <summary>The engine's own default is 4, however many the processor has.</summary>
+    private static readonly int Threads = Math.Clamp(Environment.ProcessorCount / 2, 1, 12);
+
     private readonly SemaphoreSlim _oneAtATime = new(1, 1);
     private readonly string _modelPath;
     private readonly bool _useGraphicsCard;
@@ -53,7 +56,7 @@ public sealed partial class WhisperRecognizer : IAsyncDisposable
         await _oneAtATime.WaitAsync(ct);
         try
         {
-            return NotSpeech().Replace(await RunAsync(mono16k, ct), "").Trim();
+            return WordsIn(await RunAsync(mono16k, ct));
         }
         finally
         {
@@ -71,6 +74,13 @@ public sealed partial class WhisperRecognizer : IAsyncDisposable
 
         _factory?.Dispose();
         _oneAtATime.Dispose();
+    }
+
+    /// <summary>The spoken words. Sound that Whisper cannot read can come out as endless signs without a single letter.</summary>
+    internal static string WordsIn(string whisper)
+    {
+        var text = NotSpeech().Replace(whisper, "").Trim();
+        return text.Any(char.IsLetterOrDigit) ? text : "";
     }
 
     /// <summary>Notes such as [BLANK_AUDIO] or (music), which Whisper writes for sounds that are not words.</summary>
@@ -96,7 +106,7 @@ public sealed partial class WhisperRecognizer : IAsyncDisposable
         {
             RuntimeOptions.RuntimeLibraryOrder = [RuntimeLibrary.Vulkan, RuntimeLibrary.Cpu];
             _factory = await Task.Run(() => WhisperFactory.FromPath(_modelPath, new WhisperFactoryOptions { UseGpu = _useGraphicsCard }), ct);
-            _processor = _factory.CreateBuilder().WithLanguageDetection().WithNoContext().Build();
+            _processor = _factory.CreateBuilder().WithLanguageDetection().WithNoContext().WithTemperatureInc(0).WithThreads(Threads).Build();
         }
 
         var text = new StringBuilder();

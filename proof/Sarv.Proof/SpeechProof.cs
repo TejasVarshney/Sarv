@@ -12,7 +12,6 @@ namespace Sarv.Proof;
 internal static class SpeechProof
 {
     private const int SamplesPerSecond = 16_000;
-    private const int RecordSeconds = 5;
 
     /// <summary>In .tools, next to the models, which git ignores.</summary>
     private static string Folder => Path.Combine(Path.GetDirectoryName(Models)!, "recordings");
@@ -47,9 +46,10 @@ internal static class SpeechProof
                 var clock = Stopwatch.StartNew();
                 await recognizer.WarmUpAsync(default);
                 Report.Info("load + warm up", $"{clock.ElapsedMilliseconds} ms with {RuntimeOptions.LoadedLibrary}");
-                foreach (var (name, samples) in recordings)
+
+                // The time hardly depends on what is said, and the processor takes long enough to need few runs.
+                foreach (var (name, samples) in onCard ? recordings : recordings.Take(model.Contains("small", StringComparison.Ordinal) ? 3 : 1))
                 {
-                    // The processor is slow enough that one run tells enough.
                     var times = new List<double>();
                     var text = "";
                     for (var run = 0; run < (onCard ? 3 : 1); run++)
@@ -78,39 +78,75 @@ internal static class SpeechProof
             return (Path.GetFileNameWithoutExtension(file), MemoryMarshal.Cast<byte, short>(bytes).ToArray().Select(s => s / 32768f).ToArray());
         })];
 
-    /// <summary>Records each named sentence in turn, starting when the person presses Enter.</summary>
-    public static int Record(string[] names)
+    /// <summary>
+    /// Shows each question, records it, and asks the person whether either model heard it right. With
+    /// <paramref name="again"/>, it only asks about the recordings that exist.
+    /// </summary>
+    public static async Task<int> Record(bool again)
     {
         Directory.CreateDirectory(Folder);
-        using var devices = new MMDeviceEnumerator();
-        using (var microphone = devices.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Communications))
-        {
-            Console.WriteLine($"Microphone: {microphone.FriendlyName}");
-        }
+        Console.WriteLine("Getting the speech models ready...");
+        await using var small = new WhisperRecognizer(ModelPath("ggml-small-q5_1.bin"));
+        await using var large = new WhisperRecognizer(ModelPath("ggml-large-v3-turbo-q5_0.bin"));
+        await small.WarmUpAsync(default);
+        await large.WarmUpAsync(default);
 
-        foreach (var name in names)
+        for (var i = 0; i < AskProof.Questions.Length; i++)
         {
-            Console.WriteLine();
-            Console.WriteLine($"[{name}]  Press Enter, then speak. It records for {RecordSeconds} seconds.");
-            Console.ReadLine();
-            var loudest = RecordOne(Path.Combine(Folder, name + ".wav"));
-            Console.WriteLine(loudest < 0.02
-                ? "Very quiet: the microphone may be muted. Please run this one again."
-                : $"Saved. Loudest moment {loudest:P0}.");
+            var (name, sentence) = AskProof.Questions[i];
+            var path = Path.Combine(Folder, name + ".wav");
+            while (true)
+            {
+                Console.WriteLine();
+                Console.WriteLine($"--- Question {i + 1} of {AskProof.Questions.Length} ---");
+                Console.WriteLine();
+                Console.WriteLine($"      {sentence}");
+                Console.WriteLine();
+                if (!again)
+                {
+                    Console.Write("Press Enter to start. ");
+                    Console.ReadLine();
+                    if (RecordOne(path) < 0.03)
+                    {
+                        Console.WriteLine("That was too quiet to hear. Let us do the same question once more, a little closer to the PC.");
+                        continue;
+                    }
+                }
+
+                var samples = Recordings().Single(r => r.Name == name).Samples;
+                var (first, second) = (await small.TranscribeAsync(samples, default), await large.TranscribeAsync(samples, default));
+                Console.WriteLine("The app heard:");
+                Console.WriteLine($"   1.  {first}");
+                Console.WriteLine($"   2.  {second}");
+                Console.Write("Which one says what you said? Type 1, 2, both, none, or r to record it again: ");
+                var answer = Console.ReadLine()?.Trim() ?? "";
+                if (!again && answer.StartsWith('r'))
+                {
+                    continue;
+                }
+
+                File.AppendAllText(
+                    Path.Combine(AskProof.Tools, "owner-check.log"),
+                    $"Q: {name}  {sentence}\n   1 small: {first}\n   2 large: {second}\nA: {answer}\n");
+                break;
+            }
         }
 
         return 0;
     }
 
+    /// <summary>Records until the person presses Enter, and returns the loudest moment.</summary>
     private static float RecordOne(string path)
     {
         var format = new WaveFormat(SamplesPerSecond, 16, 1);
         using var capture = new WasapiRecorderBuilder().WithSharedMode().WithFormat(format).Build();
         using var file = new WaveFileWriter(path, format);
+        using var listening = new ManualResetEventSlim();
         using var stopped = new ManualResetEventSlim();
         var loudest = 0;
         capture.DataAvailable += (data, _, _, _) =>
         {
+            listening.Set();
             file.Write(data);
             foreach (var sample in MemoryMarshal.Cast<byte, short>(data))
             {
@@ -119,15 +155,11 @@ internal static class SpeechProof
         };
         capture.RecordingStopped += (_, _) => stopped.Set();
         capture.StartRecording();
-        for (var left = RecordSeconds; left > 0; left--)
-        {
-            Console.Write($"\rRecording... {left} ");
-            Thread.Sleep(1000);
-        }
-
+        listening.Wait(3000);
+        Console.Write(">>> SPEAK NOW. Press Enter when you have finished. ");
+        Console.ReadLine();
         capture.StopRecording();
         stopped.Wait(2000);
-        Console.WriteLine("\rDone.          ");
         return loudest / 32768f;
     }
 }

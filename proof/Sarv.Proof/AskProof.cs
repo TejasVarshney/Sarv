@@ -18,7 +18,7 @@ internal static class AskProof
 {
     private const string SpeechModel = "ggml-small-q5_1.bin";
 
-    private static readonly (string Name, string Text)[] Typed =
+    public static readonly (string Name, string Text)[] Questions =
     [
         ("q1-english", "What does the nucleus do?"),
         ("q2-hindi", "कोशिका भित्ति क्या काम करती है?"),
@@ -85,15 +85,15 @@ internal static class AskProof
 
         var timings = new List<Timing>();
         int circles = 0, right = 0;
-        var questions = typed ? [.. Typed.Select(t => (t.Name, Array.Empty<float>()))] : recordings;
-        foreach (var (name, samples) in questions)
+        var asked = typed ? [.. Questions.Select(t => (t.Name, Array.Empty<float>()))] : recordings;
+        foreach (var (name, samples) in asked)
         {
             stage.Clear();
             var clock = Stopwatch.StartNew(); // the key is released
 
             double? textAt = null;
             var hearing = recognizer is null
-                ? Task.FromResult(Typed.Single(t => t.Name == name).Text)
+                ? Task.FromResult(Questions.Single(t => t.Name == name).Text)
                 : Task.Run(async () =>
                 {
                     var heard = await recognizer.TranscribeAsync(samples, default);

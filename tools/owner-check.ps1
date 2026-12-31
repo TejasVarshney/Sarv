@@ -1,6 +1,6 @@
 ﻿# Walks the owner through the checks only a person can do, and saves the answers.
-# Run from the repository: .\tools\owner-check.ps1   (or with step numbers: .\tools\owner-check.ps1 4 5)
-param([int[]]$Steps = 1..6)
+# Run from the repository: .\tools\owner-check.ps1   (or only some: .\tools\owner-check.ps1 -Steps 4,6 -Pages browser)
+param([int[]]$Steps = 1..6, [string[]]$Pages = @('browser', 'pdf', 'editor'))
 . (Join-Path $PSScriptRoot 'dev.ps1')
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $root = Split-Path $PSScriptRoot -Parent
@@ -50,13 +50,16 @@ if ($Steps -contains 3) {
     Read-Answer 'Did the disc ever blink or flicker?'
 }
 if ($Steps -contains 4) {
-    foreach ($app in 'a long article in your browser', 'a PDF', 'a code editor with a long file (VS Code, or Notepad)') {
+    $names = @{ browser = 'a long article in your browser'; pdf = 'a PDF'; editor = 'a long file in a code editor (VS Code, or Notepad)' }
+    foreach ($app in $Pages | ForEach-Object { $names[$_] }) {
         Show-Step 4 "Following a page: $app" @(
-            "First: open $app."
-            'After Enter you have 5 seconds to rest the pointer on a word you will recognise. A pink circle appears round it.'
+            "First: open $app, then come back here and press Enter."
+            'Then switch to that page and rest the pointer on a word, without moving it. Take your time.'
+            'After 2 seconds of rest a pink circle appears round the word. If it is not round your word, tell us below.'
             'For the next 40 seconds: scroll up and down, slowly and fast, stopping now and then. Let the word leave the screen'
             'and come back. The circle should stay on the word. If it goes faint, it has lost the place and says so honestly.')
         Invoke-Proof @('scroll')
+        Read-Answer 'Did the circle first appear round your word?'
         Read-Answer 'When you stopped scrolling, was the circle on your word?'
         Read-Answer 'Did it ever come to rest on the wrong thing?'
     }
@@ -71,16 +74,13 @@ if ($Steps -contains 5) {
 }
 if ($Steps -contains 6) {
     Show-Step 6 'Your voice' @(
-        'Please say these five questions in your normal voice. For each: press Enter, speak, and wait for "Done".'
-        'The recordings stay on this PC, in E:\Sarv\.tools\recordings.'
-        ''
-        '  q1-english   What does the nucleus do?'
-        '  q2-hindi     कोशिका भित्ति क्या काम करती है?'
-        '  q3-mixed     Chloroplast क्या होता है? Show me where it is.'
-        '  q4-english   Where is the vacuole, and why is it so big?'
-        '  q5-hindi     माइटोकॉन्ड्रिया कहाँ है और क्या करता है?')
-    & $proof speech --record q1-english q2-hindi q3-mixed q4-english q5-hindi
-    Write-Log 'Recorded.'
+        'You will see five questions, one at a time. For each one:'
+        '   1. Press Enter.'
+        '   2. When it says SPEAK NOW, read the question aloud in your normal voice.'
+        '   3. Press Enter again when you have finished speaking.'
+        'Then it shows what the app heard, and you say whether that is right. You can record any question again.'
+        'The recordings stay on this PC, in E:\Sarv\.tools\recordings.')
+    & $proof speech --record
 }
 
 Write-Host ''

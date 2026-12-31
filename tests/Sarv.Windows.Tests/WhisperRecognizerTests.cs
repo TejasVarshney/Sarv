@@ -19,6 +19,15 @@ public class WhisperRecognizerTests
         Assert.Equal("", await recognizer.TranscribeAsync(new float[16000 * 2], stop));
     }
 
+    [Theory]
+    [InlineData(" What does the nucleus do? ", "What does the nucleus do?")]
+    [InlineData(" कोशिका भित्ति क्या है?", "कोशिका भित्ति क्या है?")]
+    [InlineData("[BLANK_AUDIO]", "")]
+    [InlineData("(music) What is this?", "What is this?")]
+    [InlineData(" ༼ ༼ ༼ ༼ ༼ ༼", "")]
+    [InlineData("________________", "")]
+    public void Only_words_are_kept(string whisper, string kept) => Assert.Equal(kept, WhisperRecognizer.WordsIn(whisper));
+
     private static async Task<float[]> Speak(string text)
     {
         using var voice = new SpeechSynthesizer();

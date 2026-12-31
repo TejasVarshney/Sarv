@@ -24,13 +24,19 @@ internal static class ScrollProof
     /// <summary>One moment at which the circle was drawn somewhere new or changed state.</summary>
     private sealed record Moment(TimeSpan Composed, TimeSpan Drawn, Pt Offset, FollowState State, double EstimateMs);
 
+    /// <param name="Off">How far below the circle the marked picture really is, or null when it is nowhere near.</param>
+    private sealed record SpotCheck(Pt Offset, int? Off, double Alike)
+    {
+        public override string ToString() => Off is { } off ? $"{off} px from the circle ({Alike:P0} alike)" : $"looks different now ({Alike:P0} alike)";
+    }
+
     public static int SelfTest()
     {
         var report = new Report();
         using var page = new TestWindow.Remote(TestPicture.Page);
         Thread.Sleep(600);
         var bounds = WindowBounds((HWND)page.Handle);
-        var moments = Follow(bounds, new Pt(bounds.X + 420, bounds.Y + 500), TimeSpan.FromSeconds(19), out _);
+        var moments = Follow(bounds, new Pt(bounds.X + 420, bounds.Y + 500), TimeSpan.FromSeconds(19), out var checks);
 
         // Every stop is known, so each can be checked: was the circle at the right offset, and how soon?
         var stops = page.Stops.ToArray();
@@ -62,6 +68,7 @@ internal static class ScrollProof
         }
 
         report.Check("right place", right == stops.Length && right > 0, $"{right} of {stops.Length} stops right, {wrong} wrong, {lost} lost");
+        report.Check("spot check", checks.Count > 0 && checks.All(c => c.Off == 0), $"the marked picture was exactly inside the circle at {checks.Count(c => c.Off == 0)} of {checks.Count} stops");
         if (delays.Count > 0)
         {
             report.Check("delay", delays.Max() <= 100, $"longest {delays.Max():F0} ms after the page stopped, median {Middle(delays):F0} ms");
@@ -74,14 +81,14 @@ internal static class ScrollProof
 
     public static int Run(TimeSpan duration)
     {
-        for (var left = 5; left > 0; left--)
+        var (window, pointer) = WaitForPointerToRest();
+        if (window.IsNull)
         {
-            Console.WriteLine($"Put the pointer on a spot to mark; the circle appears in {left} s");
-            Thread.Sleep(1000);
+            Console.WriteLine("The pointer did not come to rest on another window within a minute.");
+            return 1;
         }
 
-        PInvoke.GetCursorPos(out Point pointer);
-        var window = PInvoke.GetAncestor(PInvoke.WindowFromPoint(pointer), GET_ANCESTOR_FLAGS.GA_ROOT);
+        Report.Info("following", ProgramOf(window));
         var moments = Follow(WindowBounds(window), new Pt(pointer.X, pointer.Y), duration, out var checks);
 
         // A stop is a new place that then stayed put for a while.
@@ -90,7 +97,12 @@ internal static class ScrollProof
         Console.WriteLine();
         Report.Info("stops", $"{settled.Count}: {settled.Count(m => m.State == FollowState.Following)} on the spot, "
             + $"{settled.Count(m => m.State == FollowState.OffScreen)} scrolled out of sight, {settled.Count(m => m.State == FollowState.Lost)} lost");
-        Report.Info("spot check", $"the picture inside the circle matched the start at {checks.Same} of {checks.Same + checks.Different} stops");
+        foreach (var check in checks)
+        {
+            Report.Info("stop", $"page moved {check.Offset.Y} px: {check}");
+        }
+
+        Report.Info("spot check", $"the marked picture was exactly inside the circle at {checks.Count(c => c.Off == 0)} of {checks.Count} stops");
         if (following.Count > 0)
         {
             var delays = following.Select(m => (m.Drawn - m.Composed).TotalMilliseconds).ToList();
@@ -105,7 +117,7 @@ internal static class ScrollProof
         return 0;
     }
 
-    private static List<Moment> Follow(RectD window, Pt spot, TimeSpan duration, out (int Same, int Different) checks)
+    private static List<Moment> Follow(RectD window, Pt spot, TimeSpan duration, out List<SpotCheck> checks)
     {
         var monitor = Monitors.All().Single(m => m.Bounds.Contains(spot));
         var visible = window.Intersect(monitor.Bounds);
@@ -144,18 +156,21 @@ internal static class ScrollProof
         // Pictures can still show the circle where it was a moment ago, so recent places are ignored too.
         var places = new List<(TimeSpan Until, Pt Offset)> { (TimeSpan.MaxValue, default) };
         var moments = new List<Moment>();
-        var (same, different) = (0, 0);
+        checks = [];
         var checkedMoment = -1;
+        (TimeSpan ComposedAt, GrayFrame Region)? latest = null;
         var clock = Stopwatch.StartNew();
         while (clock.Elapsed < duration)
         {
             var now = Stopwatch.GetElapsedTime(0);
             if (moments.Count - 1 > checkedMoment && moments[^1].State == FollowState.Following && now - moments[^1].Drawn > StillFor
-                && source.TryNext(TimeSpan.Zero, out var settledFrame) == FrameStatus.Ok)
+                && latest is var (composedAt, page) && composedAt > moments[^1].Drawn)
             {
                 checkedMoment = moments.Count - 1;
-                (same, different) = SameInside(first, Region(settledFrame!), centre, moments[^1].Offset) ? (same + 1, different) : (same, different + 1);
-                continue;
+                if (CheckSpot(first, page, centre, moments[^1].Offset) is { } check)
+                {
+                    checks.Add(check);
+                }
             }
 
             if (source.TryNext(TimeSpan.FromMilliseconds(100), out var frame) != FrameStatus.Ok)
@@ -165,6 +180,7 @@ internal static class ScrollProof
 
             places.RemoveAll(p => p.Until < frame!.ComposedAt);
             var region = Region(frame!);
+            latest = (frame!.ComposedAt, region);
             var ignore = new bool[region.Pixels.Length];
             foreach (var (_, place) in places)
             {
@@ -187,7 +203,6 @@ internal static class ScrollProof
             moments.Add(new(frame!.ComposedAt, drawn, follower.Offset, state, estimate.Elapsed.TotalMilliseconds));
         }
 
-        checks = (same, different);
         return moments;
     }
 
@@ -204,28 +219,82 @@ internal static class ScrollProof
         }
     }
 
-    /// <summary>Compares only the inside of the circle, as a check that does not depend on the estimator.</summary>
-    private static bool SameInside(GrayFrame first, GrayFrame now, Pt centre, Pt offset)
+    /// <summary>
+    /// Looks for the marked picture near the circle, as a check that does not depend on the estimator. Only pixels
+    /// that stand out from the background count. Null when the spot is partly out of sight or has nothing on it.
+    /// </summary>
+    private static SpotCheck? CheckSpot(GrayFrame first, GrayFrame now, Pt centre, Pt offset)
     {
         const int inside = (Radius - InkWidth) * 7 / 10;
-        int agree = 0, all = 0;
+        const int reach = 80;
+        var marked = new List<(int X, int Y, byte Value)>();
         for (var y = -inside; y <= inside; y++)
         {
             for (var x = -inside; x <= inside; x++)
             {
-                var (ax, ay) = ((int)centre.X + x, (int)centre.Y + y);
-                var (bx, by) = (ax + (int)offset.X, ay + (int)offset.Y);
-                if (ax < 0 || ay < 0 || bx < 0 || by < 0 || ax >= first.Width || bx >= first.Width || ay >= first.Height || by >= first.Height)
+                var (px, py) = ((int)centre.X + x, (int)centre.Y + y);
+                if (px < 0 || py < 0 || px >= first.Width || py >= first.Height)
                 {
-                    continue;
+                    return null;
                 }
 
-                all++;
-                agree += Math.Abs(first.Pixels[(ay * first.Width) + ax] - now.Pixels[(by * now.Width) + bx]) <= 10 ? 1 : 0;
+                marked.Add((px, py, first.Pixels[(py * first.Width) + px]));
             }
         }
 
-        return all == 0 || agree >= all * 0.95;
+        var background = marked.GroupBy(m => m.Value).MaxBy(g => g.Count())!.Key;
+        marked.RemoveAll(m => Math.Abs(m.Value - background) < 30);
+        var (minX, maxX) = ((int)offset.X + (int)centre.X - inside, (int)offset.X + (int)centre.X + inside);
+        var (minY, maxY) = ((int)offset.Y + (int)centre.Y - inside, (int)offset.Y + (int)centre.Y + inside);
+        if (marked.Count < 40 || minX < 0 || minY < 0 || maxX >= now.Width || maxY >= now.Height)
+        {
+            return null;
+        }
+
+        double Alike(int off) => marked.Count(m =>
+        {
+            var (x, y) = (m.X + (int)offset.X, m.Y + (int)offset.Y + off);
+            return y >= 0 && y < now.Height && Math.Abs(now.Pixels[(y * now.Width) + x] - m.Value) <= 25;
+        }) / (double)marked.Count;
+
+        var best = Enumerable.Range(-reach, (reach * 2) + 1).OrderBy(Math.Abs).MaxBy(Alike);
+        return new(offset, Alike(best) >= 0.7 ? best : null, Alike(best));
+    }
+
+    /// <summary>
+    /// Waits until the pointer rests for two seconds on another window than the one this was started from, so that
+    /// the person has all the time they need to switch.
+    /// </summary>
+    private static (HWND Window, Point Pointer) WaitForPointerToRest()
+    {
+        Console.WriteLine("Now switch to your page and rest the pointer on a word. The circle appears after 2 seconds of rest.");
+        var startedFrom = PInvoke.GetAncestor(PInvoke.GetForegroundWindow(), GET_ANCESTOR_FLAGS.GA_ROOT);
+        var (waiting, resting) = (Stopwatch.StartNew(), Stopwatch.StartNew());
+        var last = default(Point);
+        while (waiting.Elapsed < TimeSpan.FromMinutes(1))
+        {
+            Thread.Sleep(50);
+            PInvoke.GetCursorPos(out Point pointer);
+            var window = PInvoke.GetAncestor(PInvoke.WindowFromPoint(pointer), GET_ANCESTOR_FLAGS.GA_ROOT);
+            if (window == startedFrom || window != PInvoke.GetForegroundWindow() || Math.Abs(pointer.X - last.X) + Math.Abs(pointer.Y - last.Y) > 2)
+            {
+                (last, resting) = (pointer, Stopwatch.StartNew());
+            }
+            else if (resting.Elapsed > TimeSpan.FromSeconds(2))
+            {
+                return (window, pointer);
+            }
+        }
+
+        return default;
+    }
+
+    private static unsafe string ProgramOf(HWND window)
+    {
+        uint id;
+        _ = PInvoke.GetWindowThreadProcessId(window, &id);
+        using var program = Process.GetProcessById((int)id);
+        return program.ProcessName;
     }
 
     private static unsafe RectD WindowBounds(HWND window)

@@ -27,8 +27,10 @@ switch (args)
     case ["make-picture", var path]:
         PictureFile.Save(path, PlantCell.Width, PlantCell.Height, PlantCell.Draw);
         return 0;
-    case ["speech", "--record", .. var names] when names.Length > 0:
-        return SpeechProof.Record(names);
+    case ["speech", "--record"]:
+        return await SpeechProof.Record(again: false);
+    case ["speech", "--judge"]:
+        return await SpeechProof.Record(again: true);
     case ["speech"]:
         return await SpeechProof.Compare();
     case ["ask", var model]:
@@ -51,7 +53,8 @@ switch (args)
               draw                       Draw one of each screen command, for a person to judge (35 s)
               draw --file <png> <s>      The same drawing after <s> seconds, into a picture file
               make-picture <png>         Draw the plant cell used by the ask proof
-              speech --record <name>...  Record 5 seconds from the microphone for each name
+              speech --record            Record five questions, and ask the person whether they were heard right
+              speech --judge             Ask the same about the recordings that exist
               speech                     Read every recording with both speech models, timed
               ask <model>                Ask Claude Code the recorded questions about the plant cell, timed
               ask <model> --typed        The same with typed questions, without speech recognition

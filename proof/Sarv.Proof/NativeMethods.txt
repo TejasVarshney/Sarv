@@ -44,3 +44,4 @@ GetCursorPos
 DwmGetWindowAttribute
 CreateCompatibleBitmap
 DestroyWindow
+GetWindowThreadProcessId
