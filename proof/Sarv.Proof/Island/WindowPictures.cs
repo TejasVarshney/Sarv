@@ -1,0 +1,76 @@
+using System.Globalization;
+using Sarv.Windows;
+
+namespace Sarv.Proof.Island;
+
+/// <summary>Pictures of the settings and the first start, for a person to look at.</summary>
+internal static class WindowPictures
+{
+    private static readonly (string Name, string[] Orders)[] All =
+    [
+        ("settings-ai", ["page Ai"]),
+        ("settings-ai-api", ["age Under13", "page Ai"]),
+        ("settings-ai-key", ["key", "page Ai"]),
+        ("settings-learning", ["age Adult", "page Learning"]),
+        ("settings-voice", ["page Voice"]),
+        ("settings-voice-no-hindi", ["no-hindi", "page Voice"]),
+        ("settings-voice-end", ["end"]),
+        ("settings-shortcut", ["page Shortcut"]),
+        ("settings-look", ["pen #1F86E0", "page Look"]),
+        ("settings-privacy", ["page Privacy"]),
+        ("settings-privacy-delete", ["ask-to-delete"]),
+        ("first-1-who", ["pen #FF3B6B", "age NotAsked", "card Who"]),
+        ("first-1-who-child", ["age Under13", "card Who"]),
+        ("first-2-level", ["age Adult", "card Level"]),
+        ("first-3-ai", ["card Ai"]),
+        ("first-4-microphone", ["card Microphone"]),
+        ("first-5-keys", ["card Shortcut"]),
+        ("first-5-keys-held", ["hold"]),
+        ("first-6-ready", ["card Ready"]),
+    ];
+
+    public static int Run()
+    {
+        var report = new Report();
+        var monitor = Monitors.All().Single(m => m.IsPrimary);
+        var folder = Pictures.Folder("windows");
+        foreach (var theme in new[] { "light", "dark" })
+        {
+            using var back = new BackWindow.Remote();
+            using var app = new RemoteWindows();
+            Thread.Sleep(300);
+            app.Ask($"theme {theme}");
+            var window = (nint)0;
+            foreach (var (name, orders) in All)
+            {
+                foreach (var order in orders)
+                {
+                    if (app.Ask(order) is var answer && nint.TryParse(answer, CultureInfo.InvariantCulture, out var opened))
+                    {
+                        window = opened;
+                    }
+                }
+
+                // The window comes up with a movement of Windows' own.
+                Thread.Sleep(550);
+                var isSaved = Pictures.SaveWindow(Path.Combine(folder, $"{theme}-{name}.png"), back.Handle, window, monitor);
+                if (!isSaved)
+                {
+                    Thread.Sleep(4000);
+                    isSaved = Pictures.SaveWindow(Path.Combine(folder, $"{theme}-{name}.png"), back.Handle, window, monitor);
+                }
+
+                report.Check($"{theme} {name}", isSaved, isSaved ? "saved" : "another window was in the way");
+            }
+        }
+
+        Report.Info("folder", folder);
+        return report.ExitCode;
+    }
+
+    private sealed class RemoteWindows : RemoteSarv
+    {
+        public RemoteWindows()
+            : base("--test-windows", "--obey") => Answer();
+    }
+}

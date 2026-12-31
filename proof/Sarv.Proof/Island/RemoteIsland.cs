@@ -1,0 +1,81 @@
+using System.Diagnostics;
+using System.Globalization;
+using Sarv.Core.Geometry;
+
+namespace Sarv.Proof.Island;
+
+/// <summary>The app, started as a program of its own that obeys lines. See Orders in Sarv.Shell.</summary>
+internal class RemoteSarv : IDisposable
+{
+    private readonly Process _process;
+    private readonly System.Text.StringBuilder _complaints = new();
+
+    public RemoteSarv(params string[] words)
+    {
+        Report.Info("program", $"{Program}, built {File.GetLastWriteTime(Program):HH:mm:ss}");
+        _process = Process.Start(new ProcessStartInfo(Program, words)
+        {
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false,
+            StandardInputEncoding = new System.Text.UTF8Encoding(false), StandardOutputEncoding = System.Text.Encoding.UTF8,
+        })!;
+        _process.ErrorDataReceived += (_, e) => _complaints.AppendLine(e.Data);
+        _process.BeginErrorReadLine();
+    }
+
+    public static string Program { get; } = Path.GetFullPath(Path.Combine(
+        AppContext.BaseDirectory, "..", "..", "Sarv.Shell", $"{Path.GetFileName(AppContext.BaseDirectory.TrimEnd('\\'))}_win-x64", "Sarv.exe"));
+
+    /// <summary>What it wrote as errors.</summary>
+    public string Complaints => _complaints.ToString().Trim();
+
+    public Process Process => _process;
+
+    public int ProcessId => _process.Id;
+
+    public string Ask(string order)
+    {
+        _process.StandardInput.WriteLine(order);
+        return Answer();
+    }
+
+    public void Tell(string order) => _process.StandardInput.WriteLine(order);
+
+    protected string Answer()
+    {
+        var line = _process.StandardOutput.ReadLineAsync();
+        if (line.Wait(20_000) && line.Result is { } text)
+        {
+            return text;
+        }
+
+        Thread.Sleep(300);
+        throw new InvalidOperationException($"The app does not answer; it {(_process.HasExited ? $"ended with 0x{_process.ExitCode:X8}" : "still runs")}. {_complaints}");
+    }
+
+    public void Dispose()
+    {
+        _process.StandardInput.Close();
+        if (!_process.WaitForExit(3000))
+        {
+            _process.Kill();
+        }
+
+        _process.Dispose();
+    }
+}
+
+/// <summary>The app with only its island, or with the demo.</summary>
+internal sealed class RemoteIsland : RemoteSarv
+{
+    public RemoteIsland(params string[] more)
+        : base(more is ["--demo", ..] ? more : ["--test-island", .. more]) => Handle = nint.Parse(Answer(), CultureInfo.InvariantCulture);
+
+    public nint Handle { get; }
+
+    /// <summary>The pill as it is now, in screen pixels, and the radius of its corners.</summary>
+    public (RectD Place, double Corner) Where()
+    {
+        var n = Ask("where").Split(' ').Select(w => double.Parse(w, CultureInfo.InvariantCulture)).ToArray();
+        return (new(n[0], n[1], n[2], n[3]), n[4]);
+    }
+}

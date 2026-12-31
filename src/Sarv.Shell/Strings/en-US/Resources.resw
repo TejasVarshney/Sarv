@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Listening" xml:space="preserve"><value>Listening</value></data>
+  <data name="Thinking" xml:space="preserve"><value>Thinking</value></data>
+  <data name="StillThinking" xml:space="preserve"><value>Still thinking</value></data>
+  <data name="Drawing" xml:space="preserve"><value>Drawing</value></data>
+  <data name="NothingHeard" xml:space="preserve"><value>I didn't catch that</value></data>
+  <data name="NoMicrophone" xml:space="preserve"><value>No microphone found</value></data>
+  <data name="MicrophoneBlocked" xml:space="preserve"><value>Windows is blocking the microphone</value></data>
+  <data name="MicrophoneInUse" xml:space="preserve"><value>Another app is using the microphone</value></data>
+  <data name="SpeechModelMissing" xml:space="preserve"><value>Speech isn't set up yet</value></data>
+  <data name="ScreenUnavailable" xml:space="preserve"><value>I can't see the screen right now</value></data>
+  <data name="NotConnected" xml:space="preserve"><value>Your AI isn't connected</value></data>
+  <data name="Offline" xml:space="preserve"><value>No internet connection</value></data>
+  <data name="UsageLimit" xml:space="preserve"><value>Your AI's usage limit is reached</value></data>
+  <data name="Refused" xml:space="preserve"><value>The AI won't answer this one</value></data>
+  <data name="CutShort" xml:space="preserve"><value>The answer stopped halfway</value></data>
+  <data name="NothingUsable" xml:space="preserve"><value>That answer didn't come out right</value></data>
+  <data name="TooSlow" xml:space="preserve"><value>This is taking too long</value></data>
+  <data name="Unknown" xml:space="preserve"><value>Something went wrong</value></data>
+  <data name="Clear" xml:space="preserve"><value>Clear</value></data>
+  <data name="Undo" xml:space="preserve"><value>Undo</value></data>
+  <data name="Hide" xml:space="preserve"><value>Hide</value></data>
+  <data name="Show" xml:space="preserve"><value>Show</value></data>
+  <data name="Save" xml:space="preserve"><value>Save</value></data>
+  <data name="Stop" xml:space="preserve"><value>Stop</value></data>
+  <data name="Settings" xml:space="preserve"><value>Settings</value></data>
+  <data name="Retry" xml:space="preserve"><value>Retry</value></data>
+  <data name="Continue" xml:space="preserve"><value>Continue</value></data>
+  <data name="Connect" xml:space="preserve"><value>Connect</value></data>
+  <data name="SwitchAi" xml:space="preserve"><value>Switch AI</value></data>
+  <data name="AllowMicrophone" xml:space="preserve"><value>How to allow it</value></data>
+  <data name="SetUpSpeech" xml:space="preserve"><value>Set up</value></data>
+  <data name="More" xml:space="preserve"><value>More</value></data>
+  <data name="Dismiss" xml:space="preserve"><value>Close</value></data>
+  <data name="AskAnything" xml:space="preserve"><value>Ask anything…</value></data>
+  <data name="PenPink" xml:space="preserve"><value>Pink</value></data>
+  <data name="PenOrange" xml:space="preserve"><value>Orange</value></data>
+  <data name="PenGold" xml:space="preserve"><value>Gold</value></data>
+  <data name="PenGreen" xml:space="preserve"><value>Green</value></data>
+  <data name="PenBlue" xml:space="preserve"><value>Blue</value></data>
+  <data name="PenViolet" xml:space="preserve"><value>Violet</value></data>
+  <data name="NotSaved" xml:space="preserve"><value>This change could not be saved. {0}</value></data>
+  <data name="YourAi" xml:space="preserve"><value>your AI</value></data>
+  <data name="WhatIsSent" xml:space="preserve"><value>When you hold the key or send a typed question, {0} gets a picture of the screen under your pointer, your question as text, your level, what is already drawn, and which part of the last answer you heard. Password fields are blacked out first. The Test button sends a small built-in picture. Nothing is sent at any other time.</value></data>
+  <data name="AiReady" xml:space="preserve"><value>Ready</value></data>
+  <data name="AiChecking" xml:space="preserve"><value>Checking…</value></data>
+  <data name="AiNotReachable" xml:space="preserve"><value>It can't be reached right now. {0}</value></data>
+  <data name="ClaudeCodeMissing" xml:space="preserve"><value>Claude Code isn't on this PC. Install it from claude.com/claude-code, sign in there, then check again.</value></data>
+  <data name="ClaudeCodeSignedOut" xml:space="preserve"><value>Not signed in. Open Claude Code, sign in there, then check again.</value></data>
+  <data name="CodexMissing" xml:space="preserve"><value>Codex isn't on this PC. Install it from openai.com/codex, sign in there, then check again.</value></data>
+  <data name="CodexSignedOut" xml:space="preserve"><value>Not signed in. Open Codex, sign in there, then check again.</value></data>
+  <data name="ApiKeyMissing" xml:space="preserve"><value>Needs a key from console.anthropic.com. Paste it below.</value></data>
+  <data name="TestGood" xml:space="preserve"><value>It works and draws in the right place. First words after {0} s.</value></data>
+  <data name="TestDrawsBadly" xml:space="preserve"><value>It works, but it didn't circle the right thing. Another model may draw better. First words after {0} s.</value></data>
+  <data name="TestFailed" xml:space="preserve"><value>It didn't work. {0}</value></data>
+  <data name="PageAi" xml:space="preserve"><value>AI</value></data>
+  <data name="PageLearning" xml:space="preserve"><value>Learning</value></data>
+  <data name="PageVoice" xml:space="preserve"><value>Voice</value></data>
+  <data name="PageShortcut" xml:space="preserve"><value>Shortcut</value></data>
+  <data name="PageLook" xml:space="preserve"><value>Look</value></data>
+  <data name="PagePrivacy" xml:space="preserve"><value>Privacy</value></data>
+  <data name="WhichAi" xml:space="preserve"><value>AI that answers your questions</value></data>
+  <data name="WhichAiForAge" xml:space="preserve"><value>For this age, only these AIs are allowed by their providers.</value></data>
+  <data name="NoAiYet" xml:space="preserve"><value>First say who will use Sarv, on the Learning page. That decides which AIs are allowed.</value></data>
+  <data name="CheckAgain" xml:space="preserve"><value>Check again</value></data>
+  <data name="Model" xml:space="preserve"><value>Model</value></data>
+  <data name="TryTheAi" xml:space="preserve"><value>Test</value></data>
+  <data name="Trying" xml:space="preserve"><value>Testing…</value></data>
+  <data name="TryHelp" xml:space="preserve"><value>Asks the AI about a small built-in picture. This uses a little of your plan or credit.</value></data>
+  <data name="KeyBox" xml:space="preserve"><value>Anthropic API key</value></data>
+  <data name="KeyStored" xml:space="preserve"><value>A key is stored in Windows' password store. It is not shown again.</value></data>
+  <data name="KeyHelp" xml:space="preserve"><value>It is kept in Windows' password store, never in a file.</value></data>
+  <data name="SaveKey" xml:space="preserve"><value>Save key</value></data>
+  <data name="RemoveKey" xml:space="preserve"><value>Remove key</value></data>
+  <data name="WhoUsesIt" xml:space="preserve"><value>Who will use Sarv?</value></data>
+  <data name="Under13" xml:space="preserve"><value>A child under 13</value></data>
+  <data name="From13To17" xml:space="preserve"><value>Someone from 13 to 17</value></data>
+  <data name="Adult" xml:space="preserve"><value>An adult, 18 or over</value></data>
+  <data name="WhoHelp" xml:space="preserve"><value>This decides which AIs are allowed. The age is never sent to an AI.</value></data>
+  <data name="AdultShouldSetUp" xml:space="preserve"><value>An adult should set Sarv up, because the AI needs their account or key.</value></data>
+  <data name="WhichLevel" xml:space="preserve"><value>Level</value></data>
+  <data name="Grade" xml:space="preserve"><value>Grade {0}</value></data>
+  <data name="College" xml:space="preserve"><value>College</value></data>
+  <data name="PhD" xml:space="preserve"><value>PhD</value></data>
+  <data name="LevelHelp" xml:space="preserve"><value>Explanations are made for this level. The AI is told the level.</value></data>
+  <data name="WhichLanguage" xml:space="preserve"><value>Answers in</value></data>
+  <data name="LanguageAsAsked" xml:space="preserve"><value>The language I ask in</value></data>
+  <data name="LanguageEnglish" xml:space="preserve"><value>English</value></data>
+  <data name="LanguageHindi" xml:space="preserve"><value>Hindi</value></data>
+  <data name="Microphone" xml:space="preserve"><value>Microphone</value></data>
+  <data name="MicrophoneOfWindows" xml:space="preserve"><value>The one Windows uses</value></data>
+  <data name="MicrophoneTry" xml:space="preserve"><value>Try it</value></data>
+  <data name="MicrophoneStop" xml:space="preserve"><value>Stop</value></data>
+  <data name="MicrophoneSay" xml:space="preserve"><value>Say something. The bar moves with your voice.</value></data>
+  <data name="MicrophoneLevel" xml:space="preserve"><value>How loud you are</value></data>
+  <data name="MicrophoneHelp" xml:space="preserve"><value>If Windows blocks the microphone, switch it on under Microphone access and Let desktop apps access your microphone.</value></data>
+  <data name="OpenMicrophonePage" xml:space="preserve"><value>Open Windows' microphone settings</value></data>
+  <data name="SpeechModelChoice" xml:space="preserve"><value>How well it hears</value></data>
+  <data name="SpeechExact" xml:space="preserve"><value>Exact, 574 MB. Best for Hindi. Quick only with a graphics card.</value></data>
+  <data name="SpeechFast" xml:space="preserve"><value>Fast, 190 MB. Weak at Hindi.</value></data>
+  <data name="EnglishVoice" xml:space="preserve"><value>English voice</value></data>
+  <data name="HindiVoice" xml:space="preserve"><value>Hindi voice</value></data>
+  <data name="BestVoice" xml:space="preserve"><value>The best one installed</value></data>
+  <data name="NoHindiVoice" xml:space="preserve"><value>Windows has no Hindi voice yet, so Hindi answers are shown but not spoken. In Windows' speech settings, choose Add voices, then Hindi.</value></data>
+  <data name="OpenSpeechPage" xml:space="preserve"><value>Open Windows' speech settings</value></data>
+  <data name="Speed" xml:space="preserve"><value>Speed</value></data>
+  <data name="Mute" xml:space="preserve"><value>Don't speak</value></data>
+  <data name="Captions" xml:space="preserve"><value>Show what is said on the island</value></data>
+  <data name="CaptionsHelp" xml:space="preserve"><value>Sentences without sound are always shown.</value></data>
+  <data name="HoldToTalk" xml:space="preserve"><value>Hold these keys to talk</value></data>
+  <data name="CtrlAlt" xml:space="preserve"><value>Ctrl + Alt</value></data>
+  <data name="CtrlShift" xml:space="preserve"><value>Ctrl + Shift</value></data>
+  <data name="CtrlWin" xml:space="preserve"><value>Ctrl + Windows key</value></data>
+  <data name="HoldToTalkHelp" xml:space="preserve"><value>Let go to send your question. Esc stops an answer.</value></data>
+  <data name="CopilotKey" xml:space="preserve"><value>Copilot key</value></data>
+  <data name="CopilotKeyLater" xml:space="preserve"><value>Comes later.</value></data>
+  <data name="StartWithWindows" xml:space="preserve"><value>Start with Windows</value></data>
+  <data name="PenColour" xml:space="preserve"><value>Pen colour</value></data>
+  <data name="PenColourHelp" xml:space="preserve"><value>The colour Sarv draws and writes with on your screen.</value></data>
+  <data name="WhatIsSentTitle" xml:space="preserve"><value>What is sent</value></data>
+  <data name="SavedFiles" xml:space="preserve"><value>Saved drawings</value></data>
+  <data name="SavedFilesHelp" xml:space="preserve"><value>Drawings you save go to {0}. They stay on this PC.</value></data>
+  <data name="OpenFolder" xml:space="preserve"><value>Open folder</value></data>
+  <data name="DeleteAll" xml:space="preserve"><value>Delete everything</value></data>
+  <data name="DeleteAllHelp" xml:space="preserve"><value>Removes your settings, the stored key, speech files and the log from this PC. Sarv then starts as on the first day.</value></data>
+  <data name="DeleteAllAsk" xml:space="preserve"><value>Delete everything Sarv stored?</value></data>
+  <data name="DeleteAllAskHelp" xml:space="preserve"><value>This can't be undone.</value></data>
+  <data name="DeleteDrawingsToo" xml:space="preserve"><value>Also delete my saved drawings ({0})</value></data>
+  <data name="DeleteNow" xml:space="preserve"><value>Delete</value></data>
+  <data name="Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="NotDeleted" xml:space="preserve"><value>Everything else is gone, but these are still there because another program or Windows holds them: {0}</value></data>
+  <data name="On" xml:space="preserve"><value>On</value></data>
+  <data name="Off" xml:space="preserve"><value>Off</value></data>
+  <data name="StepWho" xml:space="preserve"><value>Who</value></data>
+  <data name="StepLevel" xml:space="preserve"><value>Level</value></data>
+  <data name="StepAi" xml:space="preserve"><value>AI</value></data>
+  <data name="StepMicrophone" xml:space="preserve"><value>Microphone</value></data>
+  <data name="StepShortcut" xml:space="preserve"><value>Keys</value></data>
+  <data name="StepReady" xml:space="preserve"><value>Ready</value></data>
+  <data name="CardWho" xml:space="preserve"><value>Who will use Sarv?</value></data>
+  <data name="CardLevel" xml:space="preserve"><value>What are you learning?</value></data>
+  <data name="CardAi" xml:space="preserve"><value>Which AI should answer?</value></data>
+  <data name="CardMicrophone" xml:space="preserve"><value>Can Sarv hear you?</value></data>
+  <data name="CardShortcut" xml:space="preserve"><value>Hold the keys and speak</value></data>
+  <data name="CardReady" xml:space="preserve"><value>Sarv is ready</value></data>
+  <data name="TryTheKeys" xml:space="preserve"><value>Try it now: hold {0}, say something, and let go. Nothing is sent while you try.</value></data>
+  <data name="KeysHeld" xml:space="preserve"><value>That's it. Sarv listens while you hold.</value></data>
+  <data name="KeysWork" xml:space="preserve"><value>It works. Let go sends your question.</value></data>
+  <data name="ReadyHelp" xml:space="preserve"><value>Hold {0} and ask about anything on your screen. Sarv answers aloud and draws on it.</value></data>
+  <data name="ReadyWhere" xml:space="preserve"><value>The small pill at the top of the screen shows what Sarv is doing. Click it to type instead.</value></data>
+  <data name="Next" xml:space="preserve"><value>Next</value></data>
+  <data name="Back" xml:space="preserve"><value>Back</value></data>
+  <data name="Finish" xml:space="preserve"><value>Start learning</value></data>
+  <data name="TrayOpen" xml:space="preserve"><value>Open</value></data>
+  <data name="TrayPause" xml:space="preserve"><value>Pause</value></data>
+  <data name="TrayQuit" xml:space="preserve"><value>Quit</value></data>
+  <data name="TrayName" xml:space="preserve"><value>Sarv</value></data>
+  <data name="TrayPaused" xml:space="preserve"><value>Sarv, paused</value></data>
+  <data name="SettingsHeld" xml:space="preserve"><value>Another program is using Sarv's settings file, so Sarv can't start yet. Close that program or wait a moment, then try again.</value></data>
+  <data name="SettingsHeldTitle" xml:space="preserve"><value>Sarv</value></data>
+  <data name="KeyNotSaved" xml:space="preserve"><value>Windows did not store the key. Try again.</value></data>
+  <data name="KeyNotRemoved" xml:space="preserve"><value>Windows did not remove the key. Try again, or remove it in Windows' Credential Manager.</value></data>
+  <data name="CannotStart" xml:space="preserve"><value>Sarv could not start. Start it again. If that does not help, restart the PC.</value></data>
+</root>
