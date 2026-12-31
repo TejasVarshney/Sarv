@@ -23,17 +23,17 @@ public sealed record TeacherParts(
 /// </summary>
 public sealed class Teacher : IAsyncDisposable
 {
-    private const string GoOn = "Please go on from where you stopped.";
-
     private static readonly TimeSpan StillThinkingAfter = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan TooSlowAfter = TimeSpan.FromSeconds(45);
-    private static readonly TimeSpan MicrophoneOpensWithin = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan MicrophoneLimit = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan ClosingLimit = TimeSpan.FromSeconds(3);
 
     private readonly TeacherParts _parts;
     private readonly Channel<Action> _inbox = Channel.CreateUnbounded<Action>(new() { SingleReader = true });
     private readonly Task _loop;
     private Turn? _turn;
-    private string? _lastQuestion;
+    private (string Text, bool GoesOn)? _lastQuestion;
+    private IReadOnlyList<string> _heardLast = [];
     private volatile TeacherView _view = new(TeacherState.Idle);
 
     // The tutor takes one question at a time, and needs a moment to stop an answer.
@@ -61,7 +61,7 @@ public sealed class Teacher : IAsyncDisposable
     /// <summary>Raised in order, on the teacher's own thread.</summary>
     public event Action<TeacherView>? Changed;
 
-    /// <summary>How loud the student is, from 0 to 1, while listening.</summary>
+    /// <summary>How loud the student is, from 0 to 1, while listening. Comes on the thread that records.</summary>
     public event Action<float>? Level;
 
     /// <summary>The student wants to type, or has to, because the microphone cannot be used.</summary>
@@ -71,7 +71,7 @@ public sealed class Teacher : IAsyncDisposable
     {
         if (!string.IsNullOrWhiteSpace(typed))
         {
-            Post(() => Begin(typed.Trim()));
+            Post(() => Begin(typed.Trim(), goesOn: false));
         }
     }
 
@@ -83,11 +83,18 @@ public sealed class Teacher : IAsyncDisposable
     {
         if (_lastQuestion is { } question)
         {
-            Begin(question);
+            Begin(question.Text, question.GoesOn);
         }
     });
 
-    public void Continue() => Post(() => Begin(GoOn));
+    /// <summary>Asks for the rest of an answer that stopped halfway.</summary>
+    public void Continue() => Post(() =>
+    {
+        if (_lastQuestion is { } question)
+        {
+            Begin(question.Text, goesOn: true);
+        }
+    });
 
     /// <summary>Removes all drawings, and stops an answer that is still coming.</summary>
     public void Clear() => Post(ClearNow);
@@ -102,7 +109,14 @@ public sealed class Teacher : IAsyncDisposable
         Post(EndTurn);
         _inbox.Writer.TryComplete();
         await _loop;
-        await _working;
+        try
+        {
+            await _working.WaitAsync(ClosingLimit, _parts.Time);
+        }
+        catch (TimeoutException)
+        {
+            Trace.TraceError("A part did not stop in time while closing.");
+        }
     }
 
     private void Post(Action action) => _inbox.Writer.TryWrite(() => Guarded(action));
@@ -116,8 +130,8 @@ public sealed class Teacher : IAsyncDisposable
         }
     });
 
-    /// <summary>A fault in someone's event handler must not end the loop.</summary>
-    private static void Guarded(Action action)
+    /// <summary>A fault in another part must not end the loop, or keep the teacher from finishing what it was doing.</summary>
+    internal static void Guarded(Action action)
     {
         try
         {
@@ -158,7 +172,7 @@ public sealed class Teacher : IAsyncDisposable
                 });
                 break;
             case TalkKeyEvent.Tapped:
-                Post(() => TextBoxWanted?.Invoke());
+                Post(WantTextBox);
                 break;
         }
     }
@@ -166,7 +180,7 @@ public sealed class Teacher : IAsyncDisposable
     private void GetReady()
     {
         // Whatever is wrong here comes up again, and is said, when the question is asked.
-        _parts.Screen.Prepare();
+        Guarded(_parts.Screen.Prepare);
         Forget(() => _parts.Recognizer.WarmUpAsync(default));
         Forget(() => _parts.Tutor.PrepareAsync(default));
 
@@ -195,17 +209,18 @@ public sealed class Teacher : IAsyncDisposable
 
     private async Task<IRecording> OpenMicrophoneAsync(Turn turn)
     {
-        var opening = _parts.Microphone.StartAsync(_parts.Settings.Current.MicrophoneId, turn.Token);
+        // On a thread of its own, because a driver may hold up the call itself.
+        var opening = Task.Run(() => _parts.Microphone.StartAsync(_parts.Settings.Current.MicrophoneId, turn.Token));
         IRecording recording;
         try
         {
-            recording = await opening.WaitAsync(MicrophoneOpensWithin, _parts.Time, turn.Token);
+            recording = await opening.WaitAsync(MicrophoneLimit, _parts.Time, turn.Token);
         }
         catch (Exception e) when (e is TimeoutException or OperationCanceledException)
         {
             // It may still open. Then it must not stay on.
             _ = opening.ContinueWith(
-                late => late.Result.DisposeAsync().AsTask(),
+                late => TurnOffAsync(late.Result),
                 CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
             throw e is TimeoutException ? new MicrophoneUnavailableException(MicrophoneProblem.NoneConnected, e) : e;
         }
@@ -217,11 +232,23 @@ public sealed class Teacher : IAsyncDisposable
                 Level?.Invoke(loud);
             }
         };
-        turn.WhenOver(() => _ = recording.DisposeAsync().AsTask());
+        turn.WhenOver(() => _ = TurnOffAsync(recording));
         return recording;
     }
 
-    private void Begin(string question)
+    private static async Task TurnOffAsync(IRecording recording)
+    {
+        try
+        {
+            await recording.DisposeAsync();
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            Trace.TraceError($"The microphone could not be turned off: {e}");
+        }
+    }
+
+    private void Begin(string question, bool goesOn)
     {
         var turn = NewTurn();
         Think(turn, async () =>
@@ -232,8 +259,16 @@ public sealed class Teacher : IAsyncDisposable
                 return null;
             }
 
-            return await AnswerAsync(turn, question, await _parts.Screen.TakeAsync(turn.Token));
+            Remember(turn, question, goesOn);
+            return await AnswerAsync(turn, question, goesOn, await _parts.Screen.TakeAsync(turn.Token));
         });
+    }
+
+    /// <summary>From here on, Retry asks this again, whatever goes wrong next.</summary>
+    private void Remember(Turn turn, string question, bool goesOn)
+    {
+        turn.Question = question;
+        Post(turn, () => _lastQuestion = (question, goesOn));
     }
 
     private void Think(Turn turn, Func<Task<TeacherView?>> work)
@@ -270,7 +305,7 @@ public sealed class Teacher : IAsyncDisposable
 
         if (turn.Answer is { } answer)
         {
-            _parts.Stage.End(answer);
+            Guarded(() => _parts.Stage.End(answer));
         }
 
         if (end is not null)
@@ -284,7 +319,7 @@ public sealed class Teacher : IAsyncDisposable
         // The picture comes first: it should show what the student saw when letting go.
         var taking = _parts.Screen.TakeAsync(turn.Token);
         _ = taking.ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
-        var samples = await (await sound).StopAsync();
+        var samples = await StopAsync(turn, await sound);
         var question = (await _parts.Recognizer.TranscribeAsync(samples, turn.Token)).Trim();
         if (question.Length == 0)
         {
@@ -297,14 +332,24 @@ public sealed class Teacher : IAsyncDisposable
             return null;
         }
 
-        turn.Question = question;
-        return await AnswerAsync(turn, question, await taking);
+        Remember(turn, question, goesOn: false);
+        return await AnswerAsync(turn, question, goesOn: false, await taking);
     }
 
-    private async Task<TeacherView?> AnswerAsync(Turn turn, string question, ScreenPicture picture)
+    private async Task<float[]> StopAsync(Turn turn, IRecording recording)
     {
-        turn.Question = question;
-        Post(turn, () => _lastQuestion = question);
+        try
+        {
+            return await Task.Run(recording.StopAsync).WaitAsync(MicrophoneLimit, _parts.Time, turn.Token);
+        }
+        catch (TimeoutException e)
+        {
+            throw new MicrophoneUnavailableException(MicrophoneProblem.Unknown, e);
+        }
+    }
+
+    private async Task<TeacherView?> AnswerAsync(Turn turn, string question, bool goesOn, ScreenPicture picture)
+    {
         var drawn = _parts.Stage.Items
             .Where(i => i.IsInSight && i.Command.IsOn(picture.Monitor))
             .Select(i => picture.Map.ToPicture(i.Command))
@@ -321,7 +366,7 @@ public sealed class Teacher : IAsyncDisposable
         });
 
         var arrived = Channel.CreateUnbounded<(ScriptCommand Command, Task<ISpokenSentence?>? Sound)>();
-        var reading = ReadAsync(turn, new(question, picture, drawn), arrived.Writer);
+        var reading = ReadAsync(turn, new(question, goesOn, picture, drawn, turn.HeardBefore), arrived.Writer);
         try
         {
             await PerformAsync(turn, answer, picture, arrived.Reader);
@@ -336,8 +381,7 @@ public sealed class Teacher : IAsyncDisposable
             await reading.ContinueWith(_ => { }, TaskScheduler.Default);
             while (arrived.Reader.TryRead(out var left))
             {
-                _ = left.Sound?.ContinueWith(
-                    s => s.Result?.Dispose(), CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
+                Discard(left.Sound);
             }
         }
 
@@ -398,7 +442,16 @@ public sealed class Teacher : IAsyncDisposable
             {
                 if (command is Say say)
                 {
-                    await sentence;
+                    try
+                    {
+                        await sentence;
+                    }
+                    catch
+                    {
+                        Discard(sound);
+                        throw;
+                    }
+
                     var begun = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                     sentence = SayAsync(turn, say.Text, sound!, begun);
                     await Task.WhenAny(begun.Task, sentence);
@@ -406,10 +459,7 @@ public sealed class Teacher : IAsyncDisposable
                 else if (command.Area() is not null && picture.Map.ToScreen(command) is { } placed)
                 {
                     placed = await SnapAsync(turn, answer, placed);
-                    Task? drawing = null;
-                    turn.Do(() => drawing = _parts.Stage.DrawAsync(answer, placed, turn.OverToken));
-                    MarkShown(turn);
-                    await drawing!;
+                    await DrawAsync(turn, answer, placed);
                 }
             }
         }
@@ -419,30 +469,70 @@ public sealed class Teacher : IAsyncDisposable
         }
     }
 
+    /// <summary>A drawing that fails is left out. The rest of the answer is still worth having.</summary>
+    private async Task DrawAsync(Turn turn, Guid answer, ScriptCommand placed)
+    {
+        try
+        {
+            Task? drawing = null;
+            turn.Do(() => drawing = _parts.Stage.DrawAsync(answer, placed, turn.OverToken));
+            MarkShown(turn);
+            await drawing!;
+        }
+        catch (Exception e) when (e is not (OutOfMemoryException or OperationCanceledException))
+        {
+            Trace.TraceError($"A drawing failed: {e}");
+        }
+    }
+
+    /// <summary>For a sentence that was prepared, but will not be played.</summary>
+    private static void Discard(Task<ISpokenSentence?>? sound) => _ = sound?.ContinueWith(
+        s => s.Result?.Dispose(), CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
+
     private async Task SayAsync(Turn turn, string text, Task<ISpokenSentence?> sound, TaskCompletionSource begun)
     {
-        using var spoken = await sound;
-        if (spoken is not null)
+        // The student may have changed the sound since the sentence was prepared.
+        using var spoken = await sound ?? await PrepareAsync(text, turn.OverToken);
+        if (spoken is not null && !_parts.Settings.Current.Muted)
         {
-            Task? playing = null;
-            turn.Do(() => playing = spoken.PlayAsync(Begun, turn.OverToken));
+            using var quiet = CancellationTokenSource.CreateLinkedTokenSource(turn.OverToken);
+            void BeQuiet(SarvSettings settings)
+            {
+                if (settings.Muted)
+                {
+                    Guarded(quiet.Cancel);
+                }
+            }
+
+            _parts.Settings.Changed += BeQuiet;
             try
             {
+                Task? playing = null;
+                turn.Do(() => playing = spoken.PlayAsync(() => Begun(isSpoken: true, spoken.Length), quiet.Token));
                 await playing!;
                 return;
+            }
+            catch (OperationCanceledException) when (!turn.IsOver)
+            {
+                // Muted in the middle: the sentence is shown instead.
             }
             catch (Exception e) when (e is not (OutOfMemoryException or OperationCanceledException))
             {
                 Trace.TraceWarning($"A sentence could not be played: {e.Message}");
             }
+            finally
+            {
+                _parts.Settings.Changed -= BeQuiet;
+            }
         }
 
-        Begun();
-        await Task.Delay(ReadingTime(text), _parts.Time, turn.OverToken);
+        var length = ReadingTime(text);
+        Begun(isSpoken: false, length);
+        await Task.Delay(length, _parts.Time, turn.OverToken);
 
-        void Begun()
+        void Begun(bool isSpoken, TimeSpan takes)
         {
-            turn.Caption = text;
+            turn.Hear(new(text, isSpoken, takes));
             MarkShown(turn);
             begun.TrySetResult();
         }
@@ -539,27 +629,43 @@ public sealed class Teacher : IAsyncDisposable
 
     private Turn NewTurn()
     {
-        _turn?.Finish();
-        return _turn = new Turn(_parts.Time);
+        Retire();
+        return _turn = new Turn(_parts.Time) { HeardBefore = _heardLast };
+    }
+
+    /// <summary>Ends the current turn, if there is one.</summary>
+    private void Retire()
+    {
+        if (_turn is not { } turn)
+        {
+            return;
+        }
+
+        turn.Finish();
+        _turn = null;
+        if (turn.Question is not null)
+        {
+            _heardLast = turn.Heard;
+        }
     }
 
     private void EndTurn()
     {
-        _turn?.Finish();
-        _turn = null;
+        Retire();
         Show(new(TeacherState.Idle));
     }
 
     private void End(Turn turn, TeacherView view)
     {
-        turn.Finish();
-        _turn = null;
+        Retire();
         Show(view);
         if (turn.Sound is { IsFaulted: true })
         {
-            TextBoxWanted?.Invoke();
+            WantTextBox();
         }
     }
+
+    private void WantTextBox() => Guarded(() => TextBoxWanted?.Invoke());
 
     private void Show(TeacherView view)
     {
@@ -570,7 +676,7 @@ public sealed class Teacher : IAsyncDisposable
 
         _view = view;
         _parts.Key.WatchEscape = view.State is TeacherState.Listening or TeacherState.Thinking or TeacherState.StillThinking or TeacherState.Answering;
-        Changed?.Invoke(view);
+        Guarded(() => Changed?.Invoke(view));
     }
 
     private static TeacherView ProblemFor(Exception fault, Turn turn)
@@ -596,6 +702,7 @@ public sealed class Teacher : IAsyncDisposable
             {
                 MicrophoneProblem.BlockedByWindows => TeacherProblem.MicrophoneBlocked,
                 MicrophoneProblem.NoneConnected => TeacherProblem.NoMicrophone,
+                MicrophoneProblem.InUse => TeacherProblem.MicrophoneInUse,
                 _ => TeacherProblem.Unknown,
             }, e.Message),
             _ => (TeacherProblem.Unknown, (string?)fault.Message),

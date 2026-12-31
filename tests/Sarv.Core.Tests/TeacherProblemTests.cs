@@ -56,7 +56,8 @@ public class TeacherProblemTests
         lesson.Tutor.Answers.Enqueue(new([new Say("Two.")]));
         lesson.Teacher.Continue();
         await lesson.RunUntilIdleAsync();
-        Assert.Equal("Please go on from where you stopped.", lesson.Tutor.Questions[1].Text);
+        Assert.Equal(("What?", true), (lesson.Tutor.Questions[1].Text, lesson.Tutor.Questions[1].GoesOn));
+        Assert.Equal(["One."], lesson.Tutor.Questions[1].HeardLast);
         Assert.Single(lesson.Tutor.Questions[1].AlreadyDrawn);
     }
 
@@ -130,7 +131,7 @@ public class TeacherProblemTests
     [Theory]
     [InlineData(MicrophoneProblem.BlockedByWindows, TeacherProblem.MicrophoneBlocked)]
     [InlineData(MicrophoneProblem.NoneConnected, TeacherProblem.NoMicrophone)]
-    [InlineData(MicrophoneProblem.InUse, TeacherProblem.Unknown)]
+    [InlineData(MicrophoneProblem.InUse, TeacherProblem.MicrophoneInUse)]
     public async Task A_microphone_that_cannot_be_used_opens_the_text_box(MicrophoneProblem reason, TeacherProblem problem)
     {
         await using var lesson = new Lesson();
@@ -165,15 +166,81 @@ public class TeacherProblemTests
         Assert.Equal(0, lesson.Log.Count("ask"));
     }
 
-    [Fact]
-    public async Task No_picture_of_the_screen_is_said()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task No_picture_of_the_screen_is_said_and_Retry_asks_the_same(bool spoken)
     {
         await using var lesson = new Lesson();
+        lesson.Teacher.Ask("Earlier");
+        await lesson.RunUntilIdleAsync();
         lesson.Screen.IsUnavailable = true;
-        await lesson.SpeakAsync();
+        if (spoken)
+        {
+            await lesson.SpeakAsync();
+        }
+        else
+        {
+            lesson.Teacher.Ask("What is this?");
+        }
+
         await lesson.UntilAsync(() => lesson.Teacher.View.Problem == TeacherProblem.ScreenUnavailable);
-        Assert.Equal(0, lesson.Log.Count("ask"));
+        Assert.Single(lesson.Tutor.Questions);
         Assert.True(lesson.Teacher.View.CanRetry);
+
+        lesson.Screen.IsUnavailable = false;
+        lesson.Teacher.Retry();
+        await lesson.UntilAsync(() => lesson.Tutor.Questions.Count == 2);
+        Assert.Equal("What is this?", lesson.Tutor.Questions[1].Text);
+    }
+
+    [Fact]
+    public async Task A_microphone_that_does_not_stop_is_a_problem()
+    {
+        await using var lesson = new Lesson();
+        lesson.Microphone.NeverStops = true;
+        await lesson.SpeakAsync();
+        await lesson.RunAsync(() => lesson.Teacher.View.State == TeacherState.Problem, step: 500);
+        Assert.Equal(TeacherProblem.Unknown, lesson.Teacher.View.Problem);
+        Assert.Equal(0, lesson.Microphone.OpenRecordings);
+    }
+
+    [Fact]
+    public async Task A_microphone_that_blocks_while_opening_holds_up_nothing()
+    {
+        await using var lesson = new Lesson();
+        (lesson.Microphone.OpensLateWhateverIsAsked, lesson.Microphone.OpenDelay) = (true, TimeSpan.FromSeconds(8));
+        await lesson.SpeakAsync(waitForMicrophone: false);
+        await lesson.UntilAsync(() => lesson.Log.IndexOf("microphone") >= 0);
+        await lesson.RunAsync(() => lesson.Teacher.View.Problem == TeacherProblem.NoMicrophone, step: 500);
+
+        lesson.Time.Advance(TimeSpan.FromSeconds(10));
+        await lesson.UntilAsync(() => lesson.Microphone.Latest is not null && lesson.Microphone.OpenRecordings == 0);
+    }
+
+    [Fact]
+    public async Task A_listener_that_fails_does_not_stop_the_lesson()
+    {
+        await using var lesson = new Lesson();
+        lesson.Teacher.Changed += _ => throw new InvalidOperationException("a fault in the island");
+        await lesson.SpeakAsync();
+        await lesson.RunUntilIdleAsync();
+        Assert.Equal(1, lesson.Log.Count("said"));
+        lesson.Teacher.Clear();
+        await lesson.UntilAsync(() => lesson.Log.IndexOf("clear") >= 0);
+    }
+
+    [Fact]
+    public void A_fault_while_stopping_still_turns_the_microphone_off()
+    {
+        var turn = new Turn(TimeProvider.System);
+        var isOff = false;
+        turn.OverToken.Register(() => throw new InvalidOperationException("the sound device is gone"));
+        turn.WhenOver(() => throw new InvalidOperationException("another fault"));
+        turn.WhenOver(() => isOff = true);
+        turn.Finish();
+        Assert.True(isOff);
+        Assert.True(turn.IsOver);
     }
 
     [Fact]

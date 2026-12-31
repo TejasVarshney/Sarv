@@ -85,7 +85,7 @@ public sealed class DrawingStage(IWindowTracker windows, Func<MonitorInfo, IFram
 
 | What happens | Result |
 |---|---|
-| Drawn on a window: the one that was under the shape's centre when the picture was taken, from the order and places noted in `Begin` | anchored to it; on the desktop, not anchored |
+| Drawn on a window: the one that was under the shape's centre when the picture was taken, from `ScreenPicture.Windows` | anchored to it; on the desktop, not anchored |
 | That window has moved since the picture | drawn where the window is now |
 | That window was closed or minimised since | not shown: `WindowClosed` or `WindowHidden` |
 | Window moves | moves by the same amount, in the next frame |

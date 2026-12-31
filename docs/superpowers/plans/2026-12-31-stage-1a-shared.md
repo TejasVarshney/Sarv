@@ -53,7 +53,7 @@ These hold for **every** stage 1 plan. The other plans refer here instead of rep
 
 *Where to find things, now that 1a is built*
 
-- The contracts are the code in `src/Sarv.Core`, not the listings below. They differ in small ways, for example `IDrawingStage.End` and `Remove`, and `ScriptPlacement.Area`.
+- The contracts are the code in `src/Sarv.Core`, not the listings below. They differ in small ways: `IDrawingStage.End` and `Remove`; `ScriptPlacement.Area`; `ScreenPicture.Windows`, the window places at the moment of the picture; `TutorQuestion.GoesOn` and `HeardLast`; `Caption` with `IsSpoken` and `Length`; `ISpokenSentence.Length`; `TeacherProblem.MicrophoneInUse`. Read the comments: they say what must return at once and what may be called while something else runs.
 - Tests that show windows, read the screen or use sound carry `[Collection(ScreenCollection.Name)]`; new test projects link `tests/Shared/ScreenCollection.cs` as `Sarv.Overlay.Tests` does. Proof commands say `UsesScreen: true`.
 - Tests that depend on time use `ManualTime` from `Sarv.Fakes`.
 

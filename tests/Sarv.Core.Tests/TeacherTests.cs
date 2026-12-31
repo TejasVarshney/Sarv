@@ -26,7 +26,7 @@ public class TeacherTests
         Assert.Equal(
             [TeacherState.Listening, TeacherState.Thinking, TeacherState.Answering, TeacherState.Idle],
             lesson.States);
-        Assert.Equal(["One.", "Two."], lesson.Views.Select(v => v.Caption).OfType<string>().Distinct());
+        Assert.Equal(["One.", "Two."], lesson.Views.Select(v => v.Caption?.Text).OfType<string>().Distinct());
 
         // Twice as large on the screen, and in this order.
         lesson.InOrder("microphone", "picture", "transcribe", "begin", "ask What is this?", "say One.", """draw {"circle":[200,200,40,20]""", "said One.", "say Two.", """draw {"box":[600,200,100,100]""", "said Two.", "end");
@@ -215,6 +215,8 @@ public class TeacherTests
     [InlineData(" Clear everything! ", true)]
     [InlineData("साफ करो।", true)]
     [InlineData("साफ़ करो", true)]
+    [InlineData("इसे साफ़ कर दो।", true)]
+    [InlineData("Clear the screen.", true)]
     [InlineData("मिटा दो", true)]
     [InlineData("सब मिटा दो", true)]
     [InlineData("Undo", false)]
@@ -281,8 +283,9 @@ public class TeacherTests
         lesson.Speaker.IsBroken = broken;
         lesson.Tutor.Answers.Enqueue(new([new Say(text), Nucleus]));
         lesson.Teacher.Ask("What?");
-        await lesson.UntilAsync(() => lesson.Teacher.View.Caption == text);
+        await lesson.UntilAsync(() => lesson.Teacher.View.Caption?.Text == text);
 
+        Assert.False(lesson.Teacher.View.Caption!.IsSpoken);
         await lesson.UntilAsync(() => lesson.Stage.HasDrawings);
         lesson.Time.Advance(TimeSpan.FromSeconds(1.4));
         await Lesson.SettleAsync();
@@ -290,5 +293,51 @@ public class TeacherTests
         lesson.Time.Advance(TimeSpan.FromSeconds(0.2));
         await lesson.UntilAsync(() => lesson.Teacher.View.State == TeacherState.Idle);
         Assert.Equal(0, lesson.Log.Count("say"));
+    }
+
+    [Fact]
+    public async Task Muting_halfway_silences_the_sentence_and_shows_the_rest()
+    {
+        await using var lesson = new Lesson();
+        lesson.Tutor.Answers.Enqueue(new([new Say("One."), new Say("Two."), new Say("Three.")]));
+        lesson.Teacher.Ask("What?");
+        await lesson.UntilAsync(() => lesson.Log.IndexOf("say One.") >= 0 && lesson.Log.IndexOf("prepare Three.") >= 0);
+        Assert.True(lesson.Teacher.View.Caption!.IsSpoken);
+
+        lesson.Settings.Save(lesson.Settings.Current with { Muted = true });
+        await lesson.UntilAsync(() => lesson.Log.IndexOf("silenced One.") >= 0 && lesson.Teacher.View.Caption is { Text: "One.", IsSpoken: false });
+        await lesson.RunAsync(() => lesson.Teacher.View.Caption?.Text == "Two.");
+        Assert.Equal(0, lesson.Log.Count("say Two."));
+
+        lesson.Settings.Save(lesson.Settings.Current with { Muted = false });
+        await lesson.RunUntilIdleAsync();
+        Assert.Equal(1, lesson.Log.Count("say Three."));
+        Assert.Equal(0, lesson.Speaker.OpenSentences);
+    }
+
+    [Fact]
+    public async Task Interrupting_leaves_no_sentence_in_memory_and_tells_what_was_heard()
+    {
+        await using var lesson = new Lesson();
+        await lesson.StartAnswerAsync();
+        await lesson.UntilAsync(() => lesson.Log.IndexOf("prepare Two.") >= 0);
+        lesson.Teacher.Stop();
+        await lesson.UntilAsync(() => lesson.Speaker.OpenSentences == 0);
+
+        lesson.Teacher.Ask("Next");
+        await lesson.UntilAsync(() => lesson.Tutor.Questions.Count == 2);
+        Assert.Empty(lesson.Tutor.Questions[0].HeardLast);
+        Assert.Equal(["One."], lesson.Tutor.Questions[1].HeardLast);
+    }
+
+    [Fact]
+    public async Task A_drawing_that_fails_does_not_end_the_answer()
+    {
+        await using var lesson = new Lesson();
+        lesson.Stage.FailOnce = true;
+        lesson.Tutor.Answers.Enqueue(new([new Say("One."), Nucleus, Wall]));
+        lesson.Teacher.Ask("What?");
+        await lesson.RunUntilIdleAsync();
+        Assert.IsType<Box>(Assert.Single(lesson.Stage.Items).Command);
     }
 }

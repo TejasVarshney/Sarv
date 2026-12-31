@@ -19,6 +19,7 @@ internal static class ScreenTurn
 
     internal static IDisposable Take(string who, string path, TimeSpan patience)
     {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var until = DateTime.UtcNow + patience;
         for (var told = false; ; told = true)
         {

@@ -65,14 +65,14 @@ The design warns that WinUI windows and see-through, never-focused ones do not c
 | Idle, drawings | Clear, Undo, Hide or Show, Save |
 | Listening | live waveform and "Listening" |
 | Thinking / StillThinking | "Thinking" / "Still thinking", and Stop |
-| Answering | the caption (two lines at most, then it follows the spoken part), Stop, and Clear |
+| Answering | the caption (two lines at most, then it moves along evenly over `Caption.Length`), Stop, and Clear |
 | Open by click or hover for 300 ms | "Ask anything…" box, Settings |
 | Problem | the message, and Retry, Continue, or the button to the right setting |
 | Full screen | a thin line until the key is held |
 
-Messages, exact: NothingHeard "I didn't catch that"; AiNotConnected and AiSignedOut "Your AI isn't connected" + Connect; Offline "No internet connection" + Retry; UsageLimit the provider's message + "Switch AI"; Refused "The AI won't answer this one"; CutShort "The answer stopped halfway" + Continue; NothingUsable "That answer didn't come out right" + Retry; TooSlow "This is taking too long" + Retry; NoMicrophone "No microphone found" + the text box; MicrophoneBlocked "Windows is blocking the microphone" + "How to allow it"; SpeechModelMissing "Speech isn't set up yet" + Set up; ScreenUnavailable "I can't see the screen right now" + Retry; Unknown "Something went wrong" + Retry, with the detail behind "More".
+Messages, exact: NothingHeard "I didn't catch that"; AiNotConnected and AiSignedOut "Your AI isn't connected" + Connect; Offline "No internet connection" + Retry; UsageLimit the provider's message + "Switch AI"; Refused "The AI won't answer this one"; CutShort "The answer stopped halfway" + Continue; NothingUsable "That answer didn't come out right" + Retry; TooSlow "This is taking too long" + Retry; NoMicrophone "No microphone found" + the text box; MicrophoneInUse "Another app is using the microphone" + the text box; MicrophoneBlocked "Windows is blocking the microphone" + "How to allow it"; SpeechModelMissing "Speech isn't set up yet" + Set up; ScreenUnavailable "I can't see the screen right now" + Retry; Unknown "Something went wrong" + Retry, with the detail behind "More".
 
-- [ ] Failing tests: one per row and message; `Problems_go_away_after_8_s_unless_they_have_a_button`; `Every_text_is_in_the_resource_file`; `Captions_off_shows_the_waveform_of_speaking_instead`. Implement, PASS with `dotnet test tests/Sarv.Shell.Tests -c Release`. Commit `feat: what the island shows`.
+- [ ] Failing tests: one per row and message; `Problems_go_away_after_8_s_unless_they_have_a_button`; `Every_text_is_in_the_resource_file`; `Captions_off_shows_the_waveform_of_speaking_instead`; `A_sentence_without_sound_is_always_shown` (`Caption.IsSpoken` is false, also with captions off). Implement, PASS with `dotnet test tests/Sarv.Shell.Tests -c Release`. Commit `feat: what the island shows`.
 
 ### Task 3: How the island looks and moves
 
@@ -112,6 +112,7 @@ The AI page uses `IAiChecks` from Core, with `FakeAiChecks` until part B.
 
 - First start asks, one card at a time: age band ("Who will use Sarv?"; under 18 says an adult should set it up), level, AI (with its state), microphone and shortcut try-out. It can be left and continued. Then `StartWithWindows` is on, and the last card says so with a switch.
 - The icon offers Open, Pause and Quit. Paused shows in the icon and stops the key.
+- If `SettingsFile` throws because another program holds the file, say so and offer to try again. Do not start with defaults.
 - A second copy tells the first to open the island, and ends.
 - The app writes a log of times and failures, without questions, answers, pictures or keys: `%LOCALAPPDATA%\Sarv\log.txt`, 1 MB at most.
 

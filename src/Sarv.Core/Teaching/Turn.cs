@@ -35,7 +35,13 @@ internal sealed class Turn
     public Guid? Answer { get; set; }
 
     /// <summary>The newest sentence.</summary>
-    public string? Caption { get; set; }
+    public Caption? Caption { get; private set; }
+
+    /// <summary>The sentences the student heard or read in this answer.</summary>
+    public IReadOnlyList<string> Heard { get; private set; } = [];
+
+    /// <summary>The same for the answer before this one.</summary>
+    public IReadOnlyList<string> HeardBefore { get; init; } = [];
 
     /// <summary>Whether anything was said or drawn.</summary>
     public bool HasShown { get; set; }
@@ -44,6 +50,17 @@ internal sealed class Turn
     public void StartThinking(TimeSpan limit) => _tooSlow.CancelAfter(limit);
 
     public void StopThinking() => _tooSlow.Cancel();
+
+    /// <summary>Call when a sentence begins, and again when it goes on without sound.</summary>
+    public void Hear(Caption caption)
+    {
+        if (Caption?.Text != caption.Text || Caption.IsSpoken == caption.IsSpoken)
+        {
+            Heard = [.. Heard, caption.Text];
+        }
+
+        Caption = caption;
+    }
 
     /// <summary>Starts something the student would notice, unless the turn is over.</summary>
     /// <exception cref="OperationCanceledException">It is over.</exception>
@@ -90,7 +107,9 @@ internal sealed class Turn
         }
 
         _tooSlow.CancelAfter(Timeout.InfiniteTimeSpan);
-        _over.Cancel();
-        actions.ForEach(a => a());
+
+        // Whatever fails in one part, the others still have to be told, above all the microphone.
+        Teacher.Guarded(_over.Cancel);
+        actions.ForEach(Teacher.Guarded);
     }
 }

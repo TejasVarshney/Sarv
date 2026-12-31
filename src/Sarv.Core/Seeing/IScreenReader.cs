@@ -7,8 +7,10 @@ namespace Sarv.Core.Seeing;
 /// <summary>What the student saw when they asked. It is held in memory only.</summary>
 /// <param name="Image">What the AI gets, with password fields blacked out.</param>
 /// <param name="Grey">The same moment in full size, for finding out whether the page moved since.</param>
+/// <param name="Windows">Where every window was at that moment, topmost first, as from <see cref="IWindowTracker.All"/>.</param>
 /// <param name="FullPng">The full-size picture for Save. It is made in the background, so that asking never waits for it.</param>
-public sealed record ScreenPicture(AiImage Image, PixelMap Map, MonitorInfo Monitor, GrayFrame Grey, Task<byte[]> FullPng);
+public sealed record ScreenPicture(
+    AiImage Image, PixelMap Map, MonitorInfo Monitor, GrayFrame Grey, IReadOnlyList<WindowPlace> Windows, Task<byte[]> FullPng);
 
 public interface IScreenReader : IDisposable
 {

@@ -144,5 +144,5 @@ public class SavedDrawingTests
         new(Guid.NewGuid(), now, asMade, state, picture);
 
     private static ScreenPicture Picture(MonitorInfo monitor, byte mark) =>
-        new(new([0], 1, 1), PixelMap.For(monitor), monitor, new GrayFrame([], 0, 0), Task.FromResult<byte[]>([mark]));
+        new(new([0], 1, 1), PixelMap.For(monitor), monitor, new GrayFrame([], 0, 0), [], Task.FromResult<byte[]>([mark]));
 }

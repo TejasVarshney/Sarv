@@ -7,7 +7,7 @@ namespace Sarv.Core.Settings;
 
 /// <summary>
 /// Keeps the settings in one readable file. A setting that cannot be read gets its default and does not spoil the
-/// others. A file that cannot be read at all is kept beside the new one, with .old added to its name.
+/// others. A file with anything in it that could not be used is also kept as it was, with .old added to its name.
 /// </summary>
 public sealed class SettingsFile : ISettingsStore
 {
@@ -24,6 +24,9 @@ public sealed class SettingsFile : ISettingsStore
     private readonly string _path;
     private SarvSettings _current;
 
+    /// <exception cref="IOException">
+    /// There are settings, but another program holds the file. They are not taken for lost: saving would overwrite them.
+    /// </exception>
     public SettingsFile(string path) => (_path, _current) = (path, Load(path));
 
     public event Action<SarvSettings>? Changed;
@@ -43,10 +46,10 @@ public sealed class SettingsFile : ISettingsStore
     {
         lock (_gate)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_path))!);
             var unfinished = _path + ".new";
             try
             {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_path))!);
                 File.WriteAllText(unfinished, JsonSerializer.Serialize(settings, Format));
                 File.Move(unfinished, _path, overwrite: true);
             }
@@ -69,26 +72,57 @@ public sealed class SettingsFile : ISettingsStore
             return new();
         }
 
+        var text = WhenFree(() => File.ReadAllText(path));
+        SarvSettings settings;
+        bool isAllUsed;
         try
         {
-            return Read(JsonNode.Parse(File.ReadAllText(path)) as JsonObject ?? throw new JsonException("These are not settings."));
+            settings = Read(JsonNode.Parse(text) as JsonObject ?? throw new JsonException("These are not settings."), out isAllUsed);
         }
         catch (Exception e) when (e is JsonException or ArgumentException) // the second is for a name that comes twice
         {
-            File.Move(path, path + ".old", overwrite: true);
-            return new();
+            (settings, isAllUsed) = (new(), false);
+        }
+
+        if (!isAllUsed)
+        {
+            WhenFree(() =>
+            {
+                File.Copy(path, path + ".old", overwrite: true);
+                return true;
+            });
+        }
+
+        return settings;
+    }
+
+    /// <summary>Virus scanners and backups hold a file for a moment.</summary>
+    private static T WhenFree<T>(Func<T> use)
+    {
+        for (var tries = 0; ; tries++)
+        {
+            try
+            {
+                return use();
+            }
+            catch (IOException) when (tries < 10)
+            {
+                Thread.Sleep(100);
+            }
         }
     }
 
-    private static SarvSettings Read(JsonObject saved)
+    private static SarvSettings Read(JsonObject saved, out bool isAllUsed)
     {
         var settings = new SarvSettings();
+        isAllUsed = true;
         foreach (var (name, value) in saved)
         {
             // One at a time, so that a value from another version costs only its own setting.
             var all = JsonSerializer.SerializeToNode(settings, Format)!.AsObject();
             if (!all.ContainsKey(name))
             {
+                isAllUsed = false;
                 continue;
             }
 
@@ -99,7 +133,7 @@ public sealed class SettingsFile : ISettingsStore
             }
             catch (JsonException)
             {
-                // The default stays.
+                isAllUsed = false; // the default stays
             }
         }
 

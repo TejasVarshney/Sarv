@@ -19,9 +19,10 @@ internal sealed class Lesson : IAsyncDisposable
 
     public Lesson(SarvSettings? settings = null)
     {
+        Settings = new(settings);
         (Microphone, Recognizer, Screen) = (new(Time, Log), new(Time, Log), new(Log));
         (Speaker, Stage, Tutor) = (new(Time, Log), new(Time, Log), new(Time, Log));
-        Teacher = new(new(Key, Microphone, Recognizer, Screen, Elements, Speaker, Stage, Tutor, new FakeSettings(settings), Time));
+        Teacher = new(new(Key, Microphone, Recognizer, Screen, Elements, Speaker, Stage, Tutor, Settings, Time));
         Teacher.Changed += v =>
         {
             lock (_views)
@@ -30,6 +31,8 @@ internal sealed class Lesson : IAsyncDisposable
             }
         };
     }
+
+    public FakeSettings Settings { get; }
 
     public ManualTime Time { get; } = new();
 

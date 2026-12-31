@@ -3,7 +3,7 @@ namespace Sarv.Core.Listening;
 /// <summary>Turns speech into text. Both methods fail with <see cref="SpeechModelMissingException"/> when there is no model.</summary>
 public interface ISpeechRecognizer : IAsyncDisposable
 {
-    /// <summary>Gets ready, so that the next sentence is quick. Safe to call often.</summary>
+    /// <summary>Gets ready, so that the next sentence is quick. Safe to call often, also during a transcription.</summary>
     Task WarmUpAsync(CancellationToken ct);
 
     /// <summary>The words that were said, or empty text if none were.</summary>

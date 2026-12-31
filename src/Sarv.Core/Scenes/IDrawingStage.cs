@@ -18,20 +18,21 @@ public interface IDrawingStage : IDisposable
     bool Hidden { get; set; }
 
     /// <summary>
-    /// Call as soon as the picture was taken, before the AI is asked: the stage notes which windows are where at that
-    /// moment. The student may scroll or move windows while the AI thinks.
+    /// Call before the AI is asked. The picture says how the page looked and where the windows were when the student
+    /// asked; since then they may have scrolled or moved them. It must return at once.
     /// </summary>
     void Begin(Guid answer, ScreenPicture picture);
 
     /// <summary>
     /// Draws one screen command and ends when the pen has finished. Cancelling completes this drawing at once, so that
-    /// nothing stays half drawn. It does nothing when Clear or Undo has removed the answer.
+    /// nothing stays half drawn, and ends the task normally. It does nothing when Clear or Undo has removed the answer.
+    /// The call itself must return at once: work goes to the stage's own thread.
     /// </summary>
     Task DrawAsync(Guid answer, ScriptCommand command, CancellationToken ct);
 
     /// <summary>
     /// No more drawings of this answer will come, or none ever did. What only serves to place new ones, such as an
-    /// answer's picture when nothing was drawn on it, can go.
+    /// answer's picture when nothing was drawn on it, can go. It may come after the answer was removed.
     /// </summary>
     void End(Guid answer);
 

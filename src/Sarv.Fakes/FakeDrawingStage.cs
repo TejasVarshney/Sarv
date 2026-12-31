@@ -20,6 +20,9 @@ public sealed class FakeDrawingStage(TimeProvider time, CallLog? log = null) : I
     /// <summary>False makes it look as if the page moved while the AI was thinking.</summary>
     public bool Unmoved { get; set; } = true;
 
+    /// <summary>Set to make the next drawing fail.</summary>
+    public bool FailOnce { get; set; }
+
     public bool HasDrawings => Items.Count > 0;
 
     public bool Hidden
@@ -56,6 +59,12 @@ public sealed class FakeDrawingStage(TimeProvider time, CallLog? log = null) : I
 
     public async Task DrawAsync(Guid answer, ScriptCommand command, CancellationToken ct)
     {
+        if (FailOnce)
+        {
+            FailOnce = false;
+            throw new InvalidOperationException("The graphics card was reset.");
+        }
+
         lock (_gate)
         {
             var known = _answers.Find(a => a.Id == answer);

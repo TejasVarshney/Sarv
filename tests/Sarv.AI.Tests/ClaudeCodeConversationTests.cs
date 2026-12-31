@@ -195,7 +195,6 @@ public class ClaudeCodeConversationTests
         Assert.Equal(RecordedAnswer("normal"), string.Concat(await All(c.SendAsync(Question, Now))));
     }
 
-    /// <summary>For example after an update that no longer knows one of our options.</summary>
     [Fact]
     public async Task It_says_when_the_process_ended_and_the_questions_are_forgotten()
     {
@@ -221,6 +220,7 @@ public class ClaudeCodeConversationTests
         Assert.True(c.Remembers);
     }
 
+    /// <summary>For example after an update that no longer knows one of our options.</summary>
     [Fact]
     public async Task A_program_that_ends_at_once_is_reported_with_its_own_words()
     {

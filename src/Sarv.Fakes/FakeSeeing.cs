@@ -19,7 +19,7 @@ public sealed class FakeScreenReader(CallLog? log = null) : IScreenReader
         var (width, height) = ((int)monitor.Bounds.Width / 2, (int)monitor.Bounds.Height / 2);
         return new(
             new AiImage([1, 2, 3], width, height), new PixelMap(monitor.Bounds, width, height), monitor,
-            new GrayFrame([], 0, 0), Task.FromResult<byte[]>([4, 5, 6]));
+            new GrayFrame([], 0, 0), [], Task.FromResult<byte[]>([4, 5, 6]));
     }
 
     public void Prepare() => log?.Add("screen prepare");

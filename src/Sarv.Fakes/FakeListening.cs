@@ -42,6 +42,12 @@ public sealed class FakeMicrophone(TimeProvider time, CallLog? log = null) : IMi
 
     public TimeSpan OpenDelay { get; set; }
 
+    /// <summary>Like a driver that hangs: opening goes on although it was cancelled, and holds up the caller.</summary>
+    public bool OpensLateWhateverIsAsked { get; set; }
+
+    /// <summary>Like a device that was pulled out: stopping never ends.</summary>
+    public bool NeverStops { get; set; }
+
     /// <summary>How many recordings are neither stopped nor disposed. Above zero, the microphone is on.</summary>
     public int OpenRecordings => _open;
 
@@ -52,7 +58,13 @@ public sealed class FakeMicrophone(TimeProvider time, CallLog? log = null) : IMi
     public async Task<IRecording> StartAsync(string? deviceId, CancellationToken ct)
     {
         log?.Add($"microphone {deviceId ?? "default"}");
-        if (OpenDelay > TimeSpan.Zero)
+        if (OpensLateWhateverIsAsked)
+        {
+            using var opened = new ManualResetEventSlim();
+            using var timer = time.CreateTimer(_ => opened.Set(), null, OpenDelay, Timeout.InfiniteTimeSpan);
+            opened.Wait(TimeSpan.FromSeconds(30), CancellationToken.None);
+        }
+        else if (OpenDelay > TimeSpan.Zero)
         {
             await Task.Delay(OpenDelay, time, ct);
         }
@@ -63,7 +75,7 @@ public sealed class FakeMicrophone(TimeProvider time, CallLog? log = null) : IMi
         }
 
         Interlocked.Increment(ref _open);
-        return Latest = new FakeRecording(NextSound, () => Interlocked.Decrement(ref _open));
+        return Latest = new FakeRecording(NextSound, () => Interlocked.Decrement(ref _open)) { NeverStops = NeverStops };
     }
 }
 
@@ -71,12 +83,19 @@ public sealed class FakeRecording(float[] sound, Action closed) : IRecording
 {
     private int _isClosed;
 
+    public bool NeverStops { get; init; }
+
     public event Action<float>? Level;
 
     public void Hear(float level) => Level?.Invoke(level);
 
     public Task<float[]> StopAsync()
     {
+        if (NeverStops)
+        {
+            return new TaskCompletionSource<float[]>().Task;
+        }
+
         Close();
         return Task.FromResult(sound);
     }

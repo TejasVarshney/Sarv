@@ -88,6 +88,34 @@ public sealed class SettingsFileTests : IDisposable
         Assert.Single(Directory.GetFiles(Path.GetDirectoryName(File)!));
     }
 
+    [Fact]
+    public void Settings_of_a_newer_version_are_kept_beside_the_new_file()
+    {
+        const string newer = """{"Muted":true,"FromTheFuture":1}""";
+        Load(newer);
+        Assert.Equal(newer, System.IO.File.ReadAllText(File + ".old"));
+        Assert.Equal(newer, System.IO.File.ReadAllText(File));
+    }
+
+    [Fact]
+    public async Task A_file_locked_for_a_moment_is_waited_for()
+    {
+        new SettingsFile(File).Save(new SarvSettings { Muted = true });
+        var locked = System.IO.File.Open(File, FileMode.Open, FileAccess.Read, FileShare.None);
+        var loading = Task.Run(() => new SettingsFile(File).Current);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+        locked.Dispose();
+        Assert.True((await loading).Muted);
+    }
+
+    [Fact]
+    public void A_file_that_stays_locked_is_not_taken_for_defaults()
+    {
+        new SettingsFile(File).Save(new SarvSettings { Muted = true });
+        using var locked = System.IO.File.Open(File, FileMode.Open, FileAccess.Read, FileShare.None);
+        Assert.ThrowsAny<IOException>(() => new SettingsFile(File));
+    }
+
     private SarvSettings Load(string json)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(File)!);

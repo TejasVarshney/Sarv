@@ -20,7 +20,12 @@ public interface ISpeaker : IDisposable
 
 public interface ISpokenSentence : IDisposable
 {
-    /// <summary>Ends when the sentence was heard in full. Cancelling goes silent within 50 ms.</summary>
+    TimeSpan Length { get; }
+
+    /// <summary>
+    /// Ends when the sentence was heard in full. Cancelling goes silent within 50 ms, and ends the task as cancelled.
+    /// The call itself must return at once.
+    /// </summary>
     /// <param name="started">Called once, when sound begins.</param>
     Task PlayAsync(Action started, CancellationToken ct);
 }
