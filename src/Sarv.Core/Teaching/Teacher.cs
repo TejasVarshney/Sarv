@@ -181,6 +181,7 @@ public sealed class Teacher : IAsyncDisposable
     {
         // Whatever is wrong here comes up again, and is said, when the question is asked.
         Guarded(_parts.Screen.Prepare);
+        Guarded(() => _parts.Microphone.Prepare(_parts.Settings.Current.MicrophoneId));
         Forget(() => _parts.Recognizer.WarmUpAsync(default));
         Forget(() => _parts.Tutor.PrepareAsync(default));
 

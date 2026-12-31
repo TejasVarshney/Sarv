@@ -68,4 +68,39 @@ public class ScrollFollowerTests
         f.Update(View(P, 0, 1180));
         Assert.Equal((FollowState.OffScreen, new Pt(0, -1180)), (f.State, f.Offset));
     }
+
+    /// <summary>A caller that follows a page at the screen's speed fills the same memory again for every picture.</summary>
+    [Fact]
+    public void The_callers_memory_can_be_used_again()
+    {
+        var first = View(P, 0, 0);
+        var f = new ScrollFollower(first, new RectD(100, 300, 200, 100));
+        Array.Clear(first.Pixels);
+        var pixels = new byte[ViewWidth * ViewHeight];
+        foreach (var y in new[] { 200, 400, 600, 1180, 600, 200, 0 })
+        {
+            View(P, 0, y).Pixels.CopyTo(pixels, 0);
+            f.Update(new GrayFrame(pixels, ViewWidth, ViewHeight));
+            Assert.Equal(new Pt(0, -y), f.Offset);
+        }
+    }
+
+    [Fact]
+    public void Following_does_not_take_new_memory_for_every_picture()
+    {
+        var f = new ScrollFollower(View(P, 0, 0), new RectD(100, 300, 200, 100));
+        GrayFrame[] views = [.. Enumerable.Range(0, 20).Select(i => View(P, 0, i * 40))];
+        foreach (var view in views)
+        {
+            f.Update(view);
+        }
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        foreach (var view in views)
+        {
+            f.Update(view);
+        }
+
+        Assert.InRange((GC.GetAllocatedBytesForCurrentThread() - before) / views.Length, 0, ViewWidth * ViewHeight / 2);
+    }
 }

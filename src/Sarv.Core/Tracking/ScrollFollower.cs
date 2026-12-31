@@ -28,6 +28,7 @@ public sealed class ScrollFollower
     private readonly RectD _drawing;
     private readonly Seen _first;
     private readonly Spot _spot;
+    private readonly Stack<ShiftEstimator.Detail> _spare = [];
     private Seen? _reference;
     private Seen? _last;
 
@@ -43,10 +44,35 @@ public sealed class ScrollFollower
 
     public FollowState State { get; private set; } = FollowState.Following;
 
+    /// <param name="current">It is copied, so the caller can use its memory again.</param>
     public FollowState Update(GrayFrame current)
     {
-        var now = new ShiftEstimator.Detail(current);
+        ShiftEstimator.Detail now;
+        if (_spare.TryPop(out var spare) && (spare.Width, spare.Height) == (current.Width, current.Height))
+        {
+            (now = spare).Read(current);
+        }
+        else
+        {
+            now = new(current);
+        }
 
+        // A picture of a page takes megabytes, and there can be over a hundred in a second.
+        ShiftEstimator.Detail?[] held = [now, _reference?.Page, _last?.Page];
+        var state = Find(now);
+        foreach (var page in held.Distinct())
+        {
+            if (page is not null && page != _first.Page && page != _reference?.Page && page != _last?.Page)
+            {
+                _spare.Push(page);
+            }
+        }
+
+        return state;
+    }
+
+    private FollowState Find(ShiftEstimator.Detail now)
+    {
         // The reference changes rarely, so that small errors cannot add up. After a big jump it may share nothing
         // with the page now, while the last picture seen still does. The first picture helps after getting lost.
         var from = _reference ?? _first;
@@ -67,7 +93,7 @@ public sealed class ScrollFollower
 
         var page = new Pt(from.Offset.X + shift.Dx, from.Offset.Y + shift.Dy);
         _last = new(now, page);
-        var halfGone = Math.Abs(shift.Dy) > current.Height / 2 || Math.Abs(shift.Dx) > current.Width / 2;
+        var halfGone = Math.Abs(shift.Dy) > now.Height / 2 || Math.Abs(shift.Dx) > now.Width / 2;
         _reference = halfGone ? _last : from;
 
         if (WhereTheSpotWent(now, page) is not { } offset)
@@ -77,7 +103,7 @@ public sealed class ScrollFollower
 
         Offset = offset;
         var place = _drawing with { X = _drawing.X + Offset.X, Y = _drawing.Y + Offset.Y };
-        var visible = place.Intersect(new(0, 0, current.Width, current.Height));
+        var visible = place.Intersect(new(0, 0, now.Width, now.Height));
         return State = visible.Width > 0 ? FollowState.Following : FollowState.OffScreen;
     }
 
