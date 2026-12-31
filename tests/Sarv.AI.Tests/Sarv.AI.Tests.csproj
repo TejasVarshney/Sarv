@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="..\..\src\Sarv.AI\Sarv.AI.csproj" />
+    <ProjectReference Include="..\..\src\Sarv.Fakes\Sarv.Fakes.csproj" />
     <None Include="recordings\*.jsonl" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

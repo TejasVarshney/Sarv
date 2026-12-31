@@ -5,6 +5,7 @@ using Sarv.Core.Ai;
 
 namespace Sarv.AI.Tests;
 
+[Collection("Windows' settings")]
 public class ClaudeCodeConnectionTests
 {
     private static CancellationToken Now => TestContext.Current.CancellationToken;
