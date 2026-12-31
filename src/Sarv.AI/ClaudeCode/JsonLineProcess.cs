@@ -12,6 +12,7 @@ internal sealed class JsonLineProcess : IJsonLineProcess
 
     private readonly Process _process;
     private readonly StringBuilder _errors = new();
+    private Task _writing = Task.CompletedTask;
 
     public JsonLineProcess(string file, IEnumerable<string> arguments, string folder)
     {
@@ -46,7 +47,9 @@ internal sealed class JsonLineProcess : IJsonLineProcess
         _process.BeginErrorReadLine();
     }
 
-    public async Task WriteAsync(string line, CancellationToken ct)
+    public Task WriteAsync(string line, CancellationToken ct) => _writing = WriteLineAsync(line, ct);
+
+    private async Task WriteLineAsync(string line, CancellationToken ct)
     {
         await _process.StandardInput.WriteAsync((line + "\n").AsMemory(), ct);
         await _process.StandardInput.FlushAsync(ct);
@@ -71,6 +74,13 @@ internal sealed class JsonLineProcess : IJsonLineProcess
 
     public async ValueTask DisposeAsync()
     {
+        if (!_writing.IsCompleted)
+        {
+            // It is not reading, so it would not notice that its input closes.
+            Kill();
+            await _writing.ContinueWith(_ => { }, TaskScheduler.Default);
+        }
+
         try
         {
             // The program ends by itself when its input closes.

@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -18,9 +19,25 @@ internal sealed class ClaudeCodeConversation(Func<IJsonLineProcess> start, TimeS
     private readonly TimeSpan _interruptWait = interruptWait ?? TimeSpan.FromSeconds(2);
     private Running? _running;
     private int _busy;
+    private volatile bool _closed;
 
     /// <summary>Starts the process now, so the first question does not have to wait for it.</summary>
-    public void WarmUp() => _running ??= new(start());
+    /// <exception cref="AiException">It cannot be started.</exception>
+    public void WarmUp()
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        try
+        {
+            _running ??= new(start());
+        }
+        catch (Win32Exception e)
+        {
+            const int fileNotFound = 2, pathNotFound = 3;
+            throw new AiException(
+                e.NativeErrorCode is fileNotFound or pathNotFound ? AiFailure.NotInstalled : AiFailure.Unknown,
+                $"Claude Code could not be started. {e.Message}");
+        }
+    }
 
     public async IAsyncEnumerable<string> SendAsync(AiTurn turn, [EnumeratorCancellation] CancellationToken ct)
     {
@@ -33,11 +50,11 @@ internal sealed class ClaudeCodeConversation(Func<IJsonLineProcess> start, TimeS
         var over = false;
         try
         {
-            await AskAsync(Line(turn));
+            var running = await AskAsync(Line(turn), ct);
             AiFailure? reason = null;
             while (!over)
             {
-                switch (await _running!.NextAsync(ct))
+                switch (await running.NextAsync(ct))
                 {
                     case ClaudeCodeMessage.TextPiece piece:
                         yield return piece.Text;
@@ -53,15 +70,21 @@ internal sealed class ClaudeCodeConversation(Func<IJsonLineProcess> start, TimeS
                         over = true;
                         if (finished.Failure is { } failure)
                         {
+                            if ((reason ?? failure) == AiFailure.SignedOut)
+                            {
+                                // A new process is sure to notice when the student has signed in again.
+                                await StopAsync();
+                            }
+
                             throw new AiException(reason ?? failure, finished.Said);
                         }
 
                         break;
                     case null:
                         over = true;
-                        var why = _running.EndedBecause;
                         await StopAsync();
-                        throw new AiException(reason ?? AiFailure.Unknown, $"Claude Code stopped in the middle of an answer. {why}".Trim());
+                        throw new AiException(
+                            reason ?? AiFailure.Unknown, $"Claude Code stopped in the middle of an answer. {running.EndedBecause}".Trim());
                 }
             }
         }
@@ -78,6 +101,7 @@ internal sealed class ClaudeCodeConversation(Func<IJsonLineProcess> start, TimeS
 
     public async ValueTask DisposeAsync()
     {
+        _closed = true;
         await StopAsync();
         cleanUp?.Invoke();
     }
@@ -94,25 +118,40 @@ internal sealed class ClaudeCodeConversation(Func<IJsonLineProcess> start, TimeS
         return JsonSerializer.Serialize(new { type = "user", message = new { role = "user", content } }, Plain);
     }
 
-    private async Task AskAsync(string question)
+    /// <summary>Hands over the question and returns the process that took it.</summary>
+    private async Task<Running> AskAsync(string question, CancellationToken ct)
     {
         if (_running is { HasEnded: true })
         {
             await StopAsync();
         }
 
-        // Not cancellable: half a line would spoil the next question too.
-        try
+        for (var firstTry = true; ; firstTry = false)
         {
+            ct.ThrowIfCancellationRequested();
             WarmUp();
-            await _running!.Process.WriteAsync(question, CancellationToken.None);
-        }
-        catch (IOException)
-        {
-            // It ended just now, before we noticed. A new one gets one try.
-            await StopAsync();
-            WarmUp();
-            await _running!.Process.WriteAsync(question, CancellationToken.None);
+            var running = _running!;
+            try
+            {
+                await running.Process.WriteAsync(question, CancellationToken.None).WaitAsync(ct);
+                return running;
+            }
+            catch (OperationCanceledException)
+            {
+                // Half a question may have been handed over, which would spoil the next one.
+                await StopAsync();
+                throw;
+            }
+            catch (IOException)
+            {
+                // It may have ended just now, before we noticed. A new one gets one try.
+                var why = await running.WhyItEndedAsync();
+                await StopAsync();
+                if (!firstTry)
+                {
+                    throw new AiException(AiFailure.Unknown, $"Claude Code ended before it took the question. {why}".Trim());
+                }
+            }
         }
     }
 
@@ -179,6 +218,12 @@ internal sealed class ClaudeCodeConversation(Func<IJsonLineProcess> start, TimeS
         /// <summary>The next message, or null when the process has ended.</summary>
         public async Task<ClaudeCodeMessage?> NextAsync(CancellationToken ct) =>
             await _messages.Reader.WaitToReadAsync(ct) && _messages.Reader.TryRead(out var message) ? message : null;
+
+        public async Task<string> WhyItEndedAsync()
+        {
+            await Task.WhenAny(_reading, Task.Delay(TimeSpan.FromSeconds(1)));
+            return EndedBecause;
+        }
 
         public async ValueTask DisposeAsync()
         {

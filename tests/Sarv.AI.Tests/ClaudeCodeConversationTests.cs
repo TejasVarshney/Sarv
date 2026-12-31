@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using Sarv.AI.ClaudeCode;
 using Sarv.Core.Ai;
@@ -193,6 +194,82 @@ public class ClaudeCodeConversationTests
         await Task.Delay(50, TestContext.Current.CancellationToken);
         Assert.Equal(RecordedAnswer("normal"), string.Concat(await All(c.SendAsync(Question, Now))));
     }
+
+    /// <summary>For example after an update that no longer knows one of our options.</summary>
+    [Fact]
+    public async Task A_program_that_ends_at_once_is_reported_with_its_own_words()
+    {
+        await using var c = new ClaudeCodeConversation(() => Program("echo unknown option --effort 1>&2 & exit 1"));
+        c.WarmUp();
+        await Task.Delay(300, Now);
+        var e = await Assert.ThrowsAsync<AiException>(() => All(c.SendAsync(Large, Now)));
+        Assert.Equal(AiFailure.Unknown, e.Failure);
+        Assert.Contains("unknown option --effort", e.Message);
+    }
+
+    [Fact]
+    public async Task A_program_that_was_removed_is_reported_and_works_again_when_it_is_back()
+    {
+        var isThere = false;
+        await using var c = new ClaudeCodeConversation(() => isThere
+            ? new FakeProcess(FakeProcess.Recording("normal"))
+            : new JsonLineProcess(@"C:\not\there\claude.exe", [], Path.GetTempPath()));
+        var e = await Assert.ThrowsAsync<AiException>(() => All(c.SendAsync(Question, Now)));
+        Assert.Equal(AiFailure.NotInstalled, e.Failure);
+        isThere = true;
+        Assert.Equal(RecordedAnswer("normal"), string.Concat(await All(c.SendAsync(Question, Now))));
+    }
+
+    /// <summary>The picture is larger than what Windows holds for a program that is not reading yet.</summary>
+    [Fact]
+    public async Task Cancelling_works_while_the_question_is_still_being_handed_over()
+    {
+        var started = 0;
+        await using var c = new ClaudeCodeConversation(() => started++ == 0
+            ? Program("ping -n 20 127.0.0.1 >nul")
+            : new FakeProcess(FakeProcess.Recording("normal")));
+        using var stop = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+        var clock = Stopwatch.StartNew();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => All(c.SendAsync(Large, stop.Token)));
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 3000);
+        Assert.Equal(1, started);
+        Assert.Equal(RecordedAnswer("normal"), string.Concat(await All(c.SendAsync(Question, Now))));
+    }
+
+    [Fact]
+    public async Task After_signed_out_the_next_question_starts_afresh()
+    {
+        var processes = new Queue<FakeProcess>([
+            new FakeProcess(FakeProcess.Recording("signed-out")),
+            new FakeProcess(FakeProcess.Recording("normal")),
+        ]);
+        await using var c = new ClaudeCodeConversation(processes.Dequeue);
+        await Assert.ThrowsAsync<AiException>(() => All(c.SendAsync(Question, Now)));
+        Assert.Equal(RecordedAnswer("normal"), string.Concat(await All(c.SendAsync(Question, Now))));
+    }
+
+    /// <summary>As when the app closes, or another AI is chosen, in the middle of an answer.</summary>
+    [Fact]
+    public async Task Closing_during_an_answer_ends_it_with_a_reason()
+    {
+        var c = Conversation(new FakeProcess(UpToTextPiece(3)));
+        var heard = 0;
+        await Assert.ThrowsAsync<AiException>(async () =>
+        {
+            await foreach (var _ in c.SendAsync(Question, Now))
+            {
+                if (++heard == 3)
+                {
+                    await c.DisposeAsync();
+                }
+            }
+        });
+    }
+
+    private static readonly AiTurn Large = new("Where?", new(new byte[1_000_000], 10, 20));
+
+    private static JsonLineProcess Program(string command) =>
+        new(Path.Combine(Environment.SystemDirectory, "cmd.exe"), ["/d", "/c", command], Path.GetTempPath());
 
     private static ClaudeCodeConversation Conversation(FakeProcess process) => new(() => process);
 
