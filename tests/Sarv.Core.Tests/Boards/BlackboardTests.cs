@@ -86,7 +86,7 @@ public class BlackboardTests
         var (before, changes) = (_board.State, _changes);
 
         Assert.False(_board.Replace("b9", Note("x")));
-        Assert.False(_board.SetPicture("b9", Leaf));
+        Assert.False(_board.SetPicture("b9", Wanted("leaf"), Leaf));
         Assert.False(_board.Pin("b9", new(1, 1)));
         Assert.False(_board.Remove("b9"));
         _board.AddStroke(Stroke, "b9");
@@ -124,7 +124,7 @@ public class BlackboardTests
     {
         AddPicture("leaf");
         _board.Pin("b1", new(5, 6));
-        Assert.True(_board.SetPicture("b1", Leaf));
+        Assert.True(_board.SetPicture("b1", Wanted("leaf"), Leaf));
         Assert.Equal(3, _changes);
 
         _board.Undo();
@@ -138,7 +138,7 @@ public class BlackboardTests
     {
         AddPicture("leaf");
         _board.Remove("b1");
-        Assert.False(_board.SetPicture("b1", Leaf));
+        Assert.False(_board.SetPicture("b1", Wanted("leaf"), Leaf));
         Assert.Equal(2, _changes);
         _board.Undo();
         Assert.Equal(Leaf, Only.Picture);
@@ -148,20 +148,53 @@ public class BlackboardTests
     public void Another_picture_or_a_note_does_not_keep_the_old_picture()
     {
         AddPicture("leaf");
-        _board.SetPicture("b1", Leaf);
+        _board.SetPicture("b1", Wanted("leaf"), Leaf);
         _board.Replace("b1", new Picture("leaf", "Another caption"));
         Assert.Equal(Leaf, Only.Picture);
 
         _board.Replace("b1", new Picture("root", "A root"));
         Assert.Null(Only.Picture);
         var root = Leaf with { Credit = "Root" };
-        _board.SetPicture("b1", root);
+        _board.SetPicture("b1", Wanted("root"), root);
         _board.Replace("b1", Note("No picture"));
         Assert.Null(Only.Picture);
 
         _board.Undo();
         Assert.Equal(root, Only.Picture);
         _board.Undo();
+        Assert.Equal(Leaf, Only.Picture);
+    }
+
+    [Fact]
+    public void A_late_picture_does_not_land_on_another_one_that_is_wanted_now()
+    {
+        AddPicture("leaf");
+        _board.Replace("b1", Wanted("root"));
+        Assert.False(_board.SetPicture("b1", Wanted("leaf"), Leaf));
+        Assert.Equal((Wanted("root"), null), (Only.Content, Only.Picture));
+        Assert.Equal(2, _changes);
+
+        _board.Undo();
+        Assert.Equal((Wanted("leaf"), Leaf), (Only.Content, Only.Picture));
+    }
+
+    [Fact]
+    public void A_picture_for_a_change_that_was_undone_is_dropped()
+    {
+        AddPicture("leaf");
+        _board.Replace("b1", Wanted("root"));
+        _board.Undo();
+        Assert.False(_board.SetPicture("b1", Wanted("root"), Leaf));
+        Assert.Equal((Wanted("leaf"), null), (Only.Content, Only.Picture));
+        Assert.Equal(3, _changes);
+    }
+
+    [Fact]
+    public void A_new_caption_while_the_picture_is_on_its_way_does_not_lose_it()
+    {
+        AddPicture("leaf");
+        _board.Replace("b1", new Picture("leaf", "Another caption"));
+        Assert.True(_board.SetPicture("b1", Wanted("leaf"), Leaf));
         Assert.Equal(Leaf, Only.Picture);
     }
 
@@ -195,11 +228,49 @@ public class BlackboardTests
         Assert.Equal(1, _changes);
     }
 
+    public static TheoryData<ScriptCommand> Unreadable =>
+    [
+        Note(""),
+        Note(" \n"),
+        new Definition("Osmosis", ""),
+        new Definition(" ", "Water moving"),
+        new Formula("", "Energy"),
+        new Steps([]),
+        new Table([], []),
+        new Table(["a", "b"], [["1"]]),
+        new Picture("leaf", ""),
+        new Sketch(0, 300, []),
+        new Sketch(400, 300, [new WrittenText("", new(1, 2)), new WrittenText("t", new(1, 2))]),
+    ];
+
+    /// <summary>It would be gone when the board is opened again.</summary>
+    [Theory]
+    [MemberData(nameof(Unreadable))]
+    public void What_a_file_could_not_give_back_is_refused(ScriptCommand content)
+    {
+        Add("one");
+        Assert.Throws<ArgumentException>(() => _board.Add(Answer, Writer.Student, content));
+        Assert.Throws<ArgumentException>(() => _board.Replace("b1", content));
+        Assert.Equal(Note("one"), Only.Content);
+        Assert.Equal(1, _changes);
+    }
+
+    [Fact]
+    public void Parts_that_may_be_empty_are_not_refused()
+    {
+        _board.Add(Answer, Writer.Teacher, new Table(["a", ""], [["1", ""]]));
+        _board.Add(Answer, Writer.Teacher, new Formula("E=mc^2", ""));
+        _board.Add(Answer, Writer.Teacher, new Sketch(400, 300, []));
+        Assert.Equal(3, _board.State.Blocks.Count);
+    }
+
     private BoardBlock Only => Assert.Single(_board.State.Blocks);
 
     private static BoardText Note(string text) => new(BoardTextKind.Note, text);
 
     private BoardBlock Add(string note) => _board.Add(Answer, Writer.Teacher, Note(note));
 
-    private void AddPicture(string search) => _board.Add(Answer, Writer.Teacher, new Picture(search, "A caption"));
+    private void AddPicture(string search) => _board.Add(Answer, Writer.Teacher, Wanted(search));
+
+    private static Picture Wanted(string search) => new(search, "A caption");
 }

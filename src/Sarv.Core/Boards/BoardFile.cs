@@ -59,8 +59,14 @@ public static class BoardFile
     /// <summary>Opens a board, leaving out blocks whose content cannot be read.</summary>
     /// <exception cref="NotSupportedException">The file was made by another version.</exception>
     /// <exception cref="InvalidDataException">The file is damaged, or not one of ours.</exception>
-    public static BoardState Read(Stream from)
+    public static BoardState Read(Stream from) => Read(from, out _);
+
+    /// <inheritdoc cref="Read(Stream)"/>
+    /// <param name="skipped">What was left out, and why.</param>
+    public static BoardState Read(Stream from, out IReadOnlyList<SkippedLine> skipped)
     {
+        var leftOut = new List<SkippedLine>();
+        skipped = leftOut;
         try
         {
             using var zip = new ZipArchive(from, ZipArchiveMode.Read, leaveOpen: true);
@@ -72,7 +78,7 @@ public static class BoardFile
                 throw new NotSupportedException($"This board was saved in format {version}; this app reads format {Version}.");
             }
 
-            var blocks = root.GetProperty("blocks").EnumerateArray().Select(b => ReadBlock(zip, b)).OfType<BoardBlock>().ToList();
+            var blocks = root.GetProperty("blocks").EnumerateArray().Select(b => ReadBlock(zip, b, leftOut)).OfType<BoardBlock>().ToList();
             if (ReadPoint(root.GetProperty("page")) is not { X: > 0, Y: > 0 } page || blocks.DistinctBy(b => b.Id).Count() != blocks.Count)
             {
                 throw new FormatException("The board is not described as expected.");
@@ -138,8 +144,8 @@ public static class BoardFile
         json.WriteEndArray();
     }
 
-    /// <summary>Null when its content cannot be read, such as a note that was left empty.</summary>
-    private static BoardBlock? ReadBlock(ZipArchive zip, JsonElement block)
+    /// <summary>Null when its content cannot be read.</summary>
+    private static BoardBlock? ReadBlock(ZipArchive zip, JsonElement block, List<SkippedLine> skipped)
     {
         // Only names we give, so that a made-up file cannot point anywhere else.
         var id = Text(block, "id");
@@ -148,14 +154,25 @@ public static class BoardFile
             throw new FormatException("A block has a name that we do not give.");
         }
 
-        return new ScriptParser().ReadCommands(block.GetProperty("content")) is [var content] && Blackboard.IsBlock(content)
-            ? new(id, block.GetProperty("answer").GetGuid(), ReadWriter(block), content)
+        var parser = new ScriptParser();
+        var commands = parser.ReadCommands(block.GetProperty("content"));
+        skipped.AddRange(parser.Skipped);
+        if (commands is not [var content] || !Blackboard.IsBlock(content))
+        {
+            if (parser.Skipped.Count == 0)
             {
-                PinnedAt = block.TryGetProperty("pin", out var at) ? ReadPoint(at) : null,
-                Picture = block.TryGetProperty("picture", out var picture) ? ReadPicture(zip, id, picture) : null,
-                Strokes = ReadStrokes(block),
+                skipped.Add(new(block.GetProperty("content").GetRawText(), "not one block of a board"));
             }
-            : null;
+
+            return null;
+        }
+
+        return new(id, block.GetProperty("answer").GetGuid(), ReadWriter(block), content)
+        {
+            PinnedAt = block.TryGetProperty("pin", out var at) ? ReadPoint(at) : null,
+            Picture = block.TryGetProperty("picture", out var picture) ? ReadPicture(zip, id, picture) : null,
+            Strokes = ReadStrokes(block),
+        };
     }
 
     private static PictureData ReadPicture(ZipArchive zip, string id, JsonElement picture) =>

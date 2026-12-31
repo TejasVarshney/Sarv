@@ -60,7 +60,7 @@ public sealed class Blackboard(BoardState state)
         content is BoardText or Definition or Formula or Table or Steps or Sketch or Picture;
 
     /// <summary>Its name is never used again, so that the AI cannot change another block than it means.</summary>
-    /// <exception cref="ArgumentException">The content is not something for a board.</exception>
+    /// <exception cref="ArgumentException">The content is nothing for a board, or a part that it needs is empty.</exception>
     public BoardBlock Add(Guid answer, Writer by, ScriptCommand content)
     {
         var block = new BoardBlock($"b{++_lastId}", answer, by, Checked(content));
@@ -72,7 +72,7 @@ public sealed class Blackboard(BoardState state)
     /// Writes a block anew at its place, with its strokes. Its picture stays only if the same one is still wanted.
     /// False when there is no such block, as with the others below.
     /// </summary>
-    /// <exception cref="ArgumentException">The content is not something for a board.</exception>
+    /// <exception cref="ArgumentException">The content is nothing for a board, or a part that it needs is empty.</exception>
     public bool Replace(string id, ScriptCommand content)
     {
         Checked(content);
@@ -81,31 +81,25 @@ public sealed class Blackboard(BoardState state)
 
     /// <summary>
     /// Gives a block the picture it asked for. This is not a step for <see cref="Undo"/>: the states before get the
-    /// picture too, because nobody would bring it a second time. That is also so when the block is gone by now.
+    /// picture too, because nobody would bring it a second time. False when the block is gone by now or wants another.
     /// </summary>
-    public bool SetPicture(string id, PictureData picture)
+    /// <param name="wanted">What was searched for. By now the block may want another picture, which this must not become.</param>
+    public bool SetPicture(string id, Picture wanted, PictureData picture)
     {
-        var newest = _before.Append(State).SelectMany(s => s.Blocks).LastOrDefault(b => b.Id == id && b.Content is Picture);
-        if (newest is null)
-        {
-            return false;
-        }
-
-        var search = SearchOf(newest.Content);
         for (var i = 0; i < _before.Count; i++)
         {
             _before[i] = WithPicture(_before[i]);
         }
 
-        var isThere = State.Blocks.Any(IsMeant);
-        if (isThere)
+        if (!State.Blocks.Any(IsMeant))
         {
-            Show(WithPicture(State));
+            return false;
         }
 
-        return isThere;
+        Show(WithPicture(State));
+        return true;
 
-        bool IsMeant(BoardBlock b) => b.Id == id && SearchOf(b.Content) == search;
+        bool IsMeant(BoardBlock b) => b.Id == id && SearchOf(b.Content) == wanted.Search;
 
         BoardState WithPicture(BoardState s) => s with { Blocks = [.. s.Blocks.Select(b => IsMeant(b) ? b with { Picture = picture } : b)] };
     }
@@ -160,8 +154,20 @@ public sealed class Blackboard(BoardState state)
 
     private static string? SearchOf(ScriptCommand content) => (content as Picture)?.Search;
 
-    private static ScriptCommand Checked(ScriptCommand content) =>
-        IsBlock(content) ? content : throw new ArgumentException($"{content.GetType().Name} is not something for a board.", nameof(content));
+    /// <summary>A block that its file could not give back would be lost without a word. So the parser itself is asked.</summary>
+    private static ScriptCommand Checked(ScriptCommand content)
+    {
+        if (!IsBlock(content))
+        {
+            throw new ArgumentException($"{content.GetType().Name} is not something for a board.", nameof(content));
+        }
+
+        var parser = new ScriptParser();
+        parser.Feed(ScriptWriter.Line(content) + "\n");
+        return parser.Skipped is [var skipped, ..]
+            ? throw new ArgumentException($"This block could not be read again: {skipped.Reason}.", nameof(content))
+            : content;
+    }
 
     private bool Step(string id, Func<BoardBlock, BoardBlock> change)
     {

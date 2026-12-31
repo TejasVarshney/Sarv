@@ -30,14 +30,29 @@ public class BoardFileTests
     public void An_empty_board_can_be_kept() =>
         Assert.Empty(BoardFile.Read(Written(Sample() with { Title = "", Blocks = [], Strokes = [], Talk = [] })).Blocks);
 
-    /// <summary>Such as a note the student left empty.</summary>
     [Fact]
     public void One_block_that_cannot_be_read_does_not_lose_the_others()
     {
         var board = Sample();
         var empty = new BoardBlock("b99", Guid.Empty, Writer.Student, new BoardText(BoardTextKind.Note, ""));
-        var opened = BoardFile.Read(Written(board with { Blocks = [empty, .. board.Blocks] }));
+        var opened = BoardFile.Read(Written(board with { Blocks = [empty, .. board.Blocks] }), out var skipped);
         Assert.Equal(board.Blocks.Select(b => b.Id), opened.Blocks.Select(b => b.Id));
+        Assert.Contains("note", Assert.Single(skipped).Reason);
+    }
+
+    [Fact]
+    public void A_block_that_is_nothing_for_a_board_is_said_too()
+    {
+        var other = Block.Replace("\"note\"", "\"say\"", StringComparison.Ordinal);
+        Assert.Empty(BoardFile.Read(Zip(Description("[1512,960]", other, "")), out var skipped).Blocks);
+        Assert.Equal("""{"say":"x"}""", Assert.Single(skipped).Text);
+    }
+
+    [Fact]
+    public void Nothing_is_skipped_in_a_whole_file()
+    {
+        BoardFile.Read(Written(Sample()), out var skipped);
+        Assert.Empty(skipped);
     }
 
     [Fact]
