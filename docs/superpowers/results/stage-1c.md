@@ -7,7 +7,7 @@ sessions were building and testing on it. Numbers are as measured, failures incl
 
 | Part | Goal | Measured | Result |
 |---|---|---|---|
-| All tests of `Sarv.Windows.Tests` | All pass | 245 of 245 | Pass |
+| All tests of `Sarv.Windows.Tests` | All pass | 246 of 246 | Pass |
 | Talk key | The keyboard waits under 1 ms (99%) | 1.8 µs, longest 241 µs, over 4000 fed-in keys | Pass; **no real key was pressed** |
 | Microphone, first sound, opened without warning | 150 ms (median) | 222 ms; earlier runs 224 to 273 | **Fail** |
 | Microphone, got ready 200 ms before | the same | 61 ms, longest 65; other runs 61 to 83, one of them longest 575 | Pass |
@@ -117,6 +117,7 @@ StartWithWindows.Set(on)                        // only when the student asked
 - `drawings` returns null while nothing is drawn. Otherwise every picture of a still screen pays about 90 ms for certainty.
 - **Our own windows must leave themselves out of pictures**, as `ClearButton` does. For the settings window this is a must: the search skips our own windows, so a box
   with an API key in it would be in the picture unless it has the keyboard.
+- `WindowTracker.Ours()` is there, as `main` asks since a6f85e7. This branch does not contain that commit, so the two were not built together.
 - `IFrameSource.Recycle` is for the page follower only. `ScreenCapture` and `ScreenReader` never call it.
 - Raise nothing slow from `ITalkKey` events or `IWindowTracker.Changed`: the next event waits.
 

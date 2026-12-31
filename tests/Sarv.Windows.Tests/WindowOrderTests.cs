@@ -30,6 +30,16 @@ public class WindowOrderTests
     [Fact]
     public void Parts_outside_the_window_are_not_seen() => Assert.Equal(0.5, Order(Window(1, 0, 0, 200, 1000)).VisibleShare(1, Area), 6);
 
+    /// <summary>The drawings are a window over the whole screen that lets clicks through.</summary>
+    [Fact]
+    public void Ours_are_the_places_of_our_windows_without_the_drawings()
+    {
+        ListedWindow Mine(int x) => Window(x, x, 0, 50, 50) with { IsOurs = true };
+        var order = Order(
+            Mine(10) with { IsClickThrough = true }, Mine(20), Mine(30) with { IsMinimised = true }, Mine(40) with { IsCloaked = true }, Window(1, 0, 0, 1000, 1000));
+        Assert.Equal([new RectD(20, 0, 50, 50)], order.Ours);
+    }
+
     /// <summary>An underline has no height.</summary>
     [Fact]
     public void A_thin_area_counts_as_well()

@@ -112,6 +112,8 @@ public sealed class WindowTrackerTests : IDisposable
         _windows.PutOnTop(window);
         Assert.DoesNotContain(tracker.All(), w => w.Id == window);
         Assert.NotEqual(window, tracker.WindowAt(new(350, 320)));
+        Assert.Contains(Left, tracker.Ours());
+        Assert.DoesNotContain(Left, _tracker.Ours());
     }
 
     /// <summary>It is asked at every frame while drawings follow a window.</summary>

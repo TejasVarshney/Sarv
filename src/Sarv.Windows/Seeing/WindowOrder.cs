@@ -27,9 +27,13 @@ internal sealed class WindowOrder
         var counted = topFirst.Where(w => w is { IsOurs: false, IsClickThrough: false, IsCloaked: false }).ToList();
         All = [.. counted.Select(w => new WindowPlace(w.Id, w.Bounds, w.IsMinimised))];
         _shown = [.. counted.Where(w => !w.IsMinimised)];
+        Ours = [.. topFirst.Where(w => w is { IsOurs: true, IsClickThrough: false, IsCloaked: false, IsMinimised: false }).Select(w => w.Bounds)];
     }
 
     public IReadOnlyList<WindowPlace> All { get; }
+
+    /// <summary>What our own windows cover, without the drawings.</summary>
+    public IReadOnlyList<RectD> Ours { get; }
 
     public long? WindowAt(Pt point) => _shown.Find(w => w.Bounds.Contains(point))?.Id;
 

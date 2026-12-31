@@ -191,14 +191,12 @@ public sealed class ScreenReaderTests : IDisposable
         var then = new WindowPlace(1, new(0, 0, 100, 100), false);
         var later = then with { Bounds = new(50, 0, 100, 100) };
         _windows.Set(then);
-        var (searched, taken) = (new TaskCompletionSource<bool>(), new TaskCompletionSource());
+        var searched = new TaskCompletionSource<bool>();
         _passwords.Ends = searched.Task;
-        var reader = Reader(Main, onPicture: taken.SetResult);
-        var taking = reader.TakeAsync(Stop);
-        await taken.Task;
-        Thread.Sleep(50);
+        var taking = Reader(Main).TakeAsync(Stop);
 
         // The student moves the window while password fields are still being looked for.
+        await _passwords.Awaited.WaitAsync(TimeSpan.FromSeconds(5), Stop);
         _windows.Set(later);
         searched.SetResult(true);
         Assert.Equal([then], (await taking).Windows);
@@ -250,12 +248,12 @@ public sealed class ScreenReaderTests : IDisposable
     }
 
     private ScreenReader Reader(
-        MonitorInfo monitor, TimeProvider? time = null, Func<int, bool>? stalled = null, bool noise = false, Action? onPicture = null) =>
+        MonitorInfo monitor, TimeProvider? time = null, Func<int, bool>? stalled = null, bool noise = false) =>
         _reader = new ScreenReader(
             () => _drawings.AreShown ? _drawings : null,
             m =>
             {
-                _screens.Add(new FakeScreen(m, _drawings, stalled?.Invoke(_screens.Count + 1) ?? false, noise, onPicture));
+                _screens.Add(new FakeScreen(m, _drawings, stalled?.Invoke(_screens.Count + 1) ?? false, noise));
                 return _screens[^1];
             },
             _windows,
@@ -270,7 +268,7 @@ public sealed class ScreenReaderTests : IDisposable
 
     /// <summary>One picture when opened, and another only when something on it changes, like the real one.</summary>
     /// <param name="isStalled">Hiding the drawings never shows.</param>
-    private sealed class FakeScreen(MonitorInfo monitor, FakeDrawings drawings, bool isStalled, bool noise, Action? onPicture) : IFrameSource
+    private sealed class FakeScreen(MonitorInfo monitor, FakeDrawings drawings, bool isStalled, bool noise) : IFrameSource
     {
         private byte? _shown;
 
@@ -297,7 +295,6 @@ public sealed class ScreenReaderTests : IDisposable
 
             var at = Stopwatch.GetElapsedTime(0) + TimeSpan.FromMilliseconds(isStalled ? -1000 : 100);
             frame = new(pixels, width, height, width * 4, monitor) { ComposedAt = at };
-            onPicture?.Invoke();
             return FrameStatus.Ok;
         }
 
@@ -323,7 +320,11 @@ public sealed class ScreenReaderTests : IDisposable
 
     private sealed class FakePasswords : IPasswordFields
     {
+        private readonly TaskCompletionSource _awaited = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _searches;
+
+        /// <summary>Done as soon as someone waits for a search to end.</summary>
+        public Task Awaited => _awaited.Task;
 
         public IReadOnlyList<RectD> Now { get; set; } = [];
 
@@ -335,11 +336,23 @@ public sealed class ScreenReaderTests : IDisposable
 
         public IPasswordSearch Search(MonitorInfo monitor)
         {
-            var search = new Found(Now, NeverEnds ? new TaskCompletionSource<bool>().Task : Ends);
+            var search = new Found(Now, NeverEnds ? new TaskCompletionSource<bool>().Task : Ends, _awaited);
             Interlocked.Increment(ref _searches);
             return search;
         }
 
-        private sealed record Found(IReadOnlyList<RectD> Places, Task<bool> Done) : IPasswordSearch;
+        private sealed class Found(IReadOnlyList<RectD> places, Task<bool> done, TaskCompletionSource awaited) : IPasswordSearch
+        {
+            public IReadOnlyList<RectD> Places => places;
+
+            public Task<bool> Done
+            {
+                get
+                {
+                    awaited.TrySetResult();
+                    return done;
+                }
+            }
+        }
     }
 }

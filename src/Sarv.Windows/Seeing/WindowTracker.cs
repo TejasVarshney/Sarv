@@ -48,6 +48,9 @@ public sealed class WindowTracker : IWindowTracker
 
     public double VisibleShare(long windowId, RectD area) => Look().VisibleShare(windowId, area);
 
+    /// <summary>What our own windows cover now, without the drawings. <see cref="Changed"/> does not tell when they move.</summary>
+    public IReadOnlyList<RectD> Ours() => Look().Ours;
+
     /// <summary>One look at all windows, for asking several things about the same moment.</summary>
     internal WindowOrder Look() => new(List());
 
