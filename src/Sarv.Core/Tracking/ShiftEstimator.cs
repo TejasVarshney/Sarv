@@ -201,9 +201,28 @@ public static class ShiftEstimator
     {
         public Detail(GrayFrame frame)
         {
-            (Width, Height, Pixels) = (frame.Width, frame.Height, frame.Pixels);
+            (Width, Height) = (frame.Width, frame.Height);
+            Pixels = new byte[frame.Pixels.Length];
             Detailed = new byte[Pixels.Length];
             Usable = new byte[Pixels.Length];
+            Read(frame);
+        }
+
+        public int Width { get; }
+
+        public int Height { get; }
+
+        public byte[] Pixels { get; }
+
+        public byte[] Detailed { get; }
+
+        public byte[] Usable { get; }
+
+        /// <summary>Takes in another picture of the same size. It is copied, so the caller can use its memory again.</summary>
+        public void Read(GrayFrame frame)
+        {
+            frame.Pixels.CopyTo(Pixels, 0);
+            Array.Clear(Detailed);
             for (var y = 0; y < Height; y++)
             {
                 var row = Pixels.AsSpan(y * Width, Width);
@@ -230,16 +249,6 @@ public static class ShiftEstimator
                 Array.Fill(Usable, (byte)255);
             }
         }
-
-        public int Width { get; }
-
-        public int Height { get; }
-
-        public byte[] Pixels { get; }
-
-        public byte[] Detailed { get; }
-
-        public byte[] Usable { get; }
 
         [MethodImpl(MethodImplOptions.AggressiveOptimization)]
         private static void MarkDifferences(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b, Span<byte> marks)

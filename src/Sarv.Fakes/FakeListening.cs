@@ -55,6 +55,8 @@ public sealed class FakeMicrophone(TimeProvider time, CallLog? log = null) : IMi
 
     public IReadOnlyList<MicrophoneInfo> List() => [new("fake", "Fake microphone")];
 
+    public void Prepare(string? deviceId) => log?.Add($"get microphone ready {deviceId ?? "default"}");
+
     public async Task<IRecording> StartAsync(string? deviceId, CancellationToken ct)
     {
         log?.Add($"microphone {deviceId ?? "default"}");

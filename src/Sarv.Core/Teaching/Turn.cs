@@ -31,6 +31,12 @@ internal sealed class Turn
 
     public string? Question { get; set; }
 
+    /// <summary>Whether it asks for the rest of the answer before.</summary>
+    public bool GoesOn { get; set; }
+
+    /// <summary>Whether the question got as far as the tutor.</summary>
+    public bool WasAsked { get; set; }
+
     /// <summary>The answer's id, once the stage knows it.</summary>
     public Guid? Answer { get; set; }
 
