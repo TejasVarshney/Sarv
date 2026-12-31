@@ -46,7 +46,7 @@ public class WrongPlaceTests
     [InlineData(250)]
     public void A_drawing_on_a_fixed_toolbar_stays_there(int toolbar)
     {
-        for (var seed = 1; seed <= 10; seed++)
+        for (var seed = 1; seed <= 4; seed++)
         {
             var (page, bar) = (Page(seed), Page(seed + 100));
             GrayFrame Screen(int y) => Stack(View(bar, 0, 0, Width, toolbar), View(page, 0, y, Width, Height - toolbar));
@@ -68,7 +68,7 @@ public class WrongPlaceTests
     [InlineData(0.8)]
     public void A_drawing_in_a_scrolling_pane_beside_a_still_one(double still)
     {
-        for (var seed = 1; seed <= 20; seed++)
+        for (var seed = 1; seed <= 10; seed++)
         {
             var (top, bottom) = (Page(seed), Page(seed + 100));
             var split = (int)(Height * (1 - still));

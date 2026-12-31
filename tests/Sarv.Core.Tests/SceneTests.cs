@@ -79,8 +79,19 @@ public class SceneTests
     [InlineData("{}")]
     [InlineData("{\"version\":1}")]
     [InlineData("{\"version\":1,\"items\":[{\"id\":\"x\"}]}")]
-    [InlineData("{\"version\":1,\"items\":[{\"id\":\"9b2f7f0e-0000-0000-0000-000000000001\",\"answer\":\"9b2f7f0e-0000-0000-0000-000000000002\",\"command\":{\"circle\":[1]}}]}")]
     public void A_damaged_file_is_reported_as_damaged(string json) => Assert.Throws<InvalidDataException>(() => SceneFile.Read(json));
+
+    [Fact]
+    public void One_unreadable_drawing_does_not_lose_the_others()
+    {
+        var s = Sample();
+        s.Add(Guid.NewGuid(), new Box(new(1568, 100, 0, 30), true, null, null), null);
+        s.Add(Guid.NewGuid(), new Say("last"), null);
+        var read = SceneFile.Read(SceneFile.Write(s), out var skipped);
+        Assert.Equal(Sample().Items.Count + 1, read.Items.Count);
+        Assert.Equal(new Say("last"), read.Items[^1].Command);
+        Assert.Contains("size", Assert.Single(skipped).Reason);
+    }
 
     private static Scene Sample()
     {

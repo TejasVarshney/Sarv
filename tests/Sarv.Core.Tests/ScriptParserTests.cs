@@ -50,6 +50,58 @@ public class ScriptParserTests
         Assert.NotEmpty(p.Skipped[0].Reason);
     }
 
+    /// <summary>Half an emoji, as an escape and as a raw character, alone and inside a sketch.</summary>
+    [Theory]
+    [InlineData("{\"say\":\"a \\ud83d b\"}")]
+    [InlineData("{\"say\":\"a RAW b\"}")]
+    [InlineData("{\"\\ud83d\":1}")]
+    [InlineData("{\"definition\":{\"term\":\"\\ud83d\",\"meaning\":\"m\"}}")]
+    public void A_broken_character_does_not_stop_the_answer(string line)
+    {
+        var p = new ScriptParser();
+        Assert.Equal(new Say("next"), Assert.Single(p.Feed(line.Replace("RAW", "\ud83d", StringComparison.Ordinal) + "\n{\"say\":\"next\"}\n")));
+        Assert.Single(p.Skipped);
+    }
+
+    [Fact]
+    public void Empty_or_null_extras_do_not_lose_the_shape()
+    {
+        Assert.Equal(new Circle(new(1, 2), 3, 4, null, null), One("{\"circle\":[1,2,3,4],\"label\":\"\",\"target\":\" \"}"));
+        Assert.Equal(new PointedLabel("a", new(1, 2), null), One("{\"label\":\"a\",\"at\":[1,2],\"to\":null}"));
+    }
+
+    [Fact]
+    public void Two_commands_on_one_line_are_both_read()
+    {
+        var p = new ScriptParser();
+        Assert.Equal(
+            [new Say("Here"), new Circle(new(1, 2), 3, 4, "Nucleus", null)],
+            p.Feed("{\"say\":\"Here\",\"circle\":[1,2,3,4],\"label\":\"Nucleus\"}\n"));
+        Assert.Empty(p.Skipped);
+    }
+
+    [Fact]
+    public void A_label_shared_by_two_shapes_is_written_once() => Assert.Equal(
+        [new Circle(new(1, 2), 3, 4, "Nucleus", null), new Box(new(5, 6, 7, 8), false, null, null)],
+        new ScriptParser().Feed("{\"circle\":[1,2,3,4],\"box\":[5,6,7,8],\"label\":\"Nucleus\"}\n"));
+
+    [Fact]
+    public void A_bad_command_does_not_take_a_good_one_on_its_line_with_it()
+    {
+        var p = new ScriptParser();
+        Assert.IsType<Circle>(Assert.Single(p.Feed("{\"text\":\"Nucleus\",\"circle\":[1,2,3,4]}\n")));
+        Assert.Contains("at", Assert.Single(p.Skipped).Reason);
+    }
+
+    [Theory]
+    [InlineData("{\"say\":\"hi\"},")]
+    [InlineData("[{\"say\":\"hi\"},")]
+    [InlineData("{\"say\":\"hi\"}]")]
+    [InlineData("```json {\"say\":\"hi\"}")]
+    [InlineData("Here you go: {\"say\":\"hi\"}")]
+    [InlineData("{\"say\":\"hi\"} That is all.")]
+    public void Things_around_a_command_do_not_lose_it(string line) => Assert.Equal(new Say("hi"), One(line));
+
     [Fact]
     public void Hindi_text_is_kept() =>
         Assert.Equal("यह केंद्रक है", ((Say)Parse("{\"say\":\"यह केंद्रक है\"}")[0]).Text);

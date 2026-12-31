@@ -48,10 +48,17 @@ public static class SceneFile
         return Encoding.UTF8.GetString(stream.ToArray());
     }
 
+    /// <summary>Opens a scene, leaving out drawings that cannot be read.</summary>
     /// <exception cref="NotSupportedException">The file was made by another version.</exception>
     /// <exception cref="InvalidDataException">The file is damaged.</exception>
-    public static Scene Read(string json)
+    public static Scene Read(string json) => Read(json, out _);
+
+    /// <inheritdoc cref="Read(string)"/>
+    /// <param name="skipped">The drawings left out, and why.</param>
+    public static Scene Read(string json, out IReadOnlyList<SkippedLine> skipped)
     {
+        var parser = new ScriptParser();
+        skipped = parser.Skipped;
         try
         {
             using var document = JsonDocument.Parse(json);
@@ -61,7 +68,7 @@ public static class SceneFile
                 throw new NotSupportedException($"This drawing was saved in format {version}; this app reads format {Version}.");
             }
 
-            return Scene.Of(document.RootElement.GetProperty("items").EnumerateArray().Select(ReadItem).ToList());
+            return Scene.Of(document.RootElement.GetProperty("items").EnumerateArray().Select(i => ReadItem(i, parser)).OfType<SceneItem>().ToList());
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or FormatException or InvalidOperationException)
         {
@@ -69,7 +76,7 @@ public static class SceneFile
         }
     }
 
-    private static SceneItem ReadItem(JsonElement item)
+    private static SceneItem? ReadItem(JsonElement item, ScriptParser parser)
     {
         Anchor? anchor = null;
         if (item.TryGetProperty("anchor", out var saved))
@@ -80,8 +87,7 @@ public static class SceneFile
                 : throw new FormatException("A window needs four numbers.");
         }
 
-        var parser = new ScriptParser();
-        var command = parser.TryRead(item.GetProperty("command")) ?? throw new FormatException(parser.Skipped[^1].Reason);
-        return new(item.GetProperty("id").GetGuid(), item.GetProperty("answer").GetGuid(), command, anchor);
+        var (id, answer) = (item.GetProperty("id").GetGuid(), item.GetProperty("answer").GetGuid());
+        return parser.ReadCommands(item.GetProperty("command")) is [var command, ..] ? new(id, answer, command, anchor) : null;
     }
 }

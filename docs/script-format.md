@@ -10,10 +10,15 @@ complete, which is what makes the drawing appear live. The version number is `Sc
 - Coordinates are pixels of the picture that was sent, from its top left corner. The app converts them to the
   screen. Inside a sketch they are the sketch's own.
 - A line that cannot be read is skipped and logged with the reason. It never stops the answer. Code fences and
-  empty lines are passed over silently; other prose is skipped and logged.
-- A line with more than one command key is read as the first one only. `label`, `target`, `at`, `to` and
-  `closed` belong to other commands and do not count, except that `label` alone is a command.
-- Texts may be in any language and must not be empty. Numbers must be plain JSON numbers.
+  empty lines are passed over silently; other prose is skipped and logged. Words, commas, brackets or a fence around
+  a command on its line are ignored.
+- A line should have one command. If it has more, all are read, in order, and a bad one does not spoil the others. A
+  `label` then belongs to the first. `label`, `target`, `at`, `to` and `closed` are parts of other commands, except
+  that `label` alone is a command.
+- Texts may be in any language. A command's own text must not be empty; an empty or `null` optional part counts as
+  left out. Numbers must be plain JSON numbers.
+- A shape that lies wholly outside the picture, or is more than four times as wide or high, is dropped by
+  `ScriptPlacement`.
 - **There is no command to clear or remove drawings.** Only the student clears.
 
 ## Commands

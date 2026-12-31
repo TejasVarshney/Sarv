@@ -123,7 +123,10 @@ internal static class AskProof
                 {
                     firstCommand ??= clock.Elapsed.TotalMilliseconds;
                     commands.Add(command);
-                    stage.Add(answer, map.ToScreen(command));
+                    if (map.ToScreen(command) is { } placed)
+                    {
+                        stage.Add(answer, placed);
+                    }
                 }
             }
 

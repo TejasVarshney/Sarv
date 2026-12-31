@@ -13,7 +13,7 @@ public sealed record SkippedLine(string Text, string Reason);
 /// </summary>
 public sealed class ScriptParser
 {
-    // A line has one of these; "label" counts only when there is no other.
+    // A line has at least one of these; "label" counts only when there is no other.
     private static readonly Dictionary<string, Func<JsonElement, ScriptParser, ScriptCommand>> Readers = new()
     {
         ["say"] = (line, _) => new Say(Text(line, "say")),
@@ -77,12 +77,14 @@ public sealed class ScriptParser
     {
         var line = _unfinished.ToString().Trim();
         _unfinished.Clear();
-        if (line.Length == 0 || line.StartsWith("```", StringComparison.Ordinal))
+        if (line.Length == 0 || (line.StartsWith("```", StringComparison.Ordinal) && !line.Contains('{')))
         {
             return;
         }
 
-        if (line[0] != '{')
+        // An AI may put a list bracket, a comma, a fence or a few words around the command.
+        var (from, to) = (line.IndexOf('{'), line.LastIndexOf('}'));
+        if (from < 0 || to < from)
         {
             _skipped.Add(new(line, "not a command"));
             return;
@@ -90,47 +92,78 @@ public sealed class ScriptParser
 
         try
         {
-            using var document = JsonDocument.Parse(line);
-            if (TryRead(document.RootElement) is { } command)
-            {
-                commands.Add(command);
-            }
+            using var document = JsonDocument.Parse(line.AsMemory(from, to + 1 - from));
+            commands.AddRange(ReadCommands(document.RootElement));
         }
-        catch (JsonException e)
+        catch (Exception e) when (e is JsonException or ArgumentException)
         {
+            // An ArgumentException means half a character, such as part of an emoji.
             _skipped.Add(new(line, $"not valid JSON: {e.Message}"));
         }
     }
 
-    /// <summary>Reads one command, or records why it was skipped and returns null.</summary>
-    internal ScriptCommand? TryRead(JsonElement line)
+    /// <summary>Reads the commands of one line, usually one, and records why any was skipped.</summary>
+    internal List<ScriptCommand> ReadCommands(JsonElement line)
     {
+        var commands = new List<ScriptCommand>();
+        var readers = new List<Func<JsonElement, ScriptParser, ScriptCommand>>();
         try
         {
-            if (line.ValueKind != JsonValueKind.Object)
+            if (line.ValueKind == JsonValueKind.Object)
             {
-                throw new BadLine("not a command");
-            }
-
-            foreach (var property in line.EnumerateObject())
-            {
-                if (Readers.TryGetValue(property.Name, out var read))
+                readers.AddRange(line.EnumerateObject().Select(p => Readers.GetValueOrDefault(p.Name)).OfType<Func<JsonElement, ScriptParser, ScriptCommand>>());
+                if (readers.Count == 0 && line.TryGetProperty("label", out _))
                 {
-                    return read(line, this);
+                    readers.Add((l, _) => ReadLabel(l));
                 }
             }
 
-            return line.TryGetProperty("label", out _)
-                ? new PointedLabel(Text(line, "label"), Point(Get(line, "at"), "at"),
-                    line.TryGetProperty("to", out var to) ? Point(to, "to") : null)
-                : throw new BadLine("no known command");
+            if (readers.Count == 0)
+            {
+                throw new BadLine("not a known command");
+            }
         }
-        catch (BadLine e)
+        catch (Exception e) when (e is BadLine or InvalidOperationException)
         {
-            _skipped.Add(new(line.GetRawText(), e.Message));
-            return null;
+            Skip(e);
         }
+
+        foreach (var read in readers)
+        {
+            try
+            {
+                commands.Add(read(line, this));
+            }
+            catch (Exception e) when (e is BadLine or InvalidOperationException)
+            {
+                Skip(e);
+            }
+        }
+
+        // An InvalidOperationException means half a character, such as part of an emoji.
+        void Skip(Exception why) => _skipped.Add(new(line.GetRawText(), why.Message));
+
+        // A label belongs to the first shape on the line.
+        var labelled = false;
+        for (var i = 0; i < commands.Count; i++)
+        {
+            var command = commands[i];
+            commands[i] = !labelled ? command : command switch
+            {
+                Circle c => c with { Label = null },
+                Box b => b with { Label = null },
+                Polyline p => p with { Label = null },
+                _ => command,
+            };
+            labelled |= command is Circle or Box or Polyline;
+        }
+
+        return commands;
     }
+
+    private static PointedLabel ReadLabel(JsonElement line) => new(
+        Text(line, "label"), Point(Get(line, "at"), "at"),
+        line.TryGetProperty("to", out var to) && to.ValueKind != JsonValueKind.Null ? Point(to, "to") : null);
 
     private static Circle ReadCircle(JsonElement line)
     {
@@ -190,14 +223,16 @@ public sealed class ScriptParser
         var commands = new List<ScriptCommand>();
         foreach (var inner in Array(o, "commands"))
         {
-            var command = TryRead(inner);
-            if (command is Circle or Box or Underline or Polyline or WrittenText or PointedLabel)
+            foreach (var command in ReadCommands(inner))
             {
-                commands.Add(command);
-            }
-            else if (command is not null)
-            {
-                _skipped.Add(new(inner.GetRawText(), "a sketch can hold only screen drawings"));
+                if (command is Circle or Box or Underline or Polyline or WrittenText or PointedLabel)
+                {
+                    commands.Add(command);
+                }
+                else
+                {
+                    _skipped.Add(new(inner.GetRawText(), "a sketch can hold only screen drawings"));
+                }
             }
         }
 
@@ -255,12 +290,12 @@ public sealed class ScriptParser
         Get(o, key) is { ValueKind: JsonValueKind.Array } value ? value.EnumerateArray() : throw new BadLine($"\"{key}\" must be a list");
 
     private static string Text(JsonElement o, string key) =>
-        OptionalText(o, key) ?? throw new BadLine($"\"{key}\" is missing");
+        OptionalText(o, key) ?? throw new BadLine($"\"{key}\" is missing or empty");
 
     private static string? OptionalText(JsonElement o, string key) =>
         !o.TryGetProperty(key, out var value) || value.ValueKind == JsonValueKind.Null ? null
-        : value.ValueKind == JsonValueKind.String && value.GetString() is { } text && !string.IsNullOrWhiteSpace(text) ? text
-        : throw new BadLine($"\"{key}\" must be text that is not empty");
+        : value.ValueKind != JsonValueKind.String ? throw new BadLine($"\"{key}\" must be text")
+        : string.IsNullOrWhiteSpace(value.GetString()) ? null : value.GetString();
 
     private static List<string> Texts(JsonElement o, string key, int atLeast)
     {
