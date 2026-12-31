@@ -1,7 +1,19 @@
+using Sarv.Proof.Island;
+using static Sarv.Proof.Commands.ProofCommand;
+
 namespace Sarv.Proof.Commands;
 
-/// <summary>The commands of stage 1e.</summary>
+/// <summary>The commands of stage 1e. Build src/Sarv.Shell first: they start the app's own program.</summary>
 internal static class IslandCommands
 {
-    public static IReadOnlyList<ProofCommand> All { get; } = [];
+    public static IReadOnlyList<ProofCommand> All { get; } =
+    [
+        new("island", "[window|motion]", "Check the island's window by measurement, or one half of it (about 40 s)", true,
+            Now(typed => IslandProof.Run(typed.FirstOrDefault()))),
+        new("island --pictures", "[1|1.25|2]", "Save a picture of every state of the island, for all scalings or one (about 20 s each)", true,
+            Now(typed => IslandPictures.Run(typed.FirstOrDefault()))),
+
+        // Started by commands that hold the turn already.
+        new("island-back", "", "The window behind the island in its checks", false, Now(_ => BackWindow.Run())),
+    ];
 }

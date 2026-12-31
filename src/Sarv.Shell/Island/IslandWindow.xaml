@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="Sarv.Shell.Island.IslandWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Sarv">
+    <Grid
+        x:Name="Root"
+        HorizontalAlignment="Left"
+        VerticalAlignment="Top"
+        Background="Transparent">
+        <Border x:Name="Shape" />
+        <Grid x:Name="Clip" />
+    </Grid>
+</Window>
