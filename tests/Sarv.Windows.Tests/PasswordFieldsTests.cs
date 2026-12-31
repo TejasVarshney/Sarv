@@ -98,6 +98,37 @@ public sealed class PasswordFieldsTests : IDisposable
         Assert.Contains(new RectD(321, 381, 100, 25), await Find());
     }
 
+    /// <summary>Between the key going down and the picture, the student may have moved or scrolled it.</summary>
+    [Fact]
+    public async Task A_field_that_moved_while_another_program_hangs_is_found_at_its_new_place()
+    {
+        await Find();
+        using var hanging = new HangingProgram(new(750, 300, 200, 200));
+        _ = _fields.Search(Main);
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        _windows.Move(_window, Place with { Y = 400 });
+        Assert.Contains(new RectD(321, 481, 100, 25), await FindInTime(Main));
+    }
+
+    [Fact]
+    public async Task Another_monitor_is_searched_while_a_program_on_the_first_one_hangs()
+    {
+        await Find();
+        using var hanging = new HangingProgram(new(750, 300, 200, 200));
+        _ = _fields.Search(Main);
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        var second = Main with { DeviceName = "second", Bounds = new(0, 0, 720, 700) };
+        Assert.Contains(new RectD(321, 381, 100, 25), await FindInTime(second));
+    }
+
+    /// <summary>As long as the picture waits.</summary>
+    private async Task<IReadOnlyList<RectD>> FindInTime(MonitorInfo monitor)
+    {
+        var search = _fields.Search(monitor);
+        await Task.WhenAny(search.Done, Task.Delay(300, TestContext.Current.CancellationToken));
+        return search.Places;
+    }
+
     /// <summary>The first question to a program can take long, and other programs can be slow to answer.</summary>
     private async Task<IReadOnlyList<RectD>> Find()
     {
