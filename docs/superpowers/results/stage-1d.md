@@ -5,17 +5,19 @@ tutor that joins them, and twenty pictures that measure how well an AI points.
 
 | Check | Result |
 |---|---|
-| AI tests | 232 of 232 |
+| AI tests | 237 of 237 |
+| Independent review | No critical fault, 4 important ones, all fixed, each with a test that failed first |
 | Claude Code answers apart from the student's own notes (`apart claude-code`) | Pass, 1.4 s |
 | Codex answers apart from the student's own notes (`apart codex`) | Pass, 2.9 s |
-| 90% of circles right with the normal model | Pass in round 1: 93.2% |
+| 90% of circles right with the normal model | Pass in round 1: 93.2% of marks with a known name; 87.2% if unknown ones count as wrong |
 | 99% of lines readable | Pass in round 1: 100% |
 
 ## Twenty pictures
 
 60 questions, 21 of them in Hindi or mixed, asked once per model through the real tutor. The places, the names and the rule
 (at least half overlap, as in stage 0) were committed before the first question and not changed after it. Both goals were
-met in round 1, so the instructions were not changed and there was no second round.
+met in round 1, so there was no second round. After the review, two sentences for other levels changed (the danger rule goes to
+everybody, and "6 lines, not 10" for grades 1 to 3). At grade 9, where all was measured, only a heading was added.
 
 | Connection, model | First line: half within / nine of ten / slowest | Marks right | Right, if unknown marks count as wrong | What was asked about is marked | Lines readable | Failed questions |
 |---|---|---|---|---|---|---|
@@ -34,7 +36,8 @@ How to read this:
 - **Sonnet's 5 wrong marks** were looked at. Each is on a sensible thing, but its label also names another part: the
   grasshopper is labelled "Frog का food". The rule still counts them as wrong.
 - **Answers that mark nothing** are the weak spot: 5 of 60 with Sonnet, 7 with Codex, 12 with Haiku. They only speak,
-  underline, or rely on an earlier mark. The plan has no goal for this.
+  underline, or rely on an earlier mark. The plan has no goal for this. The command first had one of its own, 90%, which Haiku
+  and Codex missed; it now only prints the number.
 - **A flaw seen by eye:** asked how many files a dialog deletes, Sonnet framed the selected files behind the dialog, and the
   frames ran across it.
 - **Length:** Sonnet gave 6.4 lines per answer, Haiku 3.5, Codex 2.5. One of the 180 answers had 11 lines instead of at most 10.
@@ -52,6 +55,9 @@ Commands: `picture-set --draw`, `picture-set <connection> <model> <name>`, `pict
 - **Whether a student's Codex hooks would run without our switch.** We only know that Codex lists none with it.
 - **Going on after an interruption, and summaries,** with a real AI. Their wording is tested, not how well an AI follows it.
 - **The under-18 rules** with real questions about danger.
+- **Levels other than grade 9** for pointing. The five samples below are all there is.
+- **Text in a picture that gives the AI orders.** The instructions say not to follow it; no live question tried it.
+- **Whether Claude Code repeats itself** when the network fails in the middle of an answer. Codex does, and is stopped from it.
 - **Several school hours of use.** The longest real talk had three questions.
 
 ## For the owner
@@ -59,12 +65,14 @@ Commands: `picture-set --draw`, `picture-set <connection> <model> <name>`, `pict
 1. **The API key check.** Type an Anthropic API key into Sarv's settings yourself once the page exists, press the test button, and
    ask two questions in a row. It costs a few cents at most. Never send the key to a session.
 2. **The tone at each level.** Five answers of Sonnet 5.6 to the same question are below. Is each right for its student?
-3. **Under 18 with the level "College" or "PhD".** The rules for school students follow the level, because an age may not be
-   sent. Such a student does not get them. Should those levels be closed to under-18s, or should everybody get the rules?
+3. **Under 18 with the level "College" or "PhD".** An age may not be sent, so everybody gets the rule about danger, but "suitable
+   for a school student" goes only to grades 1 to 12. Should those two levels be closed to under-18s?
 4. **A question the AI declines.** Sarv says so and stops. Anthropic can let an older model answer instead, through a part of
    its API that is still in testing. It is left out.
 
 ### Five levels
+
+The grade 2 answer has 8 lines, though that level allows 6. The limit is stated more clearly since; it was not asked again.
 
 ```
 "What does this big blue part do, and why does the plant need it?"
@@ -144,7 +152,6 @@ Vacuole types and their biogenesis are still debated, and meristematic cells man
 - Task 3: Ruling: models offered for the API: Sonnet 5.6 (normal), Haiku 5.5, Opus 5.6; effort Low; max 16000 tokens.
 - Task 4: Ruling: writing-skills asks for live baseline and wording tests; the task allows only the live questions the plan names, so baseline = AskProof.Instructions (stage 0, goals met) and the test = task 6's rounds — cost if wrong: wording weaknesses outside pointing are not measured.
 - Task 4: Ruling: skills are embedded in Sarv.AI.dll at build, from skills/*/SKILL.md, so no file can be missing or changed on the student's PC — cost if wrong: a skill edit needs a build.
-- Task 4: Ruling: under-18 rules follow the level (grades), as planned; an under-18 student who picks College does not get them, since sending them would tell the age. For the owner.
 - Task 5: Ruling: "look at Remembers again after the first line" cannot see a silent restart (it is true again), so conversations count their starts (ICountsStarts, internal) — cost if wrong: one lost summary.
 - Task 5: Ruling: PrepareAsync does not know the picture size; it uses the last one (1568x980 at first) and the question names the size when it differs — cost if wrong: a few words more per question on other screens.
 - Task 5: Ruling: the note about an interrupted answer names the earlier question too, since the API connection does not keep a question that was interrupted.
@@ -152,3 +159,21 @@ Vacuole types and their biogenesis are still debated, and meristematic cells man
 - Task 5: Ruling: TestAsync gives up after 60 s; circles and boxes count.
 - Task 6: Ruling: judging = PlantCell.Marks' rule (overlap >= half) for circles, boxes and highlights; text and things < 40 px also accept a frame 12 px larger, rows/cells/columns accept word, cell or row — fixed and committed before the first live question. "Asked thing marked" is reported beside the plan's goals. Marks whose label names nothing known and that are not on the asked thing are "unknown", printed, and also counted as wrong in a second share.
 - Task 6: Ruling: asked through the real Tutor, one per picture, 3 pictures at once (times are under that load), questions in one talk with earlier drawings and sentences passed on as the app does.
+- Final: Ruling: under-18 finding accepted, replacing the Task 4 ruling: the danger rule now goes to every level, since that tells no age; "suitable for a school student" stays with the grades — cost if wrong: one sentence for adults. For the owner.
+- Final: Ruling: after any answer that did not come to its end, the next question carries the summary again, for every connection — simpler than asking which AI keeps cut-off questions — cost if wrong: a few hundred characters more after an interruption.
+- Final: Ruling: whether Claude Code repeats text after a retry in mid-answer was set aside by the reviewer; Codex does and is guarded, Claude Code was not tried — cost if wrong: a sentence spoken twice after a network fault. Listed under Not tested.
+
+## Needed from the main session
+
+- **`Teacher` should replace `_heardLast` only when the tutor was really asked.** Now a question that fails earlier (locked screen,
+  Esc while waiting) empties it, and the next question tells the AI that nothing of the last answer was heard. Change: a
+  `Turn.WasAsked`, set in `ReadAsync` right before `AskAsync` is called, and in `Retire` `if (turn.WasAsked)` instead of
+  `if (turn.Question is not null)`.
+
+## Small problems left for later
+
+- Codex can show "ready" in settings with a version that lacks the switch we need; then every question fails. The check could open a talk.
+- `CLAUDE_CONFIG_DIR` is dropped, as the plan says. A student who moved Claude Code's folder is told they are signed out, and signing in again does not help.
+- The Anthropic check can take three minutes on a network that never answers; the other two stop after 20 s.
+- `AiStatus.Detail` and error texts can hold a path with the Windows user name. They go to the settings page or the log, never to an AI.
+- An agent installed while Sarv runs, outside `~/.local/bin`, is found only after Sarv starts again.
