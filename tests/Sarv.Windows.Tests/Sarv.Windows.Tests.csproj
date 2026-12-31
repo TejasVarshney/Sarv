@@ -4,6 +4,7 @@
     <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Sarv.Fakes\Sarv.Fakes.csproj" />
     <ProjectReference Include="..\..\src\Sarv.Windows\Sarv.Windows.csproj" />
   </ItemGroup>
   <ItemGroup>
