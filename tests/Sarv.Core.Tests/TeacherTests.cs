@@ -333,6 +333,47 @@ public class TeacherTests
     }
 
     [Fact]
+    public async Task A_question_that_never_reached_the_AI_does_not_change_what_was_heard()
+    {
+        await using var lesson = new Lesson();
+        lesson.Tutor.Answers.Enqueue(new([new Say("One."), new Say("Two.")]));
+        lesson.Teacher.Ask("First");
+        await lesson.RunUntilIdleAsync();
+
+        lesson.Screen.IsUnavailable = true;
+        lesson.Teacher.Ask("Second");
+        await lesson.UntilAsync(() => lesson.Teacher.View.State == TeacherState.Problem);
+        lesson.Screen.IsUnavailable = false;
+        lesson.Teacher.Ask("Third");
+        await lesson.UntilAsync(() => lesson.Tutor.Questions.Count == 2);
+        Assert.Equal(["One.", "Two."], lesson.Tutor.Questions[1].HeardLast);
+    }
+
+    [Fact]
+    public async Task Retrying_a_Continue_that_failed_still_says_where_to_go_on()
+    {
+        await using var lesson = new Lesson();
+        lesson.Tutor.Answers.Enqueue(new([new Say("One.")]));
+        lesson.Tutor.Answers.Enqueue(new([], new InvalidOperationException("the connection dropped")));
+        lesson.Tutor.Answers.Enqueue(new([new Say("Two.")]));
+        lesson.Teacher.Ask("What?");
+        await lesson.RunUntilIdleAsync();
+
+        lesson.Teacher.Continue();
+        await lesson.UntilAsync(() => lesson.Teacher.View.State == TeacherState.Problem);
+        lesson.Teacher.Retry();
+        await lesson.UntilAsync(() => lesson.Tutor.Questions.Count == 3);
+        Assert.True(lesson.Tutor.Questions[2].GoesOn);
+        Assert.Equal(["One."], lesson.Tutor.Questions[2].HeardLast);
+
+        // Once more was heard, that is what counts.
+        await lesson.RunAsync(() => lesson.Teacher.View.State == TeacherState.Idle);
+        lesson.Teacher.Ask("Next");
+        await lesson.UntilAsync(() => lesson.Tutor.Questions.Count == 4);
+        Assert.Equal(["Two."], lesson.Tutor.Questions[3].HeardLast);
+    }
+
+    [Fact]
     public async Task A_drawing_that_fails_does_not_end_the_answer()
     {
         await using var lesson = new Lesson();
