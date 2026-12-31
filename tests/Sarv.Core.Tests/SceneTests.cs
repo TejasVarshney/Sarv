@@ -93,7 +93,8 @@ public class SceneTests
         Assert.Contains("size", Assert.Single(skipped).Reason);
     }
 
-    private static Scene Sample()
+    /// <summary>One or more of every command.</summary>
+    internal static Scene Sample()
     {
         var s = new Scene();
         var answer = new Guid("9b2f7f0e-0000-0000-0000-000000000001");
@@ -114,6 +115,9 @@ public class SceneTests
             new PointedLabel("केंद्रक", new(5, 6), new(7, 8)),
             new PointedLabel("Nucleus", new(5, 6), null),
             new OpenBoard(),
+            new OfferBoard(),
+            new Change("b3", new BoardText(BoardTextKind.Note, "छोटा")),
+            new Prefer("short notes"),
             new BoardText(BoardTextKind.Heading, "h"),
             new BoardText(BoardTextKind.Note, "n"),
             new BoardText(BoardTextKind.Fact, "f"),
@@ -143,7 +147,10 @@ public class SceneTests
     /// <summary>All fields as text, made without the code under test.</summary>
     private static string Describe(SceneItem item) => $"{item.AnswerId} {item.Anchor} {Describe(item.Command)}";
 
-    private static string Describe(ScriptCommand command) => command is Sketch sketch
-        ? $"Sketch {sketch.Width}x{sketch.Height}: {string.Join("; ", sketch.Commands.Select(Describe))}"
-        : command.GetType().Name + JsonSerializer.Serialize(command, command.GetType());
+    internal static string Describe(ScriptCommand command) => command switch
+    {
+        Sketch sketch => $"Sketch {sketch.Width}x{sketch.Height}: {string.Join("; ", sketch.Commands.Select(Describe))}",
+        Change change => $"Change {change.Block}: {Describe(change.To)}",
+        _ => command.GetType().Name + JsonSerializer.Serialize(command, command.GetType()),
+    };
 }

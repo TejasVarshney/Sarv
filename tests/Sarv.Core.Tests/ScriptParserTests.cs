@@ -173,6 +173,40 @@ public class ScriptParserTests
     [Fact]
     public void Board_is_read() => Assert.Equal(new OpenBoard(), One("{\"board\":\"open\"}"));
 
+    [Fact]
+    public void Offer_is_read() => Assert.Equal(new OfferBoard(), One("""{"board":"offer"}"""));
+
+    [Fact]
+    public void Change_holds_a_board_command() => Assert.Equal(
+        new Change("b3", new BoardText(BoardTextKind.Note, "Short")), One("""{"change":"b3","to":{"note":"Short"}}"""));
+
+    [Theory]
+    [InlineData("""{"change":"b3","to":{"say":"x"}}""")]
+    [InlineData("""{"change":"b3","to":{"circle":[1,2,3,4]}}""")]
+    [InlineData("""{"change":"b3","to":{"board":"open"}}""")]
+    [InlineData("""{"change":"b3","to":{"change":"b4","to":{"note":"x"}}}""")]
+    [InlineData("""{"change":"b3","to":{"note":"x","fact":"y"}}""")]
+    [InlineData("""{"change":"","to":{"note":"x"}}""")]
+    [InlineData("""{"change":"b3","to":"x"}""")]
+    [InlineData("""{"change":"b3"}""")]
+    public void Bad_change_is_skipped(string line)
+    {
+        var p = new ScriptParser();
+        Assert.Empty(p.Feed(line + "\n"));
+        Assert.Equal(line, Assert.Single(p.Skipped).Text);
+    }
+
+    [Fact]
+    public void A_change_to_something_unreadable_says_what_was_wrong_with_it()
+    {
+        var p = new ScriptParser();
+        Assert.Empty(p.Feed("""{"change":"b3","to":{"steps":[]}}""" + "\n"));
+        Assert.Contains(p.Skipped, s => s.Reason.Contains("steps", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Prefer_is_read() => Assert.Equal(new Prefer("short notes"), One("""{"prefer":"short notes"}"""));
+
     [Theory]
     [InlineData("heading", BoardTextKind.Heading)]
     [InlineData("note", BoardTextKind.Note)]

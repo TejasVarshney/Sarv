@@ -8,7 +8,8 @@ namespace Sarv.Core.Script;
 /// <summary>Writes commands in the format <see cref="ScriptParser"/> reads.</summary>
 public static class ScriptWriter
 {
-    private static readonly JsonWriterOptions Readable = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    // Hindi and other scripts stay readable. What is written is never placed inside a web page.
+    internal static readonly JsonWriterOptions Readable = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     /// <summary>The command as one line of an answer, without a line end.</summary>
     public static string Line(ScriptCommand command)
@@ -74,6 +75,17 @@ public static class ScriptWriter
                 break;
             case OpenBoard:
                 json.WriteString("board", "open");
+                break;
+            case OfferBoard:
+                json.WriteString("board", "offer");
+                break;
+            case Change c:
+                json.WriteString("change", c.Block);
+                json.WritePropertyName("to");
+                Write(json, c.To);
+                break;
+            case Prefer c:
+                json.WriteString("prefer", c.Text);
                 break;
             case BoardText c:
                 json.WriteString(c.Kind switch { BoardTextKind.Heading => "heading", BoardTextKind.Note => "note", _ => "fact" }, c.Text);

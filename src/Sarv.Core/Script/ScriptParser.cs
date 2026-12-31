@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Sarv.Core.Boards;
 using Sarv.Core.Geometry;
 
 namespace Sarv.Core.Script;
@@ -25,7 +26,14 @@ public sealed class ScriptParser
         ["line"] = (line, _) => ReadPolyline(line, "line", PolylineKind.Line),
         ["path"] = (line, _) => ReadPolyline(line, "path", PolylineKind.Path),
         ["text"] = (line, _) => new WrittenText(Text(line, "text"), Point(Get(line, "at"), "at")),
-        ["board"] = (line, _) => Text(line, "board") == "open" ? new OpenBoard() : throw new BadLine("\"board\" can only be \"open\""),
+        ["board"] = (line, _) => Text(line, "board") switch
+        {
+            "open" => new OpenBoard(),
+            "offer" => new OfferBoard(),
+            _ => throw new BadLine("\"board\" can only be \"open\" or \"offer\""),
+        },
+        ["change"] = (line, parser) => parser.ReadChange(line),
+        ["prefer"] = (line, _) => new Prefer(Text(line, "prefer")),
         ["heading"] = (line, _) => new BoardText(BoardTextKind.Heading, Text(line, "heading")),
         ["note"] = (line, _) => new BoardText(BoardTextKind.Note, Text(line, "note")),
         ["fact"] = (line, _) => new BoardText(BoardTextKind.Fact, Text(line, "fact")),
@@ -267,6 +275,14 @@ public sealed class ScriptParser
         }
 
         return new(size[0], size[1], commands);
+    }
+
+    private Change ReadChange(JsonElement line)
+    {
+        var block = Text(line, "change");
+        return ReadCommands(Object(line, "to")) is [var to] && Blackboard.IsBlock(to)
+            ? new(block, to)
+            : throw new BadLine("\"to\" must be one block of the board");
     }
 
     private static Picture ReadPicture(JsonElement o) => new(Text(o, "search"), Text(o, "caption"));

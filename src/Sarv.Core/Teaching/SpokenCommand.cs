@@ -24,7 +24,7 @@ internal static class SpokenCommand
     public static Kind In(string question) => Known.GetValueOrDefault(Plain(question));
 
     /// <summary>Without case, punctuation at the ends, extra spaces, or the dot below that Hindi can be written with or without.</summary>
-    private static string Plain(string text)
+    internal static string Plain(string text)
     {
         var letters = text.Normalize(NormalizationForm.FormD).Replace("\u093C", "").ToLowerInvariant();
         return string.Join(' ', letters.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Trim(' ', '.', '!', '?', ',', '।', '…');

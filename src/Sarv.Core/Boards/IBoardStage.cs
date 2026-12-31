@@ -1,0 +1,49 @@
+using Sarv.Core.Geometry;
+using Sarv.Core.Script;
+using Sarv.Core.Seeing;
+
+namespace Sarv.Core.Boards;
+
+/// <summary>What the AI is told about the board.</summary>
+/// <param name="Talk">What was said on it, so that a reopened board can be talked about.</param>
+public sealed record BoardSight(
+    Guid Id, string Title, IReadOnlyList<(string Id, Writer By, ScriptCommand Content)> Blocks, IReadOnlyList<TalkLine> Talk);
+
+/// <summary>The blackboard on the screen, for the teacher. Any thread may use it.</summary>
+public interface IBoardStage : IDisposable
+{
+    /// <summary><see cref="IsOpen"/>, <see cref="Monitor"/>, <see cref="Sight"/> or <see cref="CanKeepScreen"/> changed. Comes on any thread.</summary>
+    event Action? Changed;
+
+    bool IsOpen { get; }
+
+    /// <summary>The monitor it is open on.</summary>
+    MonitorInfo? Monitor { get; }
+
+    BoardSight Sight { get; }
+
+    /// <summary>Shows the last board of this run, or a new one. Ends when it is on the screen.</summary>
+    /// <param name="from">What the student saw when they asked.</param>
+    Task OpenAsync(MonitorInfo monitor, ScreenPicture? from, CancellationToken ct);
+
+    /// <summary>Whether there is a picture of the screen that is not on the board yet.</summary>
+    bool CanKeepScreen { get; }
+
+    /// <summary>Puts the picture of the screen on the board. Until then it is only in memory.</summary>
+    void KeepScreen();
+
+    /// <summary>
+    /// Writes one block, or changes one, and ends when it is written. Cancelling finishes the block at once, so that
+    /// nothing stays half written.
+    /// </summary>
+    Task WriteAsync(Guid answer, ScriptCommand command, CancellationToken ct);
+
+    void AddTalk(TalkLine line);
+
+    void Undo();
+
+    /// <summary>Starts a new board. The old one is kept.</summary>
+    void StartNew();
+
+    void Close();
+}

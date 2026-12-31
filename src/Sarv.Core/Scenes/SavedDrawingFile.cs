@@ -94,9 +94,9 @@ public static class SavedDrawingFile
             [.. page.GetProperty("commands").EnumerateArray().SelectMany(parser.ReadCommands)]);
     }
 
-    private static byte[] Bytes(ZipArchive zip, string name)
+    internal static byte[] Bytes(ZipArchive zip, string name)
     {
-        using var entry = (zip.GetEntry(name) ?? throw new InvalidDataException($"This saved drawing has no {name}.")).Open();
+        using var entry = (zip.GetEntry(name) ?? throw new InvalidDataException($"This saved file has no {name}.")).Open();
         using var bytes = new MemoryStream();
         entry.CopyTo(bytes);
         return bytes.ToArray();

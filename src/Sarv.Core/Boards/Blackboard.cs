@@ -1,0 +1,188 @@
+using System.Globalization;
+using Sarv.Core.Geometry;
+using Sarv.Core.Script;
+
+namespace Sarv.Core.Boards;
+
+public enum Writer
+{
+    Teacher,
+    Student,
+}
+
+public sealed record PenStroke(IReadOnlyList<Pt> Points, string Colour, double Width);
+
+/// <param name="Credit">Who made it and under which licence, as shown below it.</param>
+/// <param name="Source">The address of the page it is from.</param>
+public sealed record PictureData(byte[] Png, int Width, int Height, string Credit, string? Source);
+
+/// <param name="Answer">The answer it came with.</param>
+/// <param name="Content">A command for which <see cref="Blackboard.IsBlock"/> is true.</param>
+public sealed record BoardBlock(string Id, Guid Answer, Writer By, ScriptCommand Content)
+{
+    /// <summary>Its top left corner, once the student has moved it. The others flow.</summary>
+    public Pt? PinnedAt { get; init; }
+
+    /// <summary>What was found for a <see cref="Script.Picture"/>, once it has arrived.</summary>
+    public PictureData? Picture { get; init; }
+
+    /// <summary>Drawn on this block. Points count from its top left corner, so that they move with it.</summary>
+    public IReadOnlyList<PenStroke> Strokes { get; init; } = [];
+}
+
+public sealed record TalkLine(bool IsStudent, string Text);
+
+/// <summary>All of a board at one moment.</summary>
+/// <param name="Page">The size of one page. A board grows downwards, page by page.</param>
+/// <param name="Blocks">In the order in which they flow.</param>
+/// <param name="Strokes">Drawn beside the blocks, in places on the board.</param>
+/// <param name="Talk">What was said while it was open.</param>
+public sealed record BoardState(
+    Guid Id, string Title, DateTimeOffset Made, SizeD Page,
+    IReadOnlyList<BoardBlock> Blocks, IReadOnlyList<PenStroke> Strokes, IReadOnlyList<TalkLine> Talk);
+
+/// <summary>
+/// What is on a board, and the way back. Use it from one thread. The state is replaced rather than changed, so one taken
+/// earlier stays as it was.
+/// </summary>
+public sealed class Blackboard(BoardState state)
+{
+    // The states before each step of the student or the AI, newest last.
+    private readonly List<BoardState> _before = [];
+    private int _lastId = state.Blocks.Select(b => Number(b.Id)).DefaultIfEmpty().Max();
+
+    public event Action? Changed;
+
+    public BoardState State { get; private set; } = state;
+
+    /// <summary>Whether this command is something to put on a board.</summary>
+    public static bool IsBlock(ScriptCommand content) =>
+        content is BoardText or Definition or Formula or Table or Steps or Sketch or Picture;
+
+    /// <summary>Its name is never used again, so that the AI cannot change another block than it means.</summary>
+    /// <exception cref="ArgumentException">The content is not something for a board.</exception>
+    public BoardBlock Add(Guid answer, Writer by, ScriptCommand content)
+    {
+        var block = new BoardBlock($"b{++_lastId}", answer, by, Checked(content));
+        Step(State with { Blocks = [.. State.Blocks, block] });
+        return block;
+    }
+
+    /// <summary>
+    /// Writes a block anew at its place, with its strokes. Its picture stays only if the same one is still wanted.
+    /// False when there is no such block, as with the others below.
+    /// </summary>
+    /// <exception cref="ArgumentException">The content is not something for a board.</exception>
+    public bool Replace(string id, ScriptCommand content)
+    {
+        Checked(content);
+        return Step(id, b => b with { Content = content, Picture = SearchOf(b.Content) == SearchOf(content) ? b.Picture : null });
+    }
+
+    /// <summary>
+    /// Gives a block the picture it asked for. This is not a step for <see cref="Undo"/>: the states before get the
+    /// picture too, because nobody would bring it a second time. That is also so when the block is gone by now.
+    /// </summary>
+    public bool SetPicture(string id, PictureData picture)
+    {
+        var newest = _before.Append(State).SelectMany(s => s.Blocks).LastOrDefault(b => b.Id == id && b.Content is Picture);
+        if (newest is null)
+        {
+            return false;
+        }
+
+        var search = SearchOf(newest.Content);
+        for (var i = 0; i < _before.Count; i++)
+        {
+            _before[i] = WithPicture(_before[i]);
+        }
+
+        var isThere = State.Blocks.Any(IsMeant);
+        if (isThere)
+        {
+            Show(WithPicture(State));
+        }
+
+        return isThere;
+
+        bool IsMeant(BoardBlock b) => b.Id == id && SearchOf(b.Content) == search;
+
+        BoardState WithPicture(BoardState s) => s with { Blocks = [.. s.Blocks.Select(b => IsMeant(b) ? b with { Picture = picture } : b)] };
+    }
+
+    /// <summary>Keeps a block at this place, with its top left corner there.</summary>
+    public bool Pin(string id, Pt at) => Step(id, b => b with { PinnedAt = at });
+
+    public bool Remove(string id)
+    {
+        if (State.Blocks.All(b => b.Id != id))
+        {
+            return false;
+        }
+
+        Step(State with { Blocks = [.. State.Blocks.Where(b => b.Id != id)] });
+        return true;
+    }
+
+    /// <param name="block">The block it is drawn on, or null for the empty board. See <see cref="BoardBlock.Strokes"/>.</param>
+    public void AddStroke(PenStroke stroke, string? block)
+    {
+        if (block is null)
+        {
+            Step(State with { Strokes = [.. State.Strokes, stroke] });
+        }
+        else
+        {
+            Step(block, b => b with { Strokes = [.. b.Strokes, stroke] });
+        }
+    }
+
+    /// <summary>Talk is not a step for <see cref="Undo"/>: it was said, whatever becomes of the board.</summary>
+    public void AddTalk(TalkLine line) => Show(State with { Talk = [.. State.Talk, line] });
+
+    /// <summary>Takes back the last step. False when there is none.</summary>
+    public bool Undo()
+    {
+        if (_before.Count == 0)
+        {
+            return false;
+        }
+
+        var last = _before[^1];
+        _before.RemoveAt(_before.Count - 1);
+        Show(last with { Talk = State.Talk });
+        return true;
+    }
+
+    /// <summary>The 3 of "b3", or 0 for any other text.</summary>
+    internal static int Number(string id) =>
+        id.StartsWith('b') && int.TryParse(id.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out var n) && id == $"b{n}" ? n : 0;
+
+    private static string? SearchOf(ScriptCommand content) => (content as Picture)?.Search;
+
+    private static ScriptCommand Checked(ScriptCommand content) =>
+        IsBlock(content) ? content : throw new ArgumentException($"{content.GetType().Name} is not something for a board.", nameof(content));
+
+    private bool Step(string id, Func<BoardBlock, BoardBlock> change)
+    {
+        if (State.Blocks.All(b => b.Id != id))
+        {
+            return false;
+        }
+
+        Step(State with { Blocks = [.. State.Blocks.Select(b => b.Id == id ? change(b) : b)] });
+        return true;
+    }
+
+    private void Step(BoardState next)
+    {
+        _before.Add(State);
+        Show(next);
+    }
+
+    private void Show(BoardState next)
+    {
+        State = next;
+        Changed?.Invoke();
+    }
+}

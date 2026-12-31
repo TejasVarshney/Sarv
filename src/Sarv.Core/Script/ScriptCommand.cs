@@ -5,7 +5,7 @@ namespace Sarv.Core.Script;
 /// <summary>The drawing-script format every AI answers in. It is described in docs/script-format.md.</summary>
 public static class ScriptFormat
 {
-    public const int Version = 1;
+    public const int Version = 2;
 }
 
 /// <summary>One line of an answer. There is deliberately no command that clears drawings: only the student clears.</summary>
@@ -36,6 +36,16 @@ public sealed record WrittenText(string Text, Pt At) : ScriptCommand;
 public sealed record PointedLabel(string Text, Pt At, Pt? To) : ScriptCommand;
 
 public sealed record OpenBoard : ScriptCommand;
+
+/// <summary>The board would help, but the student did not ask for it. The app only offers it.</summary>
+public sealed record OfferBoard : ScriptCommand;
+
+/// <summary>Writes a block of the board anew.</summary>
+/// <param name="To">A command for which <see cref="Boards.Blackboard.IsBlock"/> is true.</param>
+public sealed record Change(string Block, ScriptCommand To) : ScriptCommand;
+
+/// <summary>How the student wants all answers from now on, in a few words.</summary>
+public sealed record Prefer(string Text) : ScriptCommand;
 
 public enum BoardTextKind
 {

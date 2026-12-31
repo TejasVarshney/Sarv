@@ -1,4 +1,4 @@
-# Drawing script, version 1
+# Drawing script, version 2
 
 Every AI answers in this format. It is one JSON object per line, and each line is acted on as soon as it is
 complete, which is what makes the drawing appear live. The version number is `ScriptFormat.Version` in
@@ -19,7 +19,8 @@ complete, which is what makes the drawing appear live. The version number is `Sc
   left out. Numbers must be plain JSON numbers.
 - A shape that lies wholly outside the picture, or is more than four times as wide or high, is dropped by
   `ScriptPlacement`.
-- **There is no command to clear or remove drawings.** Only the student clears.
+- **There is no command to clear or remove drawings.** Only the student clears. `change` writes a block of the board
+  anew, and the student can undo that.
 
 ## Commands
 
@@ -55,6 +56,7 @@ name there, the shape snaps to its exact edges.
 | Line | Meaning | Record |
 |---|---|---|
 | `{"board":"open"}` | Go to the blackboard | `OpenBoard` |
+| `{"board":"offer"}` | The board would help, but the student did not ask for it. The app only offers it | `OfferBoard` |
 | `{"heading":"..."}`, `{"note":"..."}`, `{"fact":"..."}` | Heading, quick note, key fact | `BoardText` |
 | `{"definition":{"term":"...","meaning":"..."}}` | Definition | `Definition` |
 | `{"formula":{"latex":"...","note"?:"..."}}` | Formula in LaTeX | `Formula` |
@@ -62,6 +64,8 @@ name there, the shape snaps to its exact edges.
 | `{"steps":["...","..."]}` | Numbered steps | `Steps` |
 | `{"sketch":{"size":[w,h],"commands":[...]}}` | A drawing on the board. Commands that are not screen commands are dropped, the rest stay | `Sketch` |
 | `{"picture":{"search":"...","caption":"..."}}` | A picture found by these search words | `Picture` |
+| `{"change":"b3","to":{"note":"..."}}` | Write block `b3` anew. `to` is one block: any command of this table from `heading` to `picture` | `Change` |
+| `{"prefer":"short notes"}` | How the student wants all answers from now on | `Prefer` |
 
 ### Models and simulations
 
