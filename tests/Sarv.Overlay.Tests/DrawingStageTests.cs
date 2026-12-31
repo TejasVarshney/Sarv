@@ -1,0 +1,463 @@
+// The token given to DrawAsync completes a drawing. It does not stop a test.
+#pragma warning disable xUnit1051
+using System.Diagnostics;
+using Sarv.Core.Geometry;
+using Sarv.Core.Scenes;
+using Sarv.Core.Script;
+using Sarv.Core.Seeing;
+using Sarv.Core.Settings;
+using Sarv.Fakes;
+using Sarv.Windows;
+
+namespace Sarv.Overlay.Tests;
+
+public sealed class DrawingStageTests : IDisposable
+{
+    private const long Browser = 1, Other = 2;
+    private static readonly MonitorInfo Left = new(@"\\.\DISPLAY1", new(0, 0, 2000, 1000), 1, true);
+    private static readonly MonitorInfo Right = new(@"\\.\DISPLAY2", new(2000, 0, 2000, 1000), 1, false);
+    private static readonly RectD BrowserThen = new(100, 100, 800, 600);
+    private static readonly Circle C = new(new(300, 300), 50, 50, "Nucleus", null);
+    private static readonly TimeSpan Long = TimeSpan.FromSeconds(5);
+
+    private readonly ManualTime _time = new();
+    private readonly FakeWindowTracker _windows = new();
+    private readonly FakeSettings _settings = new();
+    private readonly List<StandInCanvas> _canvases = [];
+    private readonly DrawingStage _stage;
+    private List<MonitorInfo> _monitors = [Left, Right];
+    private Exception? _canvasFailure;
+
+    public DrawingStageTests()
+    {
+        _windows.Set(new WindowPlace(Browser, BrowserThen, false));
+        _stage = new(_windows, _ => new NoFrames(), _settings, _time, () => _monitors, monitor =>
+        {
+            if (_canvasFailure is { } failure)
+            {
+                throw failure;
+            }
+
+            lock (_canvases)
+            {
+                _canvases.Add(new(monitor));
+                return _canvases[^1];
+            }
+        });
+    }
+
+    [Fact]
+    public async Task A_drawing_is_made_by_hand_and_ends_when_the_pen_has_finished()
+    {
+        var answer = Begin();
+        var drawing = _stage.DrawAsync(answer, C, default);
+        Eventually(() => Shown(Left).Count == 1);
+        Advance(0.3);
+        Eventually(() => Shown(Left) is [{ SinceStart.TotalSeconds: > 0.2 }]);
+        Assert.False(drawing.IsCompleted);
+        Advance(5);
+        await drawing.WaitAsync(Long);
+        var item = Assert.Single(_stage.Items);
+        Assert.Equal((answer, (ScriptCommand)C, (ScriptCommand)C, DrawnState.Visible), (item.Answer, item.Command, item.AsMade, item.State));
+        Assert.True(_stage.HasDrawings);
+    }
+
+    [Fact]
+    public async Task One_overlay_for_each_monitor_that_has_drawings()
+    {
+        await Draw(Begin(), C);
+        Assert.Equal([Left], Canvases.Select(c => c.Monitor));
+        Assert.True(Canvas(Left).IsVisible);
+        await Draw(Begin(picture: Picture(Right)), C with { Center = new(3000, 300) });
+        Assert.Equal([Left, Right], Canvases.Select(c => c.Monitor));
+        Assert.Single(Shown(Right));
+        _stage.UndoLast();
+        Eventually(() => Advanced(0.1) && !Canvas(Right).IsVisible);
+        Assert.True(Canvas(Left).IsVisible);
+    }
+
+    [Fact]
+    public async Task A_window_that_moves_takes_its_drawing_along_in_the_next_frame()
+    {
+        await Draw(Begin(), C);
+        _windows.Set(new WindowPlace(Browser, BrowserThen with { X = 140, Y = 90 }, false));
+
+        // The clock stands still, so this is one frame.
+        Eventually(() => Shown(Left) is [{ Shift: { X: 40, Y: -10 }, Opacity: 1 }]);
+    }
+
+    [Fact]
+    public async Task Items_say_where_a_moved_drawing_is_now()
+    {
+        await Draw(Begin(), C);
+        var changes = 0;
+        _stage.Changed += () => changes++;
+        _windows.Set(new WindowPlace(Browser, BrowserThen with { X = 140 }, false));
+        Eventually(() => _stage.Items is [{ Command: Circle { Center.X: 340 }, AsMade: Circle { Center.X: 300 } }]);
+        Eventually(() => changes > 0);
+    }
+
+    [Fact]
+    public async Task A_window_moved_since_the_picture_gets_the_drawing_where_it_is_now()
+    {
+        var answer = Begin();
+        _windows.Set(new WindowPlace(Browser, BrowserThen with { Y = 180 }, false));
+        await Draw(answer, C);
+        Assert.Equal(new Pt(300, 380), Assert.IsType<Circle>(_stage.Items[0].Command).Center);
+        Assert.Equal(new Pt(0, 80), Shown(Left)[0].Shift);
+    }
+
+    [Theory]
+    [InlineData(true, DrawnState.WindowHidden)]
+    [InlineData(false, DrawnState.WindowClosed)]
+    public async Task A_window_closed_or_minimised_since_the_picture_shows_nothing(bool exists, DrawnState state)
+    {
+        var answer = Begin();
+        _windows.Set(exists ? [new(Browser, BrowserThen, true)] : []);
+        await Draw(answer, C);
+        Assert.Equal(state, _stage.Items[0].State);
+        Assert.All(Canvases.SelectMany(c => c.Frames), Assert.Empty);
+    }
+
+    [Fact]
+    public async Task A_window_opened_over_the_spot_while_thinking_does_not_get_the_drawing()
+    {
+        var answer = Begin();
+        _windows.Set(new(Other, new(200, 200, 300, 300), false), new(Browser, BrowserThen, false));
+        await Draw(answer, C);
+        Assert.Equal(DrawnState.WindowHidden, _stage.Items[0].State);
+
+        // It moves away without taking the drawing with it.
+        _windows.Set(new(Other, new(1000, 200, 300, 300), false), new(Browser, BrowserThen, false));
+        Eventually(() => _stage.Items[0] is { State: DrawnState.Visible, Command: Circle { Center.X: 300 } });
+        Eventually(() => Advanced(0.05) && Shown(Left) is [{ Opacity: 1 }]);
+    }
+
+    [Fact]
+    public async Task A_minimised_window_fades_its_drawing_out_and_back_in()
+    {
+        await Draw(Begin(), C);
+        _windows.Set(new WindowPlace(Browser, BrowserThen, true));
+        Eventually(() => _stage.Items[0].State == DrawnState.WindowHidden);
+        Advance(0.06);
+        Eventually(() => Shown(Left) is [{ Opacity: > 0 and < 1 }]);
+        Eventually(() => Advanced(0.05) && Shown(Left).Count == 0 && !Canvas(Left).IsVisible);
+        _windows.Set(new WindowPlace(Browser, BrowserThen, false));
+        Eventually(() => Advanced(0.05) && Shown(Left) is [{ Opacity: 1 }] && Canvas(Left).IsVisible);
+    }
+
+    [Fact]
+    public async Task Two_answers_undo_one_at_a_time()
+    {
+        var (first, second) = (Begin(), Begin());
+        await Draw(first, C);
+        await Draw(second, C with { Center = new(500, 300) });
+        await Draw(second, new Underline(new(400, 400), new(500, 400), null));
+        _stage.UndoLast();
+        Assert.Equal([first], _stage.Items.Select(i => i.Answer));
+        _stage.UndoLast();
+        Assert.False(_stage.HasDrawings);
+        _stage.UndoLast();
+        Eventually(() => Advanced(0.05) && Shown(Left).Count == 0);
+    }
+
+    [Fact]
+    public async Task Undo_skips_an_answer_without_drawings()
+    {
+        await Draw(Begin(), C);
+        _stage.End(Begin());
+        Begin();
+        _stage.UndoLast();
+        Assert.False(_stage.HasDrawings);
+    }
+
+    [Fact]
+    public async Task Removing_an_answer_while_it_is_drawn_ends_it()
+    {
+        var (first, second) = (Begin(), Begin());
+        await Draw(first, C);
+        var drawing = _stage.DrawAsync(second, C, default);
+        Eventually(() => _stage.Items.Count == 2);
+        _stage.Remove(second);
+        await drawing.WaitAsync(Long);
+        Assert.Equal([first], _stage.Items.Select(i => i.Answer));
+    }
+
+    [Fact]
+    public async Task Cancelling_completes_the_drawing_at_once()
+    {
+        var answer = Begin();
+        using var cancel = new CancellationTokenSource();
+        var drawing = _stage.DrawAsync(answer, C, cancel.Token);
+        Eventually(() => Shown(Left).Count == 1);
+        Advance(0.1);
+        var clock = Stopwatch.StartNew();
+        cancel.Cancel();
+        await drawing.WaitAsync(Long);
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 50);
+
+        // The clock stands still, and yet the whole drawing is there.
+        using var ink = StageItem.Prepare(Shown(Left)[0].Item, Shown(Left)[0].Style);
+        Eventually(() => Shown(Left)[0].SinceStart == ink.Duration);
+    }
+
+    [Fact]
+    public async Task A_drawing_cancelled_before_it_starts_is_whole_too()
+    {
+        var answer = Begin();
+        await _stage.DrawAsync(answer, C, new CancellationToken(true)).WaitAsync(Long);
+        Eventually(() => Shown(Left) is [{ SinceStart.TotalSeconds: > 0.5 }]);
+    }
+
+    [Fact]
+    public async Task Drawing_for_a_removed_answer_does_nothing()
+    {
+        var (removed, cleared) = (Begin(), Begin());
+        _stage.Remove(removed);
+        await _stage.DrawAsync(removed, C, default).WaitAsync(Long);
+        _stage.Clear();
+        await _stage.DrawAsync(cleared, C, default).WaitAsync(Long);
+        await _stage.DrawAsync(Guid.NewGuid(), C, default).WaitAsync(Long);
+        _stage.End(cleared);
+        Assert.False(_stage.HasDrawings);
+        Assert.All(Canvases.SelectMany(c => c.Frames), Assert.Empty);
+    }
+
+    [Fact]
+    public async Task Clear_during_a_drawing_ends_DrawAsync()
+    {
+        var drawing = _stage.DrawAsync(Begin(), C, default);
+        Eventually(() => Shown(Left).Count == 1);
+        _stage.Clear();
+        Assert.False(_stage.HasDrawings);
+        Assert.Empty(_stage.Items);
+        await drawing.WaitAsync(Long);
+        Eventually(() => Advanced(0.05) && Shown(Left).Count == 0 && Canvas(Left).Forgotten.Count == 1);
+    }
+
+    [Fact]
+    public async Task Commands_that_are_not_for_the_screen_draw_nothing()
+    {
+        await _stage.DrawAsync(Begin(), new Say("hello"), default).WaitAsync(Long);
+        Assert.False(_stage.HasDrawings);
+    }
+
+    [Fact]
+    public async Task Hidden_keeps_everything_and_shows_it_again()
+    {
+        var answer = Begin();
+        await Draw(answer, C);
+        _stage.Hidden = true;
+        Eventually(() => Advanced(0.05) && !Canvas(Left).IsVisible);
+        Assert.True(_stage.HasDrawings);
+
+        // The answer goes on, unseen, and at its own speed.
+        var second = _stage.DrawAsync(answer, C with { Center = new(600, 300) }, default);
+        Eventually(() => _stage.Items.Count == 2);
+        Assert.False(second.IsCompleted);
+        Advance(5);
+        await second.WaitAsync(Long);
+        Assert.Empty(Shown(Left));
+        _stage.Hidden = false;
+        Eventually(() => Advanced(0.05) && Shown(Left) is [{ Opacity: 1 }, { Opacity: 1 }]);
+    }
+
+    [Fact]
+    public async Task Changed_tells_of_everything_that_changed()
+    {
+        var seen = new List<(int, bool)>();
+        _stage.Changed += () =>
+        {
+            lock (seen)
+            {
+                seen.Add((_stage.Items.Count, _stage.Hidden));
+            }
+        };
+        await Draw(Begin(), C);
+        Assert.Contains((1, false), seen);
+        _stage.Hidden = true;
+        Assert.Contains((1, true), seen);
+        _stage.Clear();
+        Assert.Contains((0, true), seen);
+    }
+
+    [Fact]
+    public async Task Labels_keep_clear_of_each_other()
+    {
+        var answer = Begin();
+        await Draw(answer, C);
+        await Draw(answer, C);
+        using var ink = new Ink.PreparedInk(C, 0, new("#FF3B6B", 1));
+        var labels = Shown(Left).Select(i => new RectD(i.LabelAt.X, i.LabelAt.Y, ink.LabelSize.X, ink.LabelSize.Y)).ToList();
+        Assert.Equal(0, labels[0].Intersect(labels[1]).Width);
+    }
+
+    /// <summary>The place an AI chose inside a large circle is free: only the line itself is taken.</summary>
+    [Fact]
+    public async Task A_label_may_stand_inside_a_large_shape()
+    {
+        var answer = Begin();
+        await Draw(answer, new Circle(new(500, 400), 280, 250, null, null));
+        var label = new PointedLabel("Cell", new(480, 380), null);
+        await Draw(answer, label);
+        Assert.Equal(label, _stage.Items[1].Command);
+    }
+
+    [Fact]
+    public async Task A_pointed_label_off_the_screen_is_moved_onto_it()
+    {
+        await Draw(Begin(), new PointedLabel("Cell wall", new(1990, 990), new(1500, 800)));
+        var at = Assert.IsType<PointedLabel>(_stage.Items[0].Command).At;
+        Assert.True(at.X < 1950 && at.Y < 980, $"{at}");
+        Assert.Equal(new Pt(1500, 800), ((PointedLabel)_stage.Items[0].Command).To);
+    }
+
+    [Fact]
+    public async Task The_pen_has_the_colour_from_the_settings_and_the_monitors_scale()
+    {
+        _settings.Save(_settings.Current with { PenColour = "#00FF00" });
+        var large = Left with { Scale = 1.5 };
+        _monitors = [large];
+        await Draw(Begin(picture: Picture(large)), C);
+        Assert.Equal(new Ink.InkStyle("#00FF00", 1.5), Shown(Left)[0].Style);
+    }
+
+    [Fact]
+    public async Task Overlays_can_be_left_out_of_a_capture_also_new_ones()
+    {
+        await Draw(Begin(), C);
+        _stage.SetExcludedFromCapture(true);
+        Assert.True(Canvas(Left).IsExcluded);
+        await Draw(Begin(picture: Picture(Right)), C with { Center = new(3000, 300) });
+        Assert.True(Canvas(Right).IsExcluded);
+        _stage.SetExcludedFromCapture(false);
+        Assert.All(Canvases, c => Assert.False(c.IsExcluded));
+    }
+
+    [Fact]
+    public async Task A_drawing_that_fails_says_why_and_the_next_one_works()
+    {
+        _canvasFailure = new InvalidOperationException("No graphics card.");
+        var answer = Begin();
+        var failed = await Assert.ThrowsAsync<InvalidOperationException>(() => Draw(answer, C));
+        Assert.Equal("No graphics card.", failed.Message);
+        _canvasFailure = null;
+        await Draw(answer, C with { Center = new(500, 300) });
+        Eventually(() => Advanced(0.5) && Shown(Left).Count == 2);
+    }
+
+    [Fact]
+    public async Task Pictures_of_answers_without_drawings_are_let_go()
+    {
+        var picture = Remembered(out var answer);
+        _stage.End(answer);
+        Assert.True(Soon(() => Collected(picture)));
+
+        var kept = Remembered(out answer);
+        await Draw(answer, C);
+        _stage.End(answer);
+        Assert.False(Collected(kept));
+        _stage.Clear();
+        Assert.True(Soon(() => Advanced(0.1) && Collected(kept)));
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        WeakReference Remembered(out Guid id)
+        {
+            var made = Picture(Left);
+            id = Begin(picture: made);
+            return new(made);
+        }
+
+        static bool Collected(WeakReference it)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            return !it.IsAlive;
+        }
+    }
+
+    [Fact]
+    public async Task Leaving_ends_what_is_being_drawn()
+    {
+        var drawing = _stage.DrawAsync(Begin(), C, default);
+        Eventually(() => Shown(Left).Count == 1);
+        _stage.Dispose();
+        await drawing.WaitAsync(Long);
+        Assert.All(Canvases, c => Assert.True(c.IsDisposed));
+        _stage.Clear();
+        await _stage.DrawAsync(Begin(), C, default).WaitAsync(Long);
+    }
+
+    public void Dispose() => _stage.Dispose();
+
+    private StandInCanvas[] Canvases
+    {
+        get
+        {
+            lock (_canvases)
+            {
+                return [.. _canvases];
+            }
+        }
+    }
+
+    private StandInCanvas Canvas(MonitorInfo monitor) => Canvases.Last(c => c.Monitor.DeviceName == monitor.DeviceName);
+
+    private IReadOnlyList<InkedItem> Shown(MonitorInfo monitor) =>
+        Canvases.LastOrDefault(c => c.Monitor.DeviceName == monitor.DeviceName)?.Shown ?? [];
+
+    private ScreenPicture Picture(MonitorInfo monitor) => FakeScreenReader.PictureOf(monitor) with { Windows = _windows.All() };
+
+    private Guid Begin(ScreenPicture? picture = null)
+    {
+        var answer = Guid.NewGuid();
+        _stage.Begin(answer, picture ?? Picture(Left));
+        return answer;
+    }
+
+    /// <summary>Draws it to the end.</summary>
+    private async Task Draw(Guid answer, ScriptCommand command)
+    {
+        var drawing = _stage.DrawAsync(answer, command, default);
+        Eventually(() => Advanced(0.2) && drawing.IsCompleted);
+        await drawing;
+    }
+
+    private void Advance(double seconds) => _time.Advance(TimeSpan.FromSeconds(seconds));
+
+    private bool Advanced(double seconds)
+    {
+        Advance(seconds);
+        return true;
+    }
+
+    private static bool Soon(Func<bool> done)
+    {
+        for (var clock = Stopwatch.StartNew(); clock.Elapsed < Long; Thread.Sleep(2))
+        {
+            if (done())
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void Eventually(Func<bool> done) => Assert.True(Soon(done), "It did not happen within 5 s.");
+
+    /// <summary>A screen that cannot be read, so that only the windows count.</summary>
+    private sealed class NoFrames : IFrameSource
+    {
+        public FrameStatus TryNext(TimeSpan timeout, out CapturedFrame? frame)
+        {
+            frame = null;
+            Thread.Sleep(5);
+            return FrameStatus.AccessLost;
+        }
+
+        public void Dispose()
+        {
+        }
+    }
+}

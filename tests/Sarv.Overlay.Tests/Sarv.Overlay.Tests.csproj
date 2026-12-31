@@ -4,10 +4,12 @@
     <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Sarv.Fakes\Sarv.Fakes.csproj" />
     <ProjectReference Include="..\..\src\Sarv.Overlay\Sarv.Overlay.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\Shared\ScreenCollection.cs" Link="ScreenCollection.cs" />
+    <Compile Include="..\Sarv.Core.Tests\TestPages.cs" Link="TestPages.cs" />
     <Compile Include="..\..\proof\Sarv.Proof\ScreenTurn.cs" Link="ScreenTurn.cs" />
   </ItemGroup>
 </Project>
