@@ -174,8 +174,9 @@ public class RecordingTests
         Assert.True(SpinWait.SpinUntil(() => device.IsOff, 2000), "the microphone is still on");
     }
 
+    /// <summary>The keys are also the start of many shortcuts, so most of the time nobody wants to talk.</summary>
     [Fact]
-    public void Preparing_holds_the_device_for_2_seconds_and_does_not_wait()
+    public void Preparing_holds_the_device_for_1_second_and_does_not_wait()
     {
         var (time, held) = (new ManualTime(), new Holds());
         var microphone = new Microphone(_ => throw new InvalidOperationException("preparing must not listen"), held.Open, time);
@@ -183,15 +184,15 @@ public class RecordingTests
         held.Allow();
         Assert.True(SpinWait.SpinUntil(() => held.Log.Count == 1, 2000));
 
-        // A key pressed again and again.
+        // The keys pressed again and again.
         for (var i = 0; i < 3; i++)
         {
-            time.Advance(TimeSpan.FromSeconds(1.5));
+            time.Advance(TimeSpan.FromSeconds(0.9));
             microphone.Prepare(null);
         }
 
         Assert.Equal(["open "], held.Log);
-        time.Advance(TimeSpan.FromSeconds(2));
+        time.Advance(TimeSpan.FromSeconds(1));
         Assert.True(SpinWait.SpinUntil(() => held.Log.Count == 2, 2000));
         Assert.Equal(["open ", "closed "], held.Log);
 
@@ -200,21 +201,116 @@ public class RecordingTests
         Assert.Equal("open usb", held.Log[^1]);
     }
 
-    [Fact]
-    public void Preparing_without_a_microphone_is_no_problem()
+    [Theory]
+    [InlineData(0x80070490)]
+    [InlineData(0x80004005)]
+    [InlineData(0x80131501)]
+    public void Preparing_without_a_microphone_is_no_problem(uint hresult)
     {
         var (time, tried) = (new ManualTime(), 0);
         var microphone = new Microphone(_ => throw new InvalidOperationException(), _ =>
         {
             Interlocked.Increment(ref tried);
-            throw Marshal.GetExceptionForHR(unchecked((int)0x80070490))!;
+            throw Marshal.GetExceptionForHR(unchecked((int)hresult))!;
         }, time);
         microphone.Prepare(null);
         Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref tried) == 1, 2000));
         time.Advance(TimeSpan.FromSeconds(3));
-        microphone.Prepare(null);
-        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref tried) == 2, 2000));
+        Assert.True(SpinWait.SpinUntil(() =>
+        {
+            microphone.Prepare(null);
+            return Volatile.Read(ref tried) == 2;
+        }, 2000));
     }
+
+    [Fact]
+    public async Task Starting_while_it_is_being_prepared_waits_for_that_instead_of_opening_a_second()
+    {
+        var (held, device, opened) = (new Holds(), new FakeDevice(), 0);
+        var microphone = new Microphone(_ =>
+        {
+            opened++;
+            Assert.Equal(["open "], held.Log);
+            return Task.FromResult<ISoundSource>(device);
+        }, held.Open, new ManualTime());
+        microphone.Prepare(null);
+        var starting = microphone.StartAsync(null, Stop);
+        await Task.Delay(50, Stop);
+        Assert.Equal(0, opened);
+        held.Allow();
+        await using var recording = await starting.WaitAsync(TimeSpan.FromSeconds(2), Stop);
+        Assert.Equal(1, opened);
+    }
+
+    [Fact]
+    public async Task Another_microphone_chosen_since_is_opened_at_once()
+    {
+        var (held, device, asked) = (new Holds(), new FakeDevice(), "");
+        var microphone = new Microphone(id =>
+        {
+            asked = id;
+            return Task.FromResult<ISoundSource>(device);
+        }, held.Open, new ManualTime());
+        microphone.Prepare("old");
+        await using var recording = await microphone.StartAsync("new", Stop).WaitAsync(TimeSpan.FromSeconds(2), Stop);
+        Assert.Equal("new", asked);
+        held.Allow();
+    }
+
+    [Fact]
+    public async Task A_driver_that_hangs_is_asked_once_and_does_not_hold_up_starting_for_long()
+    {
+        var (time, tried, device) = (new ManualTime(), 0, new FakeDevice());
+        using var never = new ManualResetEventSlim();
+        var microphone = new Microphone(_ => Task.FromResult<ISoundSource>(device), _ =>
+        {
+            Interlocked.Increment(ref tried);
+            never.Wait();
+            throw new InvalidOperationException();
+        }, time);
+        for (var i = 0; i < 20; i++)
+        {
+            var clock = Stopwatch.StartNew();
+            microphone.Prepare(null);
+            Assert.True(clock.ElapsedMilliseconds < 50, $"{clock.ElapsedMilliseconds} ms");
+            time.Advance(TimeSpan.FromSeconds(2));
+        }
+
+        await Task.Delay(50, Stop);
+        Assert.Equal(1, Volatile.Read(ref tried));
+
+        microphone.Prepare(null);
+        var starting = microphone.StartAsync(null, Stop);
+        await Task.Delay(50, Stop);
+        time.Advance(TimeSpan.FromSeconds(1));
+        await using var recording = await starting.WaitAsync(TimeSpan.FromSeconds(2), Stop);
+        never.Set();
+    }
+
+    [Fact]
+    public async Task A_prepared_microphone_that_vanished_gives_way_to_the_default_one()
+    {
+        var (held, device) = (new Holds(), new FakeDevice());
+        held.Allow();
+        var microphone = new Microphone(
+            id => id is null ? Task.FromResult<ISoundSource>(device) : throw Marshal.GetExceptionForHR(unchecked((int)0x88890004))!, held.Open, new ManualTime());
+        microphone.Prepare("usb");
+        await using var recording = await microphone.StartAsync("usb", Stop);
+        Assert.False(device.IsOff);
+    }
+
+    /// <summary>Opening one can switch the headset to call quality, and spoil what the student is listening to.</summary>
+    [Theory]
+    [InlineData("BTHENUM", true)]
+    [InlineData("BTHHFENUM", true)]
+    [InlineData("BTHLEENUM", true)]
+    [InlineData(null, true)]
+    [InlineData("", true)]
+    [InlineData("USB", false)]
+    [InlineData("HDAUDIO", false)]
+    [InlineData("INTELAUDIO", false)]
+    public void A_Bluetooth_microphone_or_an_unknown_one_is_not_prepared(string? connection, bool expected) =>
+        Assert.Equal(expected, WasapiSource.MayBeBluetooth(connection));
 
     private static TimeSpan Now => Stopwatch.GetElapsedTime(0);
 

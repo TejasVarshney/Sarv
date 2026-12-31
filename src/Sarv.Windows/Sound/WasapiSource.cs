@@ -7,6 +7,9 @@ namespace Sarv.Windows.Sound;
 /// <summary>A real microphone.</summary>
 internal sealed class WasapiSource : ISoundSource
 {
+    /// <summary>PKEY_Device_EnumeratorName: how the device is connected, such as USB or BTHENUM.</summary>
+    private static readonly PropertyKey Connection = new(new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"), 24);
+
     private const int NotFound = unchecked((int)0x80070490);
 
     /// <summary>Sound comes in pieces of half this length, so the level moves smoothly.</summary>
@@ -36,10 +39,19 @@ internal sealed class WasapiSource : ISoundSource
     public static Task<ISoundSource> OpenAsync(string? deviceId) => Task.FromResult<ISoundSource>(new WasapiSource(
         new WasapiRecorderBuilder().WithDevice(Find(deviceId)).WithSharedMode().WithFormat(Microphone.Format).WithBufferLength(BufferMilliseconds).Build()));
 
-    /// <summary>A stream that is never started. While it exists, Windows opens another one in 20 ms instead of 200.</summary>
+    /// <summary>
+    /// A stream that is never started. While it exists, Windows opens another one in 20 ms instead of 200. Not for
+    /// Bluetooth, where opening one can switch the headset to call quality.
+    /// </summary>
     public static IDisposable Hold(string? deviceId)
     {
-        var client = Find(deviceId).CreateAudioClient();
+        var device = Find(deviceId);
+        if (MayBeBluetooth(device.Properties.Contains(Connection) ? device.Properties[Connection].Value as string : null))
+        {
+            throw new NotSupportedException("Bluetooth microphones are not got ready ahead of time.");
+        }
+
+        var client = device.CreateAudioClient();
         try
         {
             client.Initialize(AudioClientShareMode.Shared, AudioClientStreamFlags.AutoConvertPcm | AudioClientStreamFlags.SrcDefaultQuality,
@@ -52,6 +64,9 @@ internal sealed class WasapiSource : ISoundSource
             throw;
         }
     }
+
+    internal static bool MayBeBluetooth(string? connection) =>
+        string.IsNullOrEmpty(connection) || connection.StartsWith("BTH", StringComparison.OrdinalIgnoreCase);
 
     private static MMDevice Find(string? deviceId)
     {

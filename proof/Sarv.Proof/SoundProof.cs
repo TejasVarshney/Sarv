@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using Microsoft.Win32;
+using NAudio.CoreAudioApi;
 using Sarv.Core.Speaking;
 using Sarv.Windows.Sound;
 
@@ -14,6 +16,8 @@ internal static class SoundProof
         var report = new Report();
         var microphone = new Microphone();
         Report.Info("microphones", $"{microphone.List().Count} connected");
+
+        await CheckNotInUse(report, microphone);
 
         // Windows keeps a microphone ready for a moment after use, which would make the next opening look quick.
         await Measure(report, microphone, "alone", prepared: false);
@@ -90,13 +94,83 @@ internal static class SoundProof
         return report.ExitCode;
     }
 
+    /// <summary>
+    /// Getting ready happens at every Ctrl+Alt, so Windows must not show the microphone as in use then. The state of the
+    /// sound session tells; a real recording must change it, or it would prove nothing. What Windows wrote down for its
+    /// privacy page is shown as well, but on the PC this was made on, it does not write down our real recordings either.
+    /// </summary>
+    private static async Task CheckNotInUse(Report report, Microphone microphone)
+    {
+        var before = LastUse();
+        microphone.Prepare(null);
+        var sessions = new HashSet<string>();
+        for (var i = 0; i < 20; i++)
+        {
+            await Task.Delay(40);
+            sessions.UnionWith(OurSessions());
+        }
+
+        await Task.Delay(1000);
+        report.Check("not in use", LastUse() == before && !sessions.Contains("AudioSessionStateActive"),
+            $"after getting ready alone, Windows' record of microphone use is {(LastUse() == before ? "unchanged" : "newer")}; our sound session was {Names(sessions)}");
+
+        await using (var recording = await microphone.StartAsync(null, default))
+        {
+            await Task.Delay(300);
+            sessions = OurSessions();
+        }
+
+        await Task.Delay(300);
+        report.Check("in use", sessions.Contains("AudioSessionStateActive"),
+            $"after a real recording that is {(LastUse() == before ? "unchanged" : "newer")}; our sound session was {Names(sessions)}");
+
+        static string Names(HashSet<string> states) => states.Count == 0 ? "not there" : string.Join(" and ", states);
+    }
+
+    /// <summary>
+    /// What Windows wrote down about microphone use by any program; it is only read, and compared. It books a program under
+    /// the app that started it, so ours has no fixed place.
+    /// </summary>
+    private static string LastUse()
+    {
+        const string records = @"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone";
+        using var root = Registry.CurrentUser.OpenSubKey(records);
+        using var plain = root?.OpenSubKey("NonPackaged");
+        return string.Join('|', Times(root).Concat(Times(plain)));
+
+        static IEnumerable<string> Times(RegistryKey? parent)
+        {
+            foreach (var name in parent?.GetSubKeyNames() ?? [])
+            {
+                using var key = parent!.OpenSubKey(name);
+                yield return $"{name} {key?.GetValue("LastUsedTimeStart")} {key?.GetValue("LastUsedTimeStop")}";
+            }
+        }
+    }
+
+    private static HashSet<string> OurSessions()
+    {
+        using var devices = new MMDeviceEnumerator();
+        var sessions = devices.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Console).AudioSessionManager.Sessions;
+        var states = new HashSet<string>();
+        for (var i = 0; i < sessions.Count; i++)
+        {
+            if (sessions[i].GetProcessID == Environment.ProcessId)
+            {
+                states.Add(sessions[i].State.ToString());
+            }
+        }
+
+        return states;
+    }
+
     /// <param name="prepared">As when the key went down 200 ms earlier.</param>
     private static async Task Measure(Report report, Microphone microphone, string how, bool prepared)
     {
         var (firsts, stops) = (new List<double>(), new List<double>());
         for (var i = 0; i < Openings; i++)
         {
-            await Task.Delay(prepared ? 2300 : 400);
+            await Task.Delay(prepared ? 1300 : 400);
             if (prepared)
             {
                 microphone.Prepare(null);

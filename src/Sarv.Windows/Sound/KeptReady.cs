@@ -1,5 +1,3 @@
-using System.Runtime.InteropServices;
-
 namespace Sarv.Windows.Sound;
 
 /// <summary>
@@ -13,6 +11,9 @@ internal sealed class KeptReady : IDisposable
     private readonly TimeSpan _length;
     private readonly ITimer _end;
     private Task<IDisposable?>? _held;
+
+    /// <summary>The latest attempt, which can still be going on after nobody wants it any more.</summary>
+    private Task _attempt = Task.CompletedTask;
     private string? _id;
     private bool _disposed;
 
@@ -37,11 +38,26 @@ internal sealed class KeptReady : IDisposable
             if (_held is null || _id != id)
             {
                 LetGo();
+                if (!_attempt.IsCompleted)
+                {
+                    // The driver hangs. Asking again would only tie up one thread after another.
+                    return;
+                }
+
                 _id = id;
-                _held = Task.Run(() => TryHold(id));
+                _attempt = _held = Task.Run(() => TryHold(id));
             }
 
             _end.Change(_length, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    /// <summary>Ends when the device is ready or could not be got ready. At once when nobody is getting it ready.</summary>
+    public Task WhenReady(string? id)
+    {
+        lock (_gate)
+        {
+            return _held is not null && _id == id ? _held : Task.CompletedTask;
         }
     }
 
@@ -62,7 +78,7 @@ internal sealed class KeptReady : IDisposable
         {
             return _hold(id);
         }
-        catch (Exception e) when (e is COMException or InvalidOperationException or UnauthorizedAccessException or IOException or ArgumentException)
+        catch (Exception e) when (e is not OutOfMemoryException)
         {
             // Using the device will say what is wrong, if it comes to that.
             return null;

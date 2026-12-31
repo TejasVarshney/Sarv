@@ -17,11 +17,15 @@ public sealed class Microphone : IMicrophone
     private const int DeviceVanished = unchecked((int)0x88890004);
     private const int DeviceInUse = unchecked((int)0x8889000A);
 
-    /// <summary>Long enough to hold the key until the app listens.</summary>
-    private static readonly TimeSpan ReadyFor = TimeSpan.FromSeconds(2);
+    /// <summary>The app listens 200 ms after the keys went down, if they were not the start of a shortcut.</summary>
+    private static readonly TimeSpan ReadyFor = TimeSpan.FromSeconds(1);
+
+    /// <summary>For getting ready what is being got ready already. After that it is opened regardless.</summary>
+    private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(1);
 
     private readonly Func<string?, Task<ISoundSource>> _open;
     private readonly KeptReady _ready;
+    private readonly TimeProvider _time;
 
     public Microphone()
         : this(WasapiSource.OpenAsync, WasapiSource.Hold, TimeProvider.System)
@@ -36,7 +40,7 @@ public sealed class Microphone : IMicrophone
     /// <param name="open">Opens the device with this id, or Windows' default for null.</param>
     /// <param name="hold">Makes Windows get this device ready without listening, until it is disposed.</param>
     internal Microphone(Func<string?, Task<ISoundSource>> open, Func<string?, IDisposable> hold, TimeProvider time) =>
-        (_open, _ready) = (open, new KeptReady(hold, ReadyFor, time));
+        (_open, _ready, _time) = (open, new KeptReady(hold, ReadyFor, time), time);
 
     /// <summary>What speech recognition needs. Windows converts to it from whatever the microphone gives.</summary>
     internal static WaveFormat Format { get; } = new(SamplesPerSecond, 16, 1);
@@ -57,8 +61,8 @@ public sealed class Microphone : IMicrophone
     }
 
     /// <summary>
-    /// Call it when the key goes down, so that <see cref="StartAsync"/> is quick: Windows needs about 200 ms to get a
-    /// microphone ready. It does not wait and does not listen. Safe to call often.
+    /// Windows needs about 200 ms to get a microphone ready. This has it done early, with a stream that is never started,
+    /// so nothing is heard. It does nothing for Bluetooth.
     /// </summary>
     public void Prepare(string? deviceId) => _ready.Keep(deviceId);
 
@@ -80,6 +84,15 @@ public sealed class Microphone : IMicrophone
         ISoundSource? source = null;
         try
         {
+            try
+            {
+                await _ready.WhenReady(deviceId).WaitAsync(LongestWait, _time, ct).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                // Opening it will say what is wrong.
+            }
+
             source = await OpenOrDefaultAsync(deviceId).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
             var recording = new Recording(source);
