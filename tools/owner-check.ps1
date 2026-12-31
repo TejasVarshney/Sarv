@@ -51,15 +51,28 @@ if ($Steps -contains 3) {
 }
 if ($Steps -contains 4) {
     $names = @{ browser = 'a long article in your browser'; pdf = 'a PDF'; editor = 'a long file in a code editor (VS Code, or Notepad)'
-        toolbar = 'a long page in your browser, but mark a button at the top of the browser window that does not scroll, such as Reload'
         sheet = 'a spreadsheet with many filled rows (Excel, or Google Sheets)' }
-    foreach ($app in $Pages | ForEach-Object { $names[$_] }) {
+    if ($Pages -contains 'toolbar') {
+        Show-Step 4 'Something that does not scroll' @(
+            'First: open a long page in your browser, then come back here and press Enter.'
+            'Then rest the pointer on the web address at the very top of the browser window. Do not click it.'
+            'After 2 seconds a pink circle appears there. Now move the pointer down onto the page, and scroll for 30 seconds.'
+            'This time the circle should NOT move with the page. It should stay on the address.')
+        Invoke-Proof @('scroll')
+        Read-Answer 'Did the circle stay on the address while the page scrolled?'
+    }
+    foreach ($page in $Pages | Where-Object { $_ -ne 'toolbar' }) {
+        $app = $names[$page]
         Show-Step 4 "Following a page: $app" @(
             "First: open $app, then come back here and press Enter."
             'Then switch to that page and rest the pointer on a word, without moving it. Take your time.'
             'After 2 seconds of rest a pink circle appears round the word. If it is not round your word, tell us below.'
             'For the next 30 seconds: scroll up and down, slowly and fast, stopping now and then. Let the word leave the screen'
             'and come back. The circle should stay on the word. If it goes faint, it has lost the place and says so honestly.')
+        if ($page -eq 'sheet') {
+            Write-Host '  In a spreadsheet the circle may go faint as soon as you scroll. That is fine. What must not happen is'
+            Write-Host '  a clear circle on the wrong row. Please leave text size and other settings alone.'
+        }
         Invoke-Proof @('scroll')
         Read-Answer 'Did the circle first appear round your word?'
         Read-Answer 'When you stopped scrolling, was the circle on your word?'

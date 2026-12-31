@@ -3,7 +3,10 @@
 Measured on 2026-12-31 on the owner's HP OMEN laptop: Windows 11, 1920x1200 screen at 125% scaling, Intel UHD
 graphics driving the display, plus an RTX 5050. Numbers are as measured, including failures.
 
-An independent review found eleven problems, all fixed since. The self-running proofs were then repeated on the fixed
+An independent review found eleven problems. All were changed since, but two only in part: the fix for a graphics card
+that is reset without a word has no test and was never seen at work, and `CaptureWithout` still does not tell its caller
+if no picture newer than the hiding came; it returns the last one, which means that the screen had stopped changing.
+The self-running proofs were then repeated on the fixed
 code; where both runs are given, the second is the later one. The owner's checks were made before the fixes unless a
 row says otherwise.
 
@@ -46,8 +49,9 @@ fallback was not needed.
 | Owner: lines up after a scaling change | On all four edges | "yes", at 100%, 175%, 200% and back at 125%. 150% was not tried | Pass |
 
 - Repeated three times after the fixes: 95% of gaps within 6.7, 11.9 and 6.6 ms, idle 0.31, 0.00 and 0.00%, and
-  everything passed, except **click-through in the first repeat: 0 of 9**. Another window had come in front of the test
-  window during that run, so the points landed on it. The two later runs gave 9 of 9.
+  everything passed, except **click-through in the first repeat: 0 of 9**. Most likely the points landed on another
+  window: one had come in front of the test window during that run. That run did not record which window was hit; the
+  check now does. The two later runs gave 9 of 9.
 - Frame gaps are measured in the app, from one completed frame to the next. The screen runs at 165 Hz.
 - **Use the graphics card that drives the screen.** This PC's NVIDIA driver makes every app start on the NVIDIA
   card, and Windows' graphics library then says that card has the screen, although Intel drives it. Drawing there

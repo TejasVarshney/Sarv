@@ -80,6 +80,13 @@ public class ScriptParserTests
         Assert.Empty(p.Skipped);
     }
 
+    [Theory]
+    [InlineData("{\"say\":\"a } b\"} {\"circle\":[1,2,3,4]}")]
+    [InlineData("[{\"say\":\"a } b\"},{\"circle\":[1,2,3,4]}]")]
+    [InlineData("The set {1,2}: {\"say\":\"a } b\"}{\"circle\":[1,2,3,4]}")]
+    public void Whole_commands_one_after_another_on_a_line_are_all_read(string line) =>
+        Assert.Equal([new Say("a } b"), new Circle(new(1, 2), 3, 4, null, null)], Parse(line));
+
     [Fact]
     public void A_label_shared_by_two_shapes_is_written_once() => Assert.Equal(
         [new Circle(new(1, 2), 3, 4, "Nucleus", null), new Box(new(5, 6, 7, 8), false, null, null)],

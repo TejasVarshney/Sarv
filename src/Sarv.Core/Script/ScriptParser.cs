@@ -82,24 +82,54 @@ public sealed class ScriptParser
             return;
         }
 
-        // An AI may put a list bracket, a comma, a fence or a few words around the command.
-        var (from, to) = (line.IndexOf('{'), line.LastIndexOf('}'));
-        if (from < 0 || to < from)
+        // An AI may put a list bracket, a comma, a fence, a few words or another command around a command.
+        var objects = Objects(line);
+        if (objects.Count == 0)
         {
-            _skipped.Add(new(line, "not a command"));
-            return;
+            _skipped.Add(new(line, "not a whole command"));
         }
 
-        try
+        foreach (var json in objects)
         {
-            using var document = JsonDocument.Parse(line.AsMemory(from, to + 1 - from));
-            commands.AddRange(ReadCommands(document.RootElement));
+            try
+            {
+                using var document = JsonDocument.Parse(json);
+                commands.AddRange(ReadCommands(document.RootElement));
+            }
+            catch (Exception e) when (e is JsonException or ArgumentException)
+            {
+                // An ArgumentException means half a character, such as part of an emoji.
+                _skipped.Add(new(json, $"not valid JSON: {e.Message}"));
+            }
         }
-        catch (Exception e) when (e is JsonException or ArgumentException)
+    }
+
+    /// <summary>The parts of a line from each opening brace to the one that closes it, leaving out braces in texts.</summary>
+    private static List<string> Objects(string line)
+    {
+        var objects = new List<string>();
+        int depth = 0, from = 0;
+        var inText = false;
+        for (var i = 0; i < line.Length; i++)
         {
-            // An ArgumentException means half a character, such as part of an emoji.
-            _skipped.Add(new(line, $"not valid JSON: {e.Message}"));
+            switch (line[i])
+            {
+                case '\\' when inText:
+                    i++;
+                    break;
+                case '"' when depth > 0:
+                    inText = !inText;
+                    break;
+                case '{' when !inText:
+                    from = depth++ == 0 ? i : from;
+                    break;
+                case '}' when !inText && depth > 0 && --depth == 0:
+                    objects.Add(line[from..(i + 1)]);
+                    break;
+            }
         }
+
+        return objects;
     }
 
     /// <summary>Reads the commands of one line, usually one, and records why any was skipped.</summary>
