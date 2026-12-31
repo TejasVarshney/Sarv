@@ -128,7 +128,7 @@ internal static class OverlayProof
         var hits = grid.Select(p => (nint)PInvoke.GetAncestor(
             PInvoke.WindowFromPoint(new Point((int)p.X, (int)p.Y)), GET_ANCESTOR_FLAGS.GA_ROOT)).ToArray();
         report.Check("click-through", visible == inked.Length && hits.All(h => h == below.Handle) && !hits.Contains(overlay.Handle),
-            $"{hits.Count(h => h == below.Handle)} of {hits.Length} points reach the window below; ink really visible at {visible} of {inked.Length} stroke points");
+            $"{hits.Count(h => h == below.Handle)} of {hits.Length} points reach the window below, {hits.Count(h => h == overlay.Handle)} stop at the overlay, the rest land on another window that came in front; ink really visible at {visible} of {inked.Length} stroke points");
     }
 
     private static void Exclusion(OverlayWindow overlay, Pt inkedPoint, Report report)

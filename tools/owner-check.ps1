@@ -1,6 +1,6 @@
 ﻿# Walks the owner through the checks only a person can do, and saves the answers.
 # Run from the repository: .\tools\owner-check.ps1   (or only some: .\tools\owner-check.ps1 -Steps 4,6 -Pages browser)
-param([int[]]$Steps = 1..6, [string[]]$Pages = @('browser', 'pdf', 'editor'))
+param([int[]]$Steps = 1..6, [string[]]$Pages = @('browser', 'pdf', 'editor', 'toolbar', 'sheet'))
 . (Join-Path $PSScriptRoot 'dev.ps1')
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $root = Split-Path $PSScriptRoot -Parent
@@ -50,18 +50,20 @@ if ($Steps -contains 3) {
     Read-Answer 'Did the disc ever blink or flicker?'
 }
 if ($Steps -contains 4) {
-    $names = @{ browser = 'a long article in your browser'; pdf = 'a PDF'; editor = 'a long file in a code editor (VS Code, or Notepad)' }
+    $names = @{ browser = 'a long article in your browser'; pdf = 'a PDF'; editor = 'a long file in a code editor (VS Code, or Notepad)'
+        toolbar = 'a long page in your browser, but mark a button at the top of the browser window that does not scroll, such as Reload'
+        sheet = 'a spreadsheet with many filled rows (Excel, or Google Sheets)' }
     foreach ($app in $Pages | ForEach-Object { $names[$_] }) {
         Show-Step 4 "Following a page: $app" @(
             "First: open $app, then come back here and press Enter."
             'Then switch to that page and rest the pointer on a word, without moving it. Take your time.'
             'After 2 seconds of rest a pink circle appears round the word. If it is not round your word, tell us below.'
-            'For the next 40 seconds: scroll up and down, slowly and fast, stopping now and then. Let the word leave the screen'
+            'For the next 30 seconds: scroll up and down, slowly and fast, stopping now and then. Let the word leave the screen'
             'and come back. The circle should stay on the word. If it goes faint, it has lost the place and says so honestly.')
         Invoke-Proof @('scroll')
         Read-Answer 'Did the circle first appear round your word?'
         Read-Answer 'When you stopped scrolling, was the circle on your word?'
-        Read-Answer 'Did it ever come to rest on the wrong thing?'
+        Read-Answer 'Did a clear, not faint, circle ever come to rest on the wrong thing?'
     }
 }
 if ($Steps -contains 5) {
