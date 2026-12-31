@@ -212,6 +212,9 @@ internal sealed class StageWindows : IWindowTracker
         _watching.Start();
     }
 
+    /// <summary>Set to stop asking where the windows are. The real tracker is told by Windows and does nothing at rest.</summary>
+    public volatile bool IsStill;
+
     public event Action? Changed;
 
     public IReadOnlyList<WindowPlace> All() => [.. _windows.Select(w => Where(w)!)];
@@ -241,6 +244,12 @@ internal sealed class StageWindows : IWindowTracker
         var before = All();
         while (!_stop.IsCancellationRequested)
         {
+            if (IsStill)
+            {
+                _stop.Token.WaitHandle.WaitOne(1000);
+                continue;
+            }
+
             Thread.Sleep(8);
             var now = All();
             if (!now.SequenceEqual(before))

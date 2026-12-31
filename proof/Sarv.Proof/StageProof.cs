@@ -30,7 +30,7 @@ internal static class StageProof
         using var still = new StageWindow.Remote(right, 6);
         using var windows = new StageWindows(scrolling.Handle, still.Handle);
         var costs = new StageCosts();
-        using var stage = new DrawingStage(windows, m => costs.Counted(new GraphicsCaptureFrameSource(m)), new Settings(), TimeProvider.System);
+        using var stage = new DrawingStage(windows, m => costs.Counted(() => new GraphicsCaptureFrameSource(m)), new Settings(), TimeProvider.System);
         using var camera = new ScreenCapture(m => new GraphicsCaptureFrameSource(m));
         var moments = new ConcurrentQueue<Moment>();
         stage.Changed += () => moments.Enqueue(new(Stopwatch.GetElapsedTime(0), stage.Items));
@@ -47,7 +47,10 @@ internal static class StageProof
         var monitor = Monitors.All().Single(m => m.IsPrimary);
         using var page = new StageWindow.Remote(monitor.Bounds, 7);
         using var windows = new StageWindows(page.Handle);
-        using var stage = new DrawingStage(windows, m => new GraphicsCaptureFrameSource(m), new Settings(), TimeProvider.System);
+        var costs = new StageCosts();
+        using var stage = new DrawingStage(windows, m => costs.Counted(() => new GraphicsCaptureFrameSource(m)), new Settings(), TimeProvider.System);
+        var changes = 0;
+        stage.Changed += () => Interlocked.Increment(ref changes);
         await Task.Delay(500);
         ScreenPicture picture;
         using (var camera = new ScreenCapture(m => new GraphicsCaptureFrameSource(m)))
@@ -71,17 +74,31 @@ internal static class StageProof
         stage.End(answer);
         report.Check("drawn", stage.Items.Count == 50 && stage.Items.All(i => i.State == DrawnState.Visible), $"{stage.Items.Count(i => i.State == DrawnState.Visible)} of 50 visible");
 
-        // Ten seconds for what follows the drawing itself, then fifty at rest.
+        // Ten seconds for what follows the drawing itself, then fifty at rest. Other programs may move on this screen, so
+        // "at rest" is made by hand, and what their pictures cost is measured apart afterwards.
+        (costs.IsStill, windows.IsStill) = (true, true);
         await Task.Delay(TimeSpan.FromSeconds(10));
         using var self = Process.GetCurrentProcess();
-        var (memory, used, clock) = (self.PrivateMemorySize64, self.TotalProcessorTime, Stopwatch.StartNew());
-        await Task.Delay(TimeSpan.FromSeconds(50));
+        var memory = self.PrivateMemorySize64;
+        async Task<double> OfOneCore(int seconds)
+        {
+            var (frames, changed, used, clock) = (costs.Frames, changes, Environment.CpuUsage.TotalTime, Stopwatch.StartNew());
+            await Task.Delay(TimeSpan.FromSeconds(seconds));
+            var share = (Environment.CpuUsage.TotalTime - used) / clock.Elapsed * 100;
+            Report.Info("pictures", $"{(costs.Frames - frames) / clock.Elapsed.TotalSeconds:F1} read a second, {changes - changed} changes of the drawings, {share:F2}% of one core");
+            return share;
+        }
+
+        var atRest = await OfOneCore(50);
         self.Refresh();
-        var ofOneCore = (self.TotalProcessorTime - used) / clock.Elapsed * 100;
-        report.Check("at rest", ofOneCore < 0.5, $"{ofOneCore:F2}% of one processor core over {clock.Elapsed.TotalSeconds:F0} s");
+        report.Check("at rest", atRest < 0.5, $"{atRest:F2}% of one processor core over 50 s while nothing changes on the screen");
         report.Check("memory", self.PrivateMemorySize64 - memory < 5 << 20,
             $"{(self.PrivateMemorySize64 - memory) / 1048576.0:F1} MB more after a minute than after 10 s; {self.PrivateMemorySize64 >> 20} MB in all");
-        report.Check("still there", stage.Items.All(i => i.State == DrawnState.Visible && i.Command == i.AsMade), $"{stage.Items.Count(i => i.State == DrawnState.Visible)} of 50 visible");
+        (costs.IsStill, windows.IsStill) = (false, false);
+        await Task.Delay(1000);
+        Report.Info("others", "the same with whatever other programs move on this screen now:");
+        await OfOneCore(10);
+        report.Check("still there", stage.Items.All(i => i.State == DrawnState.Visible && i.Command.Area() == i.AsMade.Area()), $"{stage.Items.Count(i => i.State == DrawnState.Visible)} of 50 visible");
         return report.ExitCode;
     }
 

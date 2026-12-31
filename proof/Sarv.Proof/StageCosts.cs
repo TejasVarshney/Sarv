@@ -12,17 +12,37 @@ internal sealed class StageCosts
     private long _captured;
     private int _frames;
 
+    /// <summary>How many pictures were read so far.</summary>
+    public int Frames => _frames;
+
+    /// <summary>
+    /// Set to answer as on a screen where nothing changes, whatever other programs do on this one. Windows sends no
+    /// pictures then, so the capture is closed meanwhile.
+    /// </summary>
+    public volatile bool IsStill;
+
     /// <summary>Counts what each picture of this source takes.</summary>
-    public IFrameSource Counted(IFrameSource source) => new Counting(source, this);
+    public IFrameSource Counted(Func<IFrameSource> open) => new Counting(open, this);
 
     public Measurement Start() => new(this);
 
-    private sealed class Counting(IFrameSource source, StageCosts costs) : IFrameSource
+    private sealed class Counting(Func<IFrameSource> open, StageCosts costs) : IFrameSource
     {
+        private IFrameSource? _source = open();
+
         public FrameStatus TryNext(TimeSpan timeout, out CapturedFrame? frame)
         {
+            if (costs.IsStill)
+            {
+                _source?.Dispose();
+                (_source, frame) = (null, null);
+                Thread.Sleep(timeout);
+                return FrameStatus.NoChange;
+            }
+
             var before = GC.GetAllocatedBytesForCurrentThread();
-            var status = source.TryNext(timeout, out frame);
+            _source ??= open();
+            var status = _source.TryNext(timeout, out frame);
             Interlocked.Add(ref costs._captured, GC.GetAllocatedBytesForCurrentThread() - before);
             if (frame is not null)
             {
@@ -32,7 +52,7 @@ internal sealed class StageCosts
             return status;
         }
 
-        public void Dispose() => source.Dispose();
+        public void Dispose() => _source?.Dispose();
     }
 
     public sealed class Measurement : IDisposable
