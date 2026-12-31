@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Sarv.Core.Geometry;
 using Sarv.Core.Scenes;
 using Sarv.Core.Script;
@@ -39,6 +40,32 @@ public sealed class InkRendererTests : IDisposable
         }
 
         Assert.Equal(0, ink.Prepared);
+    }
+
+    [Fact]
+    public void The_factory_reference_is_released_once()
+    {
+        int Held()
+        {
+            Marshal.AddRef(_factory.NativePointer);
+            return Marshal.Release(_factory.NativePointer);
+        }
+
+        void DrawSome()
+        {
+            using var ink = new InkRenderer(_context, Style);
+            for (var i = 0; i < 20; i++)
+            {
+                var item = Item(new Circle(new(300, 200), 100, 80, "Cell", null));
+                Paint(() => ink.Draw(item, TimeSpan.FromSeconds(0.3 * (i % 3)), 1, new(250, 40)));
+            }
+        }
+
+        // What Direct2D keeps for itself after the first time is not ours.
+        DrawSome();
+        var before = Held();
+        DrawSome();
+        Assert.Equal(before, Held());
     }
 
     [Fact]

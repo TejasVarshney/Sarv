@@ -10,8 +10,18 @@ using AlphaMode = Vortice.DXGI.AlphaMode;
 
 namespace Sarv.Overlay;
 
-/// <summary>The picture inside the overlay window: a see-through Direct2D surface composed by Windows.</summary>
-internal sealed class OverlaySurface : IDisposable
+/// <summary>The picture inside an overlay window.</summary>
+internal interface IOverlaySurface : IDisposable
+{
+    /// <summary>The graphics card was reset, so nothing is shown any more. Comes on any thread.</summary>
+    event Action? Lost;
+
+    /// <summary>Clears, draws and shows the result on the screen's next refresh.</summary>
+    void Draw(Action<ID2D1DeviceContext> draw);
+}
+
+/// <summary>A see-through Direct2D surface composed by Windows.</summary>
+internal sealed class OverlaySurface : IOverlaySurface
 {
     private readonly Stack<IDisposable> _owned = new();
     private readonly IDXGISwapChain2 _swapChain;
@@ -23,6 +33,7 @@ internal sealed class OverlaySurface : IDisposable
         try
         {
             var device = Own(MonitorGraphics.CreateDevice(monitorDeviceName));
+            Own(new ResetWatch(device, () => Lost?.Invoke()));
             var dxgiDevice = Own(device.QueryInterface<IDXGIDevice>());
 
             using (var factory = DXGI.CreateDXGIFactory2<IDXGIFactory2>(false))
@@ -75,6 +86,8 @@ internal sealed class OverlaySurface : IDisposable
         }
     }
 
+    public event Action? Lost;
+
     public void Draw(Action<ID2D1DeviceContext> draw)
     {
         // Waiting for a free frame here, rather than after presenting, keeps the drawing current.
@@ -86,11 +99,14 @@ internal sealed class OverlaySurface : IDisposable
             _context.Clear(new Vortice.Mathematics.Color4(0, 0, 0, 0));
             draw(_context);
         }
-        finally
+        catch
         {
-            _context.EndDraw().CheckError();
+            // Whatever Direct2D says about a picture that was broken off only hides why it was.
+            _context.EndDraw();
+            throw;
         }
 
+        _context.EndDraw().CheckError();
         _swapChain.Present(1, PresentFlags.None).CheckError();
     }
 
@@ -116,5 +132,29 @@ internal sealed class OverlaySurface : IDisposable
     {
         _owned.Push(item);
         return item;
+    }
+
+    /// <summary>Says when the graphics card was reset, also while nothing is drawn.</summary>
+    private sealed class ResetWatch : IDisposable
+    {
+        private readonly AutoResetEvent _reset = new(false);
+        private readonly ID3D11Device4 _device;
+        private readonly int _registration;
+        private readonly RegisteredWaitHandle _waiting;
+
+        public ResetWatch(ID3D11Device device, Action tell)
+        {
+            _device = device.QueryInterface<ID3D11Device4>();
+            _registration = _device.RegisterDeviceRemovedEvent(_reset);
+            _waiting = ThreadPool.RegisterWaitForSingleObject(_reset, (_, _) => tell(), null, Timeout.Infinite, executeOnlyOnce: true);
+        }
+
+        public void Dispose()
+        {
+            _device.UnregisterDeviceRemoved(_registration);
+            _waiting.Unregister(null);
+            _device.Dispose();
+            _reset.Dispose();
+        }
     }
 }

@@ -364,7 +364,8 @@ public sealed class DrawingStage : IDrawingStage, ICaptureExcludable
             _answers.ForEach(a => a.IsReady = true);
         }
 
-        if (_monitorsStale)
+        // While there is no overlay, nobody hears of a new monitor.
+        if (_monitorsStale || soon.Count > 0)
         {
             _monitorsStale = false;
             _monitors = _listMonitors();

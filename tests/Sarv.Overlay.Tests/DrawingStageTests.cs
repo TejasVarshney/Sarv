@@ -352,6 +352,70 @@ public sealed class DrawingStageTests : IDisposable
     }
 
     [Fact]
+    public async Task Nothing_is_rendered_while_nothing_changes()
+    {
+        var answer = Begin();
+        for (var i = 0; i < 10; i++)
+        {
+            await Draw(answer, C with { Center = new(200 + (i * 50), 300) });
+        }
+
+        Eventually(() => Advanced(0.05) && Shown(Left) is { Count: 10 } all && all.All(i => i.Opacity == 1));
+        var (frames, clock) = (0, Stopwatch.StartNew());
+        Eventually(() => Settled(() => Canvas(Left).Frames.Count, ref frames, clock));
+        for (var i = 0; i < 200; i++)
+        {
+            // The stage looks again whenever any window moves, also one that has nothing to do with the drawings.
+            _windows.Set(new WindowPlace(Browser, BrowserThen, false), new WindowPlace(Other, new(1200 + i, 700, 100, 100), false));
+            Advance(0.01);
+            Thread.Sleep(1);
+        }
+
+        Assert.Equal(frames, Canvas(Left).Frames.Count);
+    }
+
+    [Fact]
+    public async Task Still_drawings_are_drawn_again_after_MonitorChanged()
+    {
+        await Draw(Begin(), C);
+        var clock = Stopwatch.StartNew();
+        var frames = 0;
+        Eventually(() => Settled(() => Canvas(Left).Frames.Count, ref frames, clock));
+        Canvas(Left).ChangeMonitor();
+        Eventually(() => Canvas(Left).Frames.Count > frames);
+        Assert.Single(Shown(Left));
+    }
+
+    [Fact]
+    public async Task An_unplugged_monitor_hides_its_drawings_and_they_return_with_it()
+    {
+        await Draw(Begin(picture: Picture(Right)), C with { Center = new(3000, 300) });
+        await Draw(Begin(), C);
+        _monitors = [Left];
+        Canvas(Left).ChangeMonitor();
+        Eventually(() => Advanced(0.05) && !Canvas(Right).IsVisible);
+        Assert.Equal(2, _stage.Items.Count);
+        Assert.False(_stage.Items[0].IsInSight);
+        Assert.True(_stage.Items[1].IsInSight);
+        Assert.True(Canvas(Left).IsVisible);
+        _monitors = [Left, Right];
+        Canvas(Left).ChangeMonitor();
+        Eventually(() => Advanced(0.05) && Canvas(Right).IsVisible && Shown(Right) is [{ Opacity: 1 }]);
+        Assert.Equal((DrawnState.Visible, _stage.Items[0].AsMade), (_stage.Items[0].State, _stage.Items[0].Command));
+    }
+
+    /// <summary>While there is no overlay yet, Windows tells nobody of a new monitor.</summary>
+    [Fact]
+    public async Task A_monitor_plugged_in_before_the_first_question_is_known()
+    {
+        var third = new MonitorInfo(@"\\.\DISPLAY3", new(4000, 0, 2000, 1000), 1, false);
+        Thread.Sleep(50);
+        _monitors = [Left, Right, third];
+        await Draw(Begin(picture: Picture(third)), C with { Center = new(5000, 300) });
+        Eventually(() => Advanced(0.05) && Shown(third) is [{ Opacity: 1 }] && Canvas(third).IsVisible);
+    }
+
+    [Fact]
     public async Task Pictures_of_answers_without_drawings_are_let_go()
     {
         var picture = Remembered(out var answer);
@@ -450,6 +514,18 @@ public sealed class DrawingStageTests : IDisposable
         }
 
         return false;
+    }
+
+    /// <summary>Whether the number has stayed the same for a while.</summary>
+    private static bool Settled(Func<int> count, ref int last, Stopwatch clock)
+    {
+        if (count() is var now && now != last)
+        {
+            last = now;
+            clock.Restart();
+        }
+
+        return clock.ElapsedMilliseconds > 100;
     }
 
     private void Eventually(Func<bool> done) => Assert.True(Soon(done), "It did not happen within 5 s.");

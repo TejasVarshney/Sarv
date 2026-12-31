@@ -29,13 +29,14 @@ internal static class StageProof
         using var scrolling = new StageWindow.Remote(left, 5);
         using var still = new StageWindow.Remote(right, 6);
         using var windows = new StageWindows(scrolling.Handle, still.Handle);
-        using var stage = new DrawingStage(windows, m => new GraphicsCaptureFrameSource(m), new Settings(), TimeProvider.System);
+        var costs = new StageCosts();
+        using var stage = new DrawingStage(windows, m => costs.Counted(new GraphicsCaptureFrameSource(m)), new Settings(), TimeProvider.System);
         using var camera = new ScreenCapture(m => new GraphicsCaptureFrameSource(m));
         var moments = new ConcurrentQueue<Moment>();
         stage.Changed += () => moments.Enqueue(new(Stopwatch.GetElapsedTime(0), stage.Items));
         await Task.Delay(500);
 
-        await Scroll(report, stage, camera, monitor, windows, scrolling, left, right, moments);
+        await Scroll(report, stage, camera, monitor, windows, scrolling, left, right, moments, costs);
         await MoveWhileThinking(report, stage, camera, monitor, windows, scrolling, left);
         return report.ExitCode;
     }
@@ -86,7 +87,7 @@ internal static class StageProof
 
     private static async Task Scroll(
         Report report, DrawingStage stage, ScreenCapture camera, MonitorInfo monitor, StageWindows windows,
-        StageWindow.Remote page, RectD left, RectD right, ConcurrentQueue<Moment> moments)
+        StageWindow.Remote page, RectD left, RectD right, ConcurrentQueue<Moment> moments, StageCosts costs)
     {
         var answer = Guid.NewGuid();
         stage.Begin(answer, Take(camera, stage, monitor, windows));
@@ -102,6 +103,7 @@ internal static class StageProof
         stage.End(answer);
         await Task.Delay(400);
         moments.Clear();
+        using var cost = costs.Start();
 
         var stops = new List<(int Position, TimeSpan At, bool? InkIsThere, bool StillInkIsThere)>();
         var position = 0;
@@ -114,7 +116,8 @@ internal static class StageProof
             stops.Add((position, at, ring.Y - 60 > left.Y && ring.Y + 60 < left.Bottom ? HasRing(ring) : null, HasRing(new(right.X + 300, right.Y + 420))));
         }
 
-        int rightStops = 0;
+        cost.Tell();
+        var rightStops = 0;
         var delays = new List<double>();
         foreach (var (stop, at, _, _) in stops)
         {

@@ -29,14 +29,22 @@ public sealed class OverlayWindow : ICaptureExcludable, IDisposable
     private static readonly Lazy<ushort> WindowClass = new(RegisterWindowClass);
 
     private readonly object _drawing = new();
+    private readonly Func<nint, MonitorInfo, IOverlaySurface> _makeSurface;
+    private readonly Func<IReadOnlyList<MonitorInfo>> _listMonitors;
     private readonly Thread _thread;
     private volatile MonitorInfo _monitor;
     private MonitorInfo? _surfaceMonitor;
-    private OverlaySurface? _surface;
+    private IOverlaySurface? _surface;
     private bool _disposed;
 
     public OverlayWindow(MonitorInfo monitor)
+        : this(monitor, Monitors.All, (window, on) => new OverlaySurface(window, on.DeviceName, (int)on.Bounds.Width, (int)on.Bounds.Height))
     {
+    }
+
+    internal OverlayWindow(MonitorInfo monitor, Func<IReadOnlyList<MonitorInfo>> listMonitors, Func<nint, MonitorInfo, IOverlaySurface> makeSurface)
+    {
+        (_listMonitors, _makeSurface) = (listMonitors, makeSurface);
         _monitor = monitor;
         var created = new TaskCompletionSource<nint>(TaskCreationOptions.RunContinuationsAsynchronously);
         _thread = new Thread(() => Run(created)) { IsBackground = true, Name = "Sarv overlay" };
@@ -44,7 +52,10 @@ public sealed class OverlayWindow : ICaptureExcludable, IDisposable
         Handle = created.Task.GetAwaiter().GetResult();
     }
 
-    /// <summary>Raised when the monitor's size, position or scaling changed. Draw again; this comes on another thread.</summary>
+    /// <summary>
+    /// Raised when the monitor's size, position or scaling changed, when it was unplugged or came back, and when the
+    /// graphics card was reset. Draw again; this comes on another thread.
+    /// </summary>
     public event Action? MonitorChanged;
 
     public nint Handle { get; }
@@ -109,13 +120,14 @@ public sealed class OverlayWindow : ICaptureExcludable, IDisposable
         }
     }
 
-    private OverlaySurface Surface()
+    private IOverlaySurface Surface()
     {
         var monitor = _monitor;
         if (_surface is null || _surfaceMonitor?.Bounds != monitor.Bounds)
         {
             DropSurface();
-            _surface = new OverlaySurface(Handle, monitor.DeviceName, (int)monitor.Bounds.Width, (int)monitor.Bounds.Height);
+            _surface = _makeSurface(Handle, monitor);
+            _surface.Lost += OnLost;
             _surfaceMonitor = monitor;
         }
 
@@ -124,9 +136,15 @@ public sealed class OverlayWindow : ICaptureExcludable, IDisposable
 
     private void DropSurface()
     {
-        _surface?.Dispose();
-        _surface = null;
+        if (_surface is not null)
+        {
+            _surface.Lost -= OnLost;
+            _surface.Dispose();
+            _surface = null;
+        }
     }
+
+    private void OnLost() => MonitorChanged?.Invoke();
 
     private void Run(TaskCompletionSource<nint> created)
     {
@@ -226,18 +244,17 @@ public sealed class OverlayWindow : ICaptureExcludable, IDisposable
         }
     }
 
-    private void FollowMonitor()
+    internal void FollowMonitor()
     {
-        var now = Monitors.All().FirstOrDefault(m => m.DeviceName == _monitor.DeviceName);
-        if (now is null)
+        var now = _listMonitors().FirstOrDefault(m => m.DeviceName == _monitor.DeviceName);
+        if (now is not null)
         {
-            return;
+            _monitor = now;
+            PInvoke.SetWindowPos((HWND)Handle, HWND.HWND_TOPMOST,
+                (int)now.Bounds.X, (int)now.Bounds.Y, (int)now.Bounds.Width, (int)now.Bounds.Height,
+                SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
         }
 
-        _monitor = now;
-        PInvoke.SetWindowPos((HWND)Handle, HWND.HWND_TOPMOST,
-            (int)now.Bounds.X, (int)now.Bounds.Y, (int)now.Bounds.Width, (int)now.Bounds.Height,
-            SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
         MonitorChanged?.Invoke();
     }
 }
