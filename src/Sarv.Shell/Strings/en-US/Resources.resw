@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Listening" xml:space="preserve"><value>Listening</value></data>
+  <data name="Thinking" xml:space="preserve"><value>Thinking</value></data>
+  <data name="StillThinking" xml:space="preserve"><value>Still thinking</value></data>
+  <data name="Drawing" xml:space="preserve"><value>Drawing</value></data>
+  <data name="NothingHeard" xml:space="preserve"><value>I didn't catch that</value></data>
+  <data name="NoMicrophone" xml:space="preserve"><value>No microphone found</value></data>
+  <data name="MicrophoneBlocked" xml:space="preserve"><value>Windows is blocking the microphone</value></data>
+  <data name="MicrophoneInUse" xml:space="preserve"><value>Another app is using the microphone</value></data>
+  <data name="SpeechModelMissing" xml:space="preserve"><value>Speech isn't set up yet</value></data>
+  <data name="ScreenUnavailable" xml:space="preserve"><value>I can't see the screen right now</value></data>
+  <data name="NotConnected" xml:space="preserve"><value>Your AI isn't connected</value></data>
+  <data name="Offline" xml:space="preserve"><value>No internet connection</value></data>
+  <data name="UsageLimit" xml:space="preserve"><value>Your AI's usage limit is reached</value></data>
+  <data name="Refused" xml:space="preserve"><value>The AI won't answer this one</value></data>
+  <data name="CutShort" xml:space="preserve"><value>The answer stopped halfway</value></data>
+  <data name="NothingUsable" xml:space="preserve"><value>That answer didn't come out right</value></data>
+  <data name="TooSlow" xml:space="preserve"><value>This is taking too long</value></data>
+  <data name="Unknown" xml:space="preserve"><value>Something went wrong</value></data>
+  <data name="Clear" xml:space="preserve"><value>Clear</value></data>
+  <data name="Undo" xml:space="preserve"><value>Undo</value></data>
+  <data name="Hide" xml:space="preserve"><value>Hide</value></data>
+  <data name="Show" xml:space="preserve"><value>Show</value></data>
+  <data name="Save" xml:space="preserve"><value>Save</value></data>
+  <data name="Stop" xml:space="preserve"><value>Stop</value></data>
+  <data name="Settings" xml:space="preserve"><value>Settings</value></data>
+  <data name="Retry" xml:space="preserve"><value>Retry</value></data>
+  <data name="Continue" xml:space="preserve"><value>Continue</value></data>
+  <data name="Connect" xml:space="preserve"><value>Connect</value></data>
+  <data name="SwitchAi" xml:space="preserve"><value>Switch AI</value></data>
+  <data name="AllowMicrophone" xml:space="preserve"><value>How to allow it</value></data>
+  <data name="SetUpSpeech" xml:space="preserve"><value>Set up</value></data>
+  <data name="More" xml:space="preserve"><value>More</value></data>
+  <data name="Dismiss" xml:space="preserve"><value>Close</value></data>
+  <data name="AskAnything" xml:space="preserve"><value>Ask anything…</value></data>
+  <data name="PenPink" xml:space="preserve"><value>Pink</value></data>
+  <data name="PenOrange" xml:space="preserve"><value>Orange</value></data>
+  <data name="PenGold" xml:space="preserve"><value>Gold</value></data>
+  <data name="PenGreen" xml:space="preserve"><value>Green</value></data>
+  <data name="PenBlue" xml:space="preserve"><value>Blue</value></data>
+  <data name="PenViolet" xml:space="preserve"><value>Violet</value></data>
+  <data name="NotSaved" xml:space="preserve"><value>This change could not be saved. {0}</value></data>
+  <data name="YourAi" xml:space="preserve"><value>your AI</value></data>
+  <data name="WhatIsSent" xml:space="preserve"><value>When you hold the key or send a typed question, {0} gets a picture of the screen under your pointer, your question as text, your level, and what is already drawn. Password fields are blacked out first. Nothing is sent at any other time.</value></data>
+</root>
