@@ -407,7 +407,12 @@ public sealed class DrawingStage : IDrawingStage, ICaptureExcludable
         if (_monitorsStale || soon.Count > 0)
         {
             _monitorsStale = false;
+            var before = _monitors;
             _monitors = _listMonitors();
+            if (!_monitors.SequenceEqual(before))
+            {
+                _placesStale = true;
+            }
         }
 
         foreach (var monitor in soon)

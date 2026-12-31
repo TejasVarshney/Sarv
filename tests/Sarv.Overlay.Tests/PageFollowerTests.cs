@@ -136,9 +136,14 @@ public abstract class TwoPages : IDisposable
         var count = _stage.Items.Count;
         var drawing = _stage.DrawAsync(answer, command, default);
 
-        // Long enough to know that the latest picture still holds, and not so long that it begins without knowing its place.
-        Advanced(0.04);
-        SpinWait.SpinUntil(() => _stage.Items.Count > count, 1000);
+        // Each time long enough to know that the latest picture still holds. The first may come before the follower has
+        // heard of the drawing. Together they are too short for it to begin without knowing its place.
+        for (var i = 0; i < 2 && _stage.Items.Count == count; i++)
+        {
+            Advanced(0.04);
+            SpinWait.SpinUntil(() => _stage.Items.Count > count, i == 0 ? 60 : 1000);
+        }
+
         Eventually(() => Advanced(0.2) && drawing.IsCompleted);
         await drawing;
     }

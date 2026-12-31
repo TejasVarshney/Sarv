@@ -405,6 +405,19 @@ public sealed class DrawingStageTests : IDisposable
         Assert.Equal((DrawnState.Visible, _stage.Items[0].AsMade), (_stage.Items[0].State, _stage.Items[0].Command));
     }
 
+    /// <summary>The list is also read again when a question begins, whether or not Windows has told of a change by then.</summary>
+    [Fact]
+    public async Task Drawings_are_placed_anew_whenever_the_list_of_monitors_is_another()
+    {
+        await Draw(Begin(picture: Picture(Right)), C with { Center = new(3000, 300) });
+        _monitors = [Left];
+        Begin();
+        Eventually(() => !_stage.Items[0].IsInSight);
+        _monitors = [Left, Right];
+        Begin();
+        Eventually(() => _stage.Items[0].IsInSight);
+    }
+
     /// <summary>While there is no overlay yet, Windows tells nobody of a new monitor.</summary>
     [Fact]
     public async Task A_monitor_plugged_in_before_the_first_question_is_known()
