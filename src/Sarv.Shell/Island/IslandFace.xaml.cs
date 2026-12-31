@@ -82,15 +82,17 @@ internal sealed partial class IslandFace : UserControl
             MoveAlong();
         }
 
-        (Width, Height, Margin) = (Pill.Width, Pill.Height, new(0, Pill.Top, 0, 0));
+        TakePlace();
     }
+
+    private void TakePlace() => (Width, Height, Margin) = (Pill.Width, Pill.Height, new(0, Pill.Top, 0, 0));
 
     /// <summary>Shows the details of a problem, or hides them again.</summary>
     public void ShowMore()
     {
         More.Visibility = More.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
         Resize();
-        (Width, Height) = (Pill.Width, Pill.Height);
+        TakePlace();
         Resized?.Invoke();
     }
 
@@ -161,12 +163,15 @@ internal sealed partial class IslandFace : UserControl
         (Width, Height, Margin) = (double.NaN, double.NaN, default);
         Rows.MinWidth = View.HasTextBox ? Math.Min(OpenWidth, _style.Widest) : 0;
         Words.Height = double.NaN;
-        Said.MinWidth = 0;
+        (Said.MinWidth, More.Height) = (0, double.NaN);
         InvalidateMeasure();
         Measure(new Size(_style.Widest, double.PositiveInfinity));
 
         // Sizes are rounded to pixels. A line that is a fraction too narrow in the end would become two.
         Said.MinWidth = Math.Ceiling(Said.DesiredSize.Width);
+
+        // By itself it would be higher than one line, for a scroll bar that is not there.
+        More.Height = Math.Min(More.MaxHeight, Math.Ceiling(Detail.DesiredSize.Height));
         Measure(new Size(_style.Widest, double.PositiveInfinity));
         _captionHeight = Said.DesiredSize.Height;
         if (View.Caption is not null && _captionHeight > CaptionLines * LineHeight)

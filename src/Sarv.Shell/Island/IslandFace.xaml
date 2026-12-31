@@ -60,7 +60,7 @@
             <StackPanel x:Name="BesideQuestion" Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal" />
         </Grid>
         <StackPanel x:Name="Below" HorizontalAlignment="Center" Orientation="Horizontal" />
-        <ScrollViewer x:Name="More" MaxHeight="110" Margin="8,0,8,4">
+        <ScrollViewer x:Name="More" MaxHeight="110" Margin="10,0,10,6">
             <TextBlock
                 x:Name="Detail"
                 FontSize="12"

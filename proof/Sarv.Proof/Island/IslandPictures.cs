@@ -14,7 +14,7 @@ internal static class IslandPictures
         using var back = new BackWindow.Remote();
         using var island = new RemoteIsland("--visible-to-capture");
         Thread.Sleep(500);
-        var names = island.Ask("samples").Split(' ');
+        string[] names = [.. island.Ask("samples").Split(' '), "problem-Unknown more"];
         var folder = Pictures.Folder("island", only is null ? "*.png" : $"{only}-*.png");
         foreach (var scale in only is null ? ["1", "1.25", "2"] : new[] { only })
         {
@@ -28,7 +28,12 @@ internal static class IslandPictures
                 {
                     foreach (var name in names)
                     {
-                        island.Ask($"sample {name}");
+                        island.Ask($"sample {name.Split(' ')[0]}");
+                        if (name.EndsWith(" more", StringComparison.Ordinal))
+                        {
+                            island.Ask("more");
+                        }
+
                         Thread.Sleep(140);
                         var place = island.Where().Place;
                         if ((Pictures.Take(capture, back.Handle, island.Handle, monitor, place, 8) ?? Later(place)) is not { } crop)

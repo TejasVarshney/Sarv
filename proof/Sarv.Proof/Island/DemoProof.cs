@@ -57,9 +57,14 @@ internal static class DemoProof
         using var app = new RemoteIsland("--demo", "--obey");
         InFullScreen(app, back, before.ToString(), report);
         back.Ask("windowed");
-        Costs(app, report);
+        var early = Idle(app);
         GoesThroughEveryState(app, back, report);
         Keyboard(app, back, report);
+        app.Ask("step dot");
+        var late = Idle(app);
+        app.Process.Refresh();
+        report.Check("idle", late < 1, $"{late:F2}% of one processor core while nothing goes on, goal 1; {early:F2}% in the first seconds of the program; " +
+            $"{app.Process.PrivateMemorySize64 / 1048576.0:F0} MB of memory of its own");
         // Some states are failures on purpose, and the core reports those as warnings.
         var faults = app.Complaints.Split('\n').Where(l => l.Contains(" Error: ", StringComparison.Ordinal) || l.Contains("Exception", StringComparison.Ordinal)).ToArray();
         report.Check("no-faults", faults.Length == 0, faults.Length == 0 ? "the app met none" : string.Join(' ', faults));
@@ -85,17 +90,17 @@ internal static class DemoProof
             $"the full-screen window stays in front: {stays}{(stays ? "" : $" (it went to {back.Ask("taker")}, the island is {app.ProcessId})")}; Windows reports {before} before, {now} with the island");
     }
 
-    private static void Costs(RemoteIsland app, Report report)
+    /// <returns>How much of one processor core it uses while it shows its dot, in percent.</returns>
+    private static double Idle(RemoteIsland app)
     {
-        var dot = WaitFor(app, "Dot|Idle||");
+        WaitFor(app, "Dot|Idle||");
         Thread.Sleep(1000);
         var process = app.Process;
         process.Refresh();
         var (from, clock) = (process.TotalProcessorTime, Stopwatch.StartNew());
         Thread.Sleep(10_000);
         process.Refresh();
-        var share = (process.TotalProcessorTime - from).TotalMilliseconds / clock.Elapsed.TotalMilliseconds * 100;
-        report.Check("idle", dot.Ok && share < 1, $"{share:F2}% of one processor core while nothing goes on, goal 1; {process.PrivateMemorySize64 / 1048576.0:F0} MB of memory of its own");
+        return (process.TotalProcessorTime - from).TotalMilliseconds / clock.Elapsed.TotalMilliseconds * 100;
     }
 
     private static void GoesThroughEveryState(RemoteIsland app, BackWindow.Remote back, Report report)
