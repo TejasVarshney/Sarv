@@ -2,14 +2,15 @@
 
 Measured on 2026-12-31 on the owner's PC (1920x1200 at 125%, 165 Hz, Intel UHD). Three other sessions worked on it at the
 same time. The drawing stage: a better hand, labels that find room, drawings that stay on their page. An independent
-review found 7 important faults, all fixed.
+review found 7 important faults. Six are fixed; the seventh, a ring on a toolbar that leaves with the page, is fixed for answers
+with up to four separate groups of drawings in a window.
 
-| Check, on the final code | Goal | Result |
+| Check, on the final code unless it says otherwise | Goal | Result |
 |---|---|---|
 | Ink, Overlay and Core tests | all | 77, 117 and 245, all pass; Overlay's five times in a row before that |
 | `hand --time`, 40 finished drawings | 3 ms | 95% within 1.47 ms, median 1.17, longest 11.3; the first 44 |
 | `overlay` | as in stage 0 | Pass; 95% of frames within 12.2 ms, 0.00% at rest |
-| `stage --self-test`, the last six runs: right place after scrolling | 12 of 12 | 12 of 12 each time |
+| `stage --self-test`, six runs with the finished follower, two of them on the final code: right place after scrolling | 12 of 12 | 12 of 12 each time |
 | ... how long after the page stopped | 100 ms | longest 57 to 97 ms, median 5 to 32 |
 | ... drawings on the window beside it | never move | never |
 | ... page moves while the AI thinks | 6 of 6 | 6 of 6 each time |
@@ -24,7 +25,7 @@ Why pictures kept coming is not known: with the test page over everything, 121 o
 
 ## What failed on the way
 
-- **`stage --self-test`: 10 of 26 runs failed.** The runs with the finished code, the last six, all passed.
+- **`stage --self-test`: 10 of 26 runs failed.** The last six, with the finished follower, all passed; the last two of them ran the final code.
   - Three (9, 5 and 8 of 12 stops, up to 603 ms): windows of the island session lay over the test pages. It had not taken the
     shared turn, and says so. Under the same load without them, the one run made then passed. The test's tracker did not
     know those windows. Since then the stage is told of Sarv's own windows (`IWindowTracker.Ours`) and leaves them out.
@@ -36,7 +37,7 @@ Why pictures kept coming is not known: with the test page over everything, 121 o
 - **`hand --time`** once took 3.16 ms on a busy PC, over the goal.
 - **Tests:** `A_minimised_window_fades...` failed once: the made-up clock did not ring an overdue timer. `An_unplugged_monitor...` failed
   once and showed a real fault: a new list of monitors did not always place drawings again. Both fixed. A stage 0 test of the
-  Clear button failed once in about 20 runs, because another program's window lay over the button. Commit 7457d7c has a
+  Clear button failed once in about 20 runs: Windows named another window at that point. It was not identified. Commit 7457d7c has a
   fault in a test helper; the next commit fixes it.
 
 ## What following costs
@@ -56,6 +57,8 @@ Measured in the last two self-tests, while a page scrolled for 15 s. The capture
 - A real reset of the graphics driver. Registering for it works; that Windows then tells us is untested.
 - HDR screens. The highlight is calculated out of the picture for normal colours only.
 - The real window tracker (1c) and Sarv's real windows over a page. The proofs use a small tracker that knows only the test pages.
+- Drawings of several questions left in the same window. The limit of four searches is for each answer, so time and memory grow with every
+  question. The 100 ms and the 500 MB were measured with a single answer.
 - Real browsers and PDF readers with this stage. The pages were test windows with text.
 - That a change of windows or pages in the very moment the stage looks is never missed. This was fixed by reading the code; no test can force it.
 
@@ -72,6 +75,10 @@ Later, once everything is joined:
 
 - **Reading whole pictures.** Each takes 8.79 MB and about 8 ms, most of what a busy screen costs. Two ideas for the capture: read
   only the part that is needed, or skip pictures whose changes do not touch the followed window.
+- **The goal at rest** has to be measured once on an idle PC with the real capture and tracker.
+- **The real tracker** is asked from up to five threads at the same time (`Where`, `All`, `Ours`, `VisibleShare`), so it has to allow that.
+- A ring on a toolbar can still leave with the page: from about the fifth separate drawing of an answer on, or when the page is marked within
+  120 px of it.
 - Scrolling more than a page while the AI thinks leaves a faint drawing at its old place.
 - After Hide, scroll, Show, drawings fade in at the old place until the capture is open again.
 - A failing monitor can delay work that is due sooner by up to a second.
