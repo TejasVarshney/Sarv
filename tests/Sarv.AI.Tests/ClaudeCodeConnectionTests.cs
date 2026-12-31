@@ -50,7 +50,7 @@ public class ClaudeCodeConnectionTests
     {
         var clock = Stopwatch.StartNew();
         var sleeping = new ProgramStart(Cmd, ["/d", "/c", "ping -n 20 127.0.0.1 >nul & rem"]);
-        await Assert.ThrowsAsync<TimeoutException>(() => sleeping.AskAsync([], [], TimeSpan.FromMilliseconds(300), Now));
+        await Assert.ThrowsAsync<TimeoutException>(() => sleeping.AskAsync([], _ => false, TimeSpan.FromMilliseconds(300), Now));
         Assert.InRange(clock.ElapsedMilliseconds, 0, 5000);
 
         var connection = new ClaudeCodeConnection(Path.GetTempPath(), () => sleeping, (_, _, _) => throw new TimeoutException());

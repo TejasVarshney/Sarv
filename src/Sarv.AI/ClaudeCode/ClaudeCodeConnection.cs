@@ -15,12 +15,6 @@ public sealed class ClaudeCodeConnection : IAiConnection
 {
     private static readonly TimeSpan TimeToAnswer = TimeSpan.FromSeconds(20);
 
-    /// <summary>
-    /// Settings that would change how it answers or who pays. A key left in Windows' settings would be billed in place
-    /// of the student's plan.
-    /// </summary>
-    private static readonly string[] NotPassedOn = ["CLAUDE", "ANTHROPIC"];
-
     private readonly string _privateFolder;
     private readonly Func<ProgramStart?> _find;
     private readonly Func<ProgramStart, IReadOnlyList<string>, CancellationToken, Task<(int Exit, string Output)>> _run;
@@ -75,28 +69,16 @@ public sealed class ClaudeCodeConnection : IAiConnection
     {
         ct.ThrowIfCancellationRequested();
         var claude = _find() ?? throw new AiException(AiFailure.NotInstalled, "Claude Code was not found on this PC.");
-        var folder = Path.Combine(_privateFolder, "claude-code", Guid.NewGuid().ToString("N"));
-        try
+        return await TalkFolder.UseAsync(_privateFolder, Id, async folder =>
         {
-            // It runs in a folder with nothing in it. The instructions can be too long for a command line.
-            var empty = Directory.CreateDirectory(Path.Combine(folder, "empty")).FullName;
-            var instructions = Path.Combine(folder, "instructions.txt");
+            // The instructions can be too long for a command line.
+            var instructions = Path.Combine(folder.Path, "instructions.txt");
             await File.WriteAllTextAsync(instructions, options.Instructions, ct);
             var conversation = new ClaudeCodeConversation(
-                () => new JsonLineProcess(Info(claude, Arguments(options.Model, instructions), empty)), cleanUp: () => Delete(folder));
+                () => new JsonLineProcess(Info(claude, Arguments(options.Model, instructions), folder.Empty)), cleanUp: folder.Delete);
             conversation.WarmUp();
             return conversation;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            Delete(folder);
-            throw new AiException(AiFailure.Unknown, $"The app cannot write to its own folder. {e.Message}");
-        }
-        catch
-        {
-            Delete(folder);
-            throw;
-        }
+        });
     }
 
     /// <summary>Tested on Claude Code 2.1.358.</summary>
@@ -123,20 +105,15 @@ public sealed class ClaudeCodeConnection : IAiConnection
     }
 
     internal static Task<(int Exit, string Output)> RunAsync(ProgramStart claude, IReadOnlyList<string> arguments, CancellationToken ct) =>
-        claude.AskAsync(arguments, NotPassedOn, TimeToAnswer, ct);
+        claude.AskAsync(arguments, IsLeftOut, TimeToAnswer, ct);
 
     internal static ProcessStartInfo Info(ProgramStart claude, IEnumerable<string> arguments, string folder) =>
-        claude.Info(arguments, folder, NotPassedOn);
+        claude.Info(arguments, folder, IsLeftOut);
 
-    private static void Delete(string folder)
-    {
-        try
-        {
-            Directory.Delete(folder, recursive: true);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            // An empty folder left behind does no harm.
-        }
-    }
+    /// <summary>
+    /// Settings that would change how it answers or who pays. A key left in Windows' settings would be billed in place
+    /// of the student's plan.
+    /// </summary>
+    private static bool IsLeftOut(string name) =>
+        name.StartsWith("CLAUDE", StringComparison.OrdinalIgnoreCase) || name.StartsWith("ANTHROPIC", StringComparison.OrdinalIgnoreCase);
 }

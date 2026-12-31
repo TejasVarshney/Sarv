@@ -8,16 +8,13 @@ namespace Sarv.AI.Programs;
 /// <param name="FirstArguments">What comes before our own arguments, such as the script that node runs.</param>
 internal sealed record ProgramStart(string File, IReadOnlyList<string> FirstArguments)
 {
-    /// <param name="withoutNames">Environment variables that start with these are not passed on.</param>
-    public ProcessStartInfo Info(IEnumerable<string> arguments, string? folder, params string[] withoutNames)
+    /// <param name="isLeftOut">Which environment variables are not passed on, by name.</param>
+    public ProcessStartInfo Info(IEnumerable<string> arguments, string? folder, Func<string, bool> isLeftOut)
     {
         var info = new ProcessStartInfo(File, [.. FirstArguments, .. arguments]) { WorkingDirectory = folder ?? "" };
-        foreach (var name in info.Environment.Keys.ToList())
+        foreach (var name in info.Environment.Keys.Where(isLeftOut).ToList())
         {
-            if (withoutNames.Any(start => name.StartsWith(start, StringComparison.OrdinalIgnoreCase)))
-            {
-                info.Environment.Remove(name);
-            }
+            info.Environment.Remove(name);
         }
 
         return info;
@@ -27,9 +24,9 @@ internal sealed record ProgramStart(string File, IReadOnlyList<string> FirstArgu
     /// <exception cref="Win32Exception">It cannot be started.</exception>
     /// <exception cref="TimeoutException">It did not end within the limit, and was stopped.</exception>
     public async Task<(int Exit, string Output)> AskAsync(
-        IEnumerable<string> arguments, string[] withoutNames, TimeSpan limit, CancellationToken ct)
+        IEnumerable<string> arguments, Func<string, bool> isLeftOut, TimeSpan limit, CancellationToken ct)
     {
-        var info = Info(arguments, folder: null, withoutNames);
+        var info = Info(arguments, folder: null, isLeftOut);
         info.RedirectStandardInput = info.RedirectStandardOutput = info.RedirectStandardError = true;
         info.UseShellExecute = false;
         info.CreateNoWindow = true;

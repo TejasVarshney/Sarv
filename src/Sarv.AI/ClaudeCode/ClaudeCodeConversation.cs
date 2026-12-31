@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using System.Threading.Channels;
 using Sarv.AI.Programs;
 using Sarv.Core.Ai;
 
@@ -18,7 +17,7 @@ internal sealed class ClaudeCodeConversation(Func<IJsonLineProcess> start, TimeS
     private static readonly JsonSerializerOptions Plain = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private readonly TimeSpan _interruptWait = interruptWait ?? TimeSpan.FromSeconds(2);
-    private volatile Running? _running;
+    private volatile ReadProcess<ClaudeCodeMessage>? _running;
     private int _busy;
     private volatile bool _wasAsked;
     private volatile bool _closed;
@@ -32,7 +31,7 @@ internal sealed class ClaudeCodeConversation(Func<IJsonLineProcess> start, TimeS
         ObjectDisposedException.ThrowIf(_closed, this);
         try
         {
-            _running ??= new(start());
+            _running ??= new(start(), ClaudeCodeMessage.Read);
         }
         catch (Win32Exception e)
         {
@@ -120,7 +119,7 @@ internal sealed class ClaudeCodeConversation(Func<IJsonLineProcess> start, TimeS
     }
 
     /// <summary>Hands over the question and returns the process that took it.</summary>
-    private async Task<Running> AskAsync(string question, CancellationToken ct)
+    private async Task<ReadProcess<ClaudeCodeMessage>> AskAsync(string question, CancellationToken ct)
     {
         if (_running is { HasEnded: true })
         {
@@ -195,63 +194,6 @@ internal sealed class ClaudeCodeConversation(Func<IJsonLineProcess> start, TimeS
         {
             _running = null;
             await running.DisposeAsync();
-        }
-    }
-
-    /// <summary>A process whose output is always being read, whether or not a question is waiting for it.</summary>
-    private sealed class Running : IAsyncDisposable
-    {
-        private readonly Channel<ClaudeCodeMessage> _messages = Channel.CreateUnbounded<ClaudeCodeMessage>();
-        private readonly CancellationTokenSource _closing = new();
-        private readonly Task _reading;
-
-        public Running(IJsonLineProcess process)
-        {
-            Process = process;
-            _reading = Task.Run(ReadAllAsync);
-        }
-
-        public IJsonLineProcess Process { get; }
-
-        public bool HasEnded => _reading.IsCompleted;
-
-        public string EndedBecause { get; private set; } = "";
-
-        /// <summary>The next message, or null when the process has ended.</summary>
-        public async Task<ClaudeCodeMessage?> NextAsync(CancellationToken ct) =>
-            await _messages.Reader.WaitToReadAsync(ct) && _messages.Reader.TryRead(out var message) ? message : null;
-
-        public async Task<string> WhyItEndedAsync()
-        {
-            await Task.WhenAny(_reading, Task.Delay(TimeSpan.FromSeconds(1)));
-            return EndedBecause;
-        }
-
-        public async ValueTask DisposeAsync()
-        {
-            _closing.Cancel();
-            await Process.DisposeAsync();
-            await _reading;
-            _closing.Dispose();
-        }
-
-        private async Task ReadAllAsync()
-        {
-            try
-            {
-                await foreach (var line in Process.ReadAsync(_closing.Token))
-                {
-                    _messages.Writer.TryWrite(ClaudeCodeMessage.Read(line));
-                }
-            }
-            catch (Exception e) when (e is IOException or OperationCanceledException or ObjectDisposedException or InvalidOperationException)
-            {
-                EndedBecause = e is IOException ? e.Message : "";
-            }
-            finally
-            {
-                _messages.Writer.TryComplete();
-            }
         }
     }
 }
