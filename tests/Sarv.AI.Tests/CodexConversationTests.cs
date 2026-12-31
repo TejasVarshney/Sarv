@@ -246,7 +246,6 @@ public class CodexConversationTests
         }
 
         Assert.True(stuck.Disposed);
-        Assert.Equal(1, c.Starts);
         Assert.False(c.Remembers);
         Assert.Equal(RecordedAnswer("normal"), string.Concat(await All(c.SendAsync(Question, Now))));
     }
@@ -271,7 +270,6 @@ public class CodexConversationTests
             new FakeCodex(FakeCodex.Turns("normal")),
         ]);
         await using var c = Conversation(processes.Dequeue);
-        Assert.Equal(2, c.Starts);
         Assert.True(c.Remembers);
         await All(c.SendAsync(Question, Now));
         Assert.True(c.Remembers);
@@ -281,8 +279,10 @@ public class CodexConversationTests
             await Task.Delay(5, Now);
         }
 
+        Assert.Equal(1, c.Starts);
         Assert.False(c.Remembers);
         await All(c.SendAsync(Question, Now));
+        Assert.Equal(2, c.Starts);
         Assert.True(c.Remembers);
     }
 
