@@ -472,6 +472,33 @@ public sealed class TutorTests : IAsyncDisposable
         Assert.Contains("The student heard this much: \"One. Two. Three.\"", turns[3]);
     }
 
+    /// <summary>What was heard "last" is then still from the answer before the attempt.</summary>
+    [Fact]
+    public async Task Sentences_heard_before_are_not_taken_for_those_of_an_attempt_that_was_not_heard()
+    {
+        await Ask("Why?", "{\"say\":\"One.\"}\n{\"say\":\"Two.\"}\n{\"say\":\"Three.\"}");
+        _claude.Replies.Enqueue(new("{\"say\":\"Three again.\"}"));
+        await All(_tutor.AskAsync(Q("Why?") with { GoesOn = true, HeardLast = ["One.", "Two."] }, Now));
+
+        await All(_tutor.AskAsync(Q("Why?") with { GoesOn = true, HeardLast = ["One.", "Two."] }, Now));
+        Assert.Contains("The student heard this much: \"One. Two.\"", _claude.Talks[0].Turns[2].Text);
+    }
+
+    [Fact]
+    public async Task An_ordinary_question_after_such_an_attempt_tells_what_was_heard_of_the_whole_answer()
+    {
+        await Ask("Why?", "{\"say\":\"One.\"}\n{\"say\":\"Two.\"}");
+        _claude.Replies.Enqueue(new("{\"say\":\"Two again.\"}"));
+        await All(_tutor.AskAsync(Q("Why?") with { GoesOn = true, HeardLast = ["One."] }, Now));
+        _settings.Save(_settings.Current with { Level = Level.PhD });
+
+        await Ask("And?", heard: ["One."]);
+        var text = _claude.Talks[1].Turns[0].Text;
+        Assert.Contains("They heard only: \"One.\"", text);
+        Assert.Equal(1, text.Split("You: One.").Length - 1);
+        Assert.DoesNotContain("Two again.", text);
+    }
+
     [Fact]
     public async Task With_the_real_teacher_an_AI_that_cannot_start_leaves_no_false_note()
     {

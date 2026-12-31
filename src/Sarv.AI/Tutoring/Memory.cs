@@ -32,8 +32,12 @@ internal sealed class Memory
 
     /// <summary>
     /// Takes in how much of the newest answer the student heard. Call it with every question, also one that then
-    /// fails: what is heard "last" at the question after that is about the failed one, and says nothing new here.
+    /// fails: what is heard "last" at the question after that says nothing new here.
     /// </summary>
+    /// <param name="heard">
+    /// May be from before the newest answer, when that was the rest of another and nothing of it was heard. So only
+    /// its own sentences count.
+    /// </param>
     public void Hear(IReadOnlyList<string> heard)
     {
         if (_newest is not { } newest)
@@ -44,9 +48,8 @@ internal sealed class Memory
         _newest = null;
         if (!newest.IsWhole || newest.Said.Except(heard).Any())
         {
-            var really = heard.Distinct().ToList();
-            _exchanges[^1] = newest with { Said = really };
-            Interrupted = (newest.Question, really);
+            _exchanges[^1] = newest with { Said = [.. newest.Said.Where(heard.Contains)] };
+            Interrupted = (newest.Question, HeardOf(newest.Question)!);
         }
     }
 
@@ -68,7 +71,7 @@ internal sealed class Memory
     }
 
     public string Summary() => string.Join('\n', _exchanges.Select(e =>
-        $"Student: {Short(e.Question)}\nYou: {(e.Said.Count > 0 ? Short(string.Join(' ', e.Said)) : "(only drew)")}"));
+        $"Student: {Short(e.Question)}\nYou: {(e.Said.Count > 0 ? Short(string.Join(' ', e.Said)) : "(no words were heard)")}"));
 
     private static string Short(string text)
     {
