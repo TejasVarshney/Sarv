@@ -10,5 +10,9 @@ internal static class WindowsCommands
         new("keys", "", "Show for 60 s what holding Ctrl+Alt, tapping it and Esc do, for a person to try", false, Now(_ => KeysProof.Run(TimeSpan.FromSeconds(60)))),
         new("microphone", "", "Open and close the default microphone 10 times, timed; no sound is kept", true, _ => SoundProof.Microphone()),
         new("speak", "", "Time Windows' own voices with ten sentences; one short one is heard", true, _ => SoundProof.Speak()),
+        new("picture", "", "Check that neither drawings nor passwords are in the picture for the AI", true, typed => PictureProof.Run(typed.FirstOrDefault())),
+
+        // Started by a command that holds the turn already.
+        new("password-page", "<still|moving>", "The page that picture tests with", false, Now(typed => PasswordPage.Run(typed[0] == "moving"))),
     ];
 }

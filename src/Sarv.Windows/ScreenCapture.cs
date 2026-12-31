@@ -38,34 +38,59 @@ public sealed class ScreenCapture : IDisposable
     /// <exception cref="ScreenUnavailableException">The screen cannot be captured now. A later call may work.</exception>
     public CapturedFrame Capture(MonitorInfo m) => Next(m, TimeSpan.Zero);
 
-    /// <summary>The screen as it is now, without our drawings.</summary>
+    /// <summary>How often no new picture came after hiding the drawings, so that the screen had to be opened again.</summary>
+    public int Reopened { get; private set; }
+
+    /// <summary>
+    /// The screen as it is now, without our drawings. It never returns a picture that may still show them: only one that
+    /// Windows put together after they were hidden.
+    /// </summary>
     /// <exception cref="ScreenUnavailableException">The screen cannot be captured now. A later call may work.</exception>
     public CapturedFrame CaptureWithout(ICaptureExcludable drawings, MonitorInfo m)
     {
-        // The picture being put together at this moment still has the drawings, and is dated up to one refresh
-        // from now. The extra half refresh covers small errors in that date.
         var refresh = _refreshTime(m);
         var redraw = refresh * RedrawRefreshes > LeastRedraw ? refresh * RedrawRefreshes : LeastRedraw;
-        var goneFrom = Stopwatch.GetElapsedTime(0) + (refresh * 1.5);
         drawings.SetExcludedFromCapture(true);
         try
         {
-            var waited = Stopwatch.StartNew();
-            CapturedFrame frame;
-            do
+            // The picture being put together at this moment still has the drawings, and is dated up to one refresh
+            // from now. The extra half refresh covers small errors in that date.
+            var goneFrom = Stopwatch.GetElapsedTime(0) + (refresh * 1.5);
+            if (NewerThan(goneFrom, m, redraw) is { } frame)
             {
-                var left = redraw - waited.Elapsed;
-                frame = Next(m, left > TimeSpan.Zero ? left : TimeSpan.Zero);
+                return frame;
             }
-            while (frame.ComposedAt < goneFrom && waited.Elapsed < redraw);
 
-            // If no newer picture came, the screen did not change any more, so the drawings were gone already.
-            return frame;
+            // Either the drawings were out of sight, so that hiding them changed nothing, or Windows was held up and the
+            // drawings are still in the last picture. Opening the screen again makes Windows put a new one together.
+            Reopened++;
+            Close();
+            return NewerThan(goneFrom, m, FirstFrame)
+                ?? throw new ScreenUnavailableException("Windows gave no picture without the drawings.");
         }
         finally
         {
             drawings.SetExcludedFromCapture(false);
         }
+    }
+
+    /// <summary>Opens the screen ahead of time, so that the next picture is quick.</summary>
+    /// <exception cref="ScreenUnavailableException">The screen cannot be captured now. A later call may work.</exception>
+    internal void Prepare(MonitorInfo m)
+    {
+        if (_source is null || _monitor != m)
+        {
+            Next(m, TimeSpan.Zero);
+        }
+    }
+
+    /// <summary>Lets go of the screen until the next picture.</summary>
+    internal void Close()
+    {
+        _source?.Dispose();
+        _source = null;
+        _monitor = null;
+        _last = null;
     }
 
     public void Dispose() => Close();
@@ -90,6 +115,26 @@ public sealed class ScreenCapture : IDisposable
         return TimeSpan.FromSeconds(Math.Max(own, Math.Max(Seconds(timing.rateRefresh), Seconds(timing.rateCompose))));
 
         static double Seconds(UNSIGNED_RATIO rate) => rate.uiNumerator == 0 ? 1 / 60.0 : (double)rate.uiDenominator / rate.uiNumerator;
+    }
+
+    /// <summary>The first picture put together after this moment, or null when none came in time.</summary>
+    private CapturedFrame? NewerThan(TimeSpan moment, MonitorInfo m, TimeSpan patience)
+    {
+        var waited = Stopwatch.StartNew();
+        while (true)
+        {
+            var left = patience - waited.Elapsed;
+            var frame = Next(m, left > TimeSpan.Zero ? left : TimeSpan.Zero);
+            if (frame.ComposedAt >= moment)
+            {
+                return frame;
+            }
+
+            if (waited.Elapsed >= patience)
+            {
+                return null;
+            }
+        }
     }
 
     private CapturedFrame Next(MonitorInfo m, TimeSpan wait)
@@ -142,13 +187,5 @@ public sealed class ScreenCapture : IDisposable
                 throw new ScreenUnavailableException("Windows is not letting the screen be captured right now.", e);
             }
         }
-    }
-
-    private void Close()
-    {
-        _source?.Dispose();
-        _source = null;
-        _monitor = null;
-        _last = null;
     }
 }

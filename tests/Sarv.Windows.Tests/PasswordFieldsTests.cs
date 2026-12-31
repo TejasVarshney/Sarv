@@ -1,0 +1,95 @@
+using System.Diagnostics;
+using Sarv.Core.Geometry;
+using Sarv.Tests;
+using Sarv.Windows.Seeing;
+
+namespace Sarv.Windows.Tests;
+
+/// <summary>With a small window of our own on the real screen. Its fields hold made-up words.</summary>
+[Collection(ScreenCollection.Name)]
+public sealed class PasswordFieldsTests : IDisposable
+{
+    private const uint IsPassword = 0x20;
+
+    private static readonly RectD Place = new(300, 300, 400, 300);
+
+    private readonly TestWindows _windows = new();
+    private readonly WindowTracker _tracker = new(ourProcess: 0);
+    private readonly PasswordFields _fields;
+    private readonly long _window;
+
+    public PasswordFieldsTests()
+    {
+        _fields = new PasswordFields(_tracker);
+        _window = _windows.Open(Place);
+        _windows.Add(_window, "Edit", "open to all", new(20, 30, 100, 25));
+        _windows.Add(_window, "Edit", "made up", new(20, 80, 100, 25), IsPassword);
+        _windows.PutOnTop(_window);
+    }
+
+    private static MonitorInfo Main => Monitors.All().Single(m => m.IsPrimary);
+
+    public void Dispose()
+    {
+        _tracker.Dispose();
+        _windows.Dispose();
+    }
+
+    [Fact]
+    public async Task Only_password_fields_are_found()
+    {
+        var found = await Find();
+        Assert.Contains(new RectD(321, 381, 100, 25), found);
+        Assert.DoesNotContain(found, f => f.Intersect(new RectD(321, 331, 100, 25)).Width > 0);
+    }
+
+    [Fact]
+    public async Task A_field_under_another_window_is_left_alone()
+    {
+        var above = _windows.Open(new(310, 370, 200, 60));
+        _windows.PutOnTop(above);
+        Assert.DoesNotContain(new RectD(321, 381, 100, 25), await Find());
+    }
+
+    [Fact]
+    public async Task A_field_reaching_out_of_its_window_ends_at_the_window()
+    {
+        _windows.Add(_window, "Edit", "made up", new(350, 200, 200, 25), IsPassword);
+        var found = await Find();
+        Assert.Contains(found, f => f.X == 651 && f.Right <= 700);
+    }
+
+    [Fact]
+    public async Task A_program_that_hangs_ends_the_search_later_but_its_other_answers_count()
+    {
+        await Find();
+        using (_windows.Hang())
+        {
+            var clock = Stopwatch.StartNew();
+            var search = _fields.Search(Main);
+            Assert.True(clock.ElapsedMilliseconds < 50, "searching must not wait");
+            await Task.WhenAny(search.Done, Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+            Assert.True(search.Done.IsCompleted, "the search never ends");
+        }
+
+        Assert.Contains(new RectD(321, 381, 100, 25), await Find());
+    }
+
+    /// <summary>The first question to a program can take long, and other programs can be slow to answer.</summary>
+    private async Task<IReadOnlyList<RectD>> Find()
+    {
+        IReadOnlyList<RectD> found = [];
+        for (var i = 0; i < 5; i++)
+        {
+            var search = _fields.Search(Main);
+            await search.Done.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            found = search.Places;
+            if (found.Any(f => f.Intersect(Place).Width > 0))
+            {
+                break;
+            }
+        }
+
+        return found;
+    }
+}

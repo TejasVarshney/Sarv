@@ -44,7 +44,7 @@ internal sealed class Automation
             }
             catch (Exception e) when (e is not OutOfMemoryException)
             {
-                Trace.TraceInformation($"Another program did not say what is in its window: {e.Message}");
+                Log(e);
                 return otherwise;
             }
             finally
@@ -61,6 +61,8 @@ internal sealed class Automation
             return otherwise;
         }
     }
+
+    public static void Log(Exception e) => Trace.TraceInformation($"Another program did not say what is in its window: {e.Message}");
 
     public static RectD ToRect(RECT r) => new(r.left, r.top, r.right - r.left, r.bottom - r.top);
 }
