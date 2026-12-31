@@ -12,7 +12,7 @@ namespace Sarv.AI.ClaudeCode;
 /// process ends, the next question starts a new one, which does not remember the earlier questions.
 /// </summary>
 internal sealed class ClaudeCodeConversation(Func<IJsonLineProcess> start, TimeSpan? interruptWait = null, Action? cleanUp = null)
-    : IAiConversation
+    : IAiConversation, ICountsStarts
 {
     private static readonly JsonSerializerOptions Plain = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -24,6 +24,8 @@ internal sealed class ClaudeCodeConversation(Func<IJsonLineProcess> start, TimeS
 
     public bool Remembers => !_wasAsked || _running is { HasEnded: false };
 
+    public int Starts { get; private set; }
+
     /// <summary>Starts the process now, so the first question does not have to wait for it.</summary>
     /// <exception cref="AiException">It cannot be started.</exception>
     public void WarmUp()
@@ -31,7 +33,11 @@ internal sealed class ClaudeCodeConversation(Func<IJsonLineProcess> start, TimeS
         ObjectDisposedException.ThrowIf(_closed, this);
         try
         {
-            _running ??= new(start(), ClaudeCodeMessage.Read);
+            if (_running is null)
+            {
+                _running = new(start(), ClaudeCodeMessage.Read);
+                Starts++;
+            }
         }
         catch (Win32Exception e)
         {

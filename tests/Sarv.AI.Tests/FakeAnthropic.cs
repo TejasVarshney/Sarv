@@ -67,8 +67,8 @@ internal sealed class FakeAnthropic : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _closing.Cancel();
-        _listener.Stop();
         await _serving;
+        _listener.Stop();
         _closing.Dispose();
     }
 

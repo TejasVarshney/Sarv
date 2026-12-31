@@ -17,7 +17,7 @@ internal sealed class CodexConversation(
     string folder,
     TimeSpan? interruptWait = null,
     TimeSpan? readyWait = null,
-    Action? cleanUp = null) : IAiConversation
+    Action? cleanUp = null) : IAiConversation, ICountsStarts
 {
     /// <summary>Codex mentions a failed connection only after its own first tries.</summary>
     private const int RetriesBeforeGivingUp = 2;
@@ -31,6 +31,8 @@ internal sealed class CodexConversation(
     private volatile bool _closed;
 
     public bool Remembers => !_wasAsked || _codex is { HasEnded: false };
+
+    public int Starts { get; private set; }
 
     /// <summary>Starts Codex and opens the talk now, so the first question does not have to wait for it.</summary>
     /// <exception cref="AiException">It cannot be started.</exception>
@@ -177,6 +179,7 @@ internal sealed class CodexConversation(
         try
         {
             codex = _codex = new(start());
+            Starts++;
             await codex.OpenAsync(patience.Token);
             _talk = ReadTalk(await codex.AskAsync("thread/start", Talk(), patience.Token));
             return codex;

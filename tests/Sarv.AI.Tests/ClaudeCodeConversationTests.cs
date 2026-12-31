@@ -215,9 +215,11 @@ public class ClaudeCodeConversationTests
             await Task.Delay(5, Now);
         }
 
+        Assert.Equal(1, c.Starts);
         Assert.False(c.Remembers);
 
         await All(c.SendAsync(Question, Now));
+        Assert.Equal(2, c.Starts);
         Assert.True(c.Remembers);
     }
 
