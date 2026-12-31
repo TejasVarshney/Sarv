@@ -52,6 +52,7 @@ public sealed class FakeWindowTracker : IWindowTracker
 {
     private readonly object _gate = new();
     private List<WindowPlace> _windows = [];
+    private volatile RectD[] _ours = [];
 
     public event Action? Changed;
 
@@ -65,6 +66,11 @@ public sealed class FakeWindowTracker : IWindowTracker
 
         Changed?.Invoke();
     }
+
+    /// <summary>Replaces what our own windows cover. Like the real one, it raises nothing.</summary>
+    public void SetOurs(params RectD[] ours) => _ours = [.. ours];
+
+    public IReadOnlyList<RectD> Ours() => _ours;
 
     public IReadOnlyList<WindowPlace> All()
     {
