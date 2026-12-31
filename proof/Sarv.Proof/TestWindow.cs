@@ -1,0 +1,187 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using Windows.Win32;
+using Windows.Win32.Foundation;
+using Windows.Win32.Graphics.Gdi;
+using Windows.Win32.UI.WindowsAndMessaging;
+
+namespace Sarv.Proof;
+
+internal enum TestPicture
+{
+    /// <summary>A green and blue pattern that changes on every frame, like a video.</summary>
+    Changing,
+
+    /// <summary>Plain grey.</summary>
+    Grey,
+}
+
+/// <summary>
+/// A maximised window to draw over. It runs in its own process, because Windows treats clicks through to the
+/// same process differently. It closes when its input closes, so it never outlives the proof.
+/// </summary>
+internal static class TestWindow
+{
+    private const int PictureWidth = 480;
+    private const int PictureHeight = 300;
+    private static readonly WNDPROC WindowProcedure = OnMessage;
+
+    /// <summary>A test window started in another process, and the way to talk to it.</summary>
+    public sealed class Remote : IDisposable
+    {
+        private readonly Process _process;
+
+        public Remote(TestPicture picture)
+        {
+            _process = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, ["test-window", picture.ToString()])
+            {
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                UseShellExecute = false,
+            })!;
+            Handle = nint.Parse(_process.StandardOutput.ReadLine() ?? throw new InvalidOperationException("The test window did not start."));
+        }
+
+        public nint Handle { get; }
+
+        public void BringToFront()
+        {
+            _process.StandardInput.WriteLine("front");
+            _process.StandardOutput.ReadLine();
+        }
+
+        public void Dispose()
+        {
+            _process.StandardInput.Close();
+            if (!_process.WaitForExit(3000))
+            {
+                _process.Kill();
+            }
+
+            _process.Dispose();
+        }
+    }
+
+    public static unsafe int Run(TestPicture picture)
+    {
+        HWND window;
+        fixed (char* name = "Sarv.TestWindow")
+        {
+            PInvoke.RegisterClassEx(new WNDCLASSEXW
+            {
+                cbSize = (uint)Marshal.SizeOf<WNDCLASSEXW>(),
+                lpfnWndProc = WindowProcedure,
+                hInstance = new HINSTANCE(PInvoke.GetModuleHandle((string?)null).DangerousGetHandle()),
+                lpszClassName = name,
+            });
+            window = PInvoke.CreateWindowEx(default, "Sarv.TestWindow", "Sarv test picture", WINDOW_STYLE.WS_OVERLAPPEDWINDOW,
+                100, 100, 1200, 800, default, null, null, null);
+        }
+
+        PInvoke.ShowWindow(window, SHOW_WINDOW_CMD.SW_SHOWMAXIMIZED);
+        PInvoke.SetForegroundWindow(window);
+
+        var bringToFront = false;
+        var finished = false;
+        new Thread(() =>
+        {
+            while (Console.ReadLine() is { } line)
+            {
+                bringToFront |= line == "front";
+            }
+
+            finished = true;
+        }) { IsBackground = true }.Start();
+
+        var pixels = new uint[PictureWidth * PictureHeight];
+        var clock = Stopwatch.StartNew();
+        var announced = false;
+        while (!Volatile.Read(ref finished))
+        {
+            while (PInvoke.PeekMessage(out var message, default, 0, 0, PEEK_MESSAGE_REMOVE_TYPE.PM_REMOVE))
+            {
+                if (message.message == PInvoke.WM_QUIT)
+                {
+                    return 0;
+                }
+
+                PInvoke.TranslateMessage(message);
+                PInvoke.DispatchMessage(message);
+            }
+
+            Fill(pixels, picture, clock.Elapsed.TotalSeconds);
+            Paint(window, pixels);
+            PInvoke.DwmFlush();
+
+            if (!announced)
+            {
+                Console.WriteLine((nint)window);
+                announced = true;
+            }
+
+            if (Volatile.Read(ref bringToFront))
+            {
+                Volatile.Write(ref bringToFront, false);
+                PInvoke.BringWindowToTop(window);
+                PInvoke.SetForegroundWindow(window);
+                Console.WriteLine("done");
+            }
+        }
+
+        return 0;
+    }
+
+    private static void Fill(uint[] pixels, TestPicture picture, double seconds)
+    {
+        if (picture == TestPicture.Grey)
+        {
+            Array.Fill(pixels, 0xFF808080u);
+            return;
+        }
+
+        for (var y = 0; y < PictureHeight; y++)
+        {
+            var row = Math.Sin((y * 0.05) + (seconds * 3));
+            for (var x = 0; x < PictureWidth; x++)
+            {
+                var wave = (row + Math.Sin((x * 0.04) - (seconds * 4))) * 0.25;
+                var green = (uint)(90 + (150 * (0.5 + wave)));
+                var blue = (uint)(90 + (150 * (0.5 - wave)));
+                pixels[(y * PictureWidth) + x] = (green << 8) | blue;
+            }
+        }
+    }
+
+    private static unsafe void Paint(HWND window, uint[] pixels)
+    {
+        PInvoke.GetClientRect(window, out var client);
+        var info = new BITMAPINFO();
+        info.bmiHeader = new()
+        {
+            biSize = (uint)sizeof(BITMAPINFOHEADER), biWidth = PictureWidth, biHeight = -PictureHeight, biPlanes = 1, biBitCount = 32,
+        };
+        var dc = PInvoke.GetDC(window);
+        PInvoke.SetStretchBltMode(dc, STRETCH_BLT_MODE.COLORONCOLOR);
+        fixed (uint* data = pixels)
+        {
+            PInvoke.StretchDIBits(dc, 0, 0, client.right, client.bottom, 0, 0, PictureWidth, PictureHeight,
+                data, &info, DIB_USAGE.DIB_RGB_COLORS, ROP_CODE.SRCCOPY);
+        }
+
+        PInvoke.ReleaseDC(window, dc);
+    }
+
+    private static LRESULT OnMessage(HWND window, uint message, WPARAM wParam, LPARAM lParam)
+    {
+        switch (message)
+        {
+            case PInvoke.WM_ERASEBKGND:
+                return new LRESULT(1);
+            case PInvoke.WM_DESTROY:
+                PInvoke.PostQuitMessage(0);
+                return default;
+            default:
+                return PInvoke.DefWindowProc(window, message, wParam, lParam);
+        }
+    }
+}

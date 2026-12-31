@@ -1,0 +1,9 @@
+EnumDisplayMonitors
+GetMonitorInfo
+MONITORINFOEXW
+GetDpiForMonitor
+GetCursorPos
+MonitorFromPoint
+SetThreadDpiAwarenessContext
+DwmFlush
+DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2

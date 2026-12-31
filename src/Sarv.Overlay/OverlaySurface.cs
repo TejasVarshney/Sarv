@@ -1,0 +1,121 @@
+using Sarv.Windows;
+using Vortice.DCommon;
+using Vortice.Direct2D1;
+using Vortice.Direct3D11;
+using Vortice.DirectComposition;
+using Vortice.DXGI;
+using Windows.Win32;
+using Windows.Win32.Foundation;
+using AlphaMode = Vortice.DXGI.AlphaMode;
+
+namespace Sarv.Overlay;
+
+/// <summary>The picture inside the overlay window: a see-through Direct2D surface composed by Windows.</summary>
+internal sealed class OverlaySurface : IDisposable
+{
+    private readonly Stack<IDisposable> _owned = new();
+    private readonly IDXGISwapChain2 _swapChain;
+    private readonly HANDLE _ready;
+    private readonly ID2D1DeviceContext _context;
+
+    public OverlaySurface(nint window, string monitorDeviceName, int width, int height)
+    {
+        try
+        {
+            var device = Own(MonitorGraphics.CreateDevice(monitorDeviceName, out var output));
+            output.Dispose();
+            var dxgiDevice = Own(device.QueryInterface<IDXGIDevice>());
+
+            using (var factory = DXGI.CreateDXGIFactory2<IDXGIFactory2>(false))
+            {
+                using var swapChain = factory.CreateSwapChainForComposition(device, new SwapChainDescription1
+                {
+                    Width = (uint)width,
+                    Height = (uint)height,
+                    Format = Format.B8G8R8A8_UNorm,
+                    SampleDescription = new(1, 0),
+                    BufferUsage = Usage.RenderTargetOutput,
+                    BufferCount = 2,
+                    Scaling = Scaling.Stretch,
+                    SwapEffect = SwapEffect.FlipSequential,
+                    AlphaMode = AlphaMode.Premultiplied,
+                    Flags = SwapChainFlags.FrameLatencyWaitableObject,
+                });
+                _swapChain = Own(swapChain.QueryInterface<IDXGISwapChain2>());
+            }
+
+            _swapChain.MaximumFrameLatency = 1;
+            _ready = new HANDLE(_swapChain.FrameLatencyWaitableObject);
+
+            var d2dFactory = Own(D2D1.D2D1CreateFactory<ID2D1Factory1>());
+            var d2dDevice = Own(d2dFactory.CreateDevice(dxgiDevice));
+            _context = Own(d2dDevice.CreateDeviceContext(DeviceContextOptions.None));
+
+            // 96 dpi makes one Direct2D unit exactly one physical pixel, whatever Windows' scaling is.
+            using (var backBuffer = _swapChain.GetBuffer<IDXGISurface>(0))
+            {
+                var target = Own(_context.CreateBitmapFromDxgiSurface(backBuffer, new BitmapProperties1(
+                    new PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied),
+                    96, 96, BitmapOptions.Target | BitmapOptions.CannotDraw)));
+                _context.Target = target;
+            }
+
+            var composition = Own(DComp.DCompositionCreateDevice<IDCompositionDevice>(dxgiDevice));
+            composition.CreateTargetForHwnd(window, true, out var compositionTarget).CheckError();
+            Own(compositionTarget);
+            composition.CreateVisual(out var visual).CheckError();
+            Own(visual);
+            visual.SetContent(_swapChain).CheckError();
+            compositionTarget.SetRoot(visual).CheckError();
+            composition.Commit().CheckError();
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
+    }
+
+    public void Draw(Action<ID2D1DeviceContext> draw)
+    {
+        // Waiting for a free frame here, rather than after presenting, keeps the drawing current.
+        PInvoke.WaitForSingleObject(_ready, 1000);
+
+        _context.BeginDraw();
+        try
+        {
+            _context.Clear(new Vortice.Mathematics.Color4(0, 0, 0, 0));
+            draw(_context);
+        }
+        finally
+        {
+            _context.EndDraw().CheckError();
+        }
+
+        _swapChain.Present(1, PresentFlags.None).CheckError();
+    }
+
+    public void Dispose()
+    {
+        if (_context is not null)
+        {
+            _context.Target = null;
+        }
+
+        while (_owned.TryPop(out var item))
+        {
+            item.Dispose();
+        }
+
+        if (_ready != default)
+        {
+            PInvoke.CloseHandle(_ready);
+        }
+    }
+
+    private T Own<T>(T item) where T : IDisposable
+    {
+        _owned.Push(item);
+        return item;
+    }
+}
