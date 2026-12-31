@@ -1,6 +1,6 @@
 # Sarv: a teacher that draws on your screen
 
-Date: 2026-12-31. Status: awaiting approval.
+Date: 2026-12-31. Status: approved by the owner.
 "Sarv" is a working name taken from the project folder.
 
 Items marked **(call)** were decided by the designer, not by the owner. They can be changed.
@@ -470,9 +470,9 @@ last, once the others are merged.
 
 Every session also uses verification-before-completion, and each works on its own git branch.
 
-**Needed before stage 0:** the .NET 10 SDK and Microsoft's Windows App command-line tool, plus Windows Developer
-Mode. None of these is set up by this document; each needs the owner's yes. The C: drive has about 5.5 GB free,
-so package caches and build output go on E:.
+**Needed before stage 0:** the .NET 10 SDK, installed on E: because the C: drive is nearly full. Stage 0 also
+downloads two speech models to compare. Each needs the owner's yes. Packaging tools and Windows Developer Mode
+are not needed until stage 5.
 
 ## 11. Left to the builder
 
