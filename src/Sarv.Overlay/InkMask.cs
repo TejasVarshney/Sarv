@@ -29,6 +29,10 @@ internal sealed class InkMask
     private readonly object _gate = new();
     private readonly List<(InkedPlace Place, TimeSpan Since, TimeSpan Until)> _places = [];
 
+    // While it is left out of captures, and a moment longer, nobody can say whether a picture shows our ink.
+    private TimeSpan _leftOutFrom = TimeSpan.MaxValue;
+    private TimeSpan _leftOutUntil = TimeSpan.MinValue;
+
     /// <summary>Call this before painting, so that no picture can show ink that is not known here.</summary>
     public void Painting(IReadOnlyList<InkedPlace> places, TimeSpan now)
     {
@@ -69,16 +73,36 @@ internal sealed class InkMask
         }
     }
 
+    /// <summary>Call this before our ink is left out of captures, and after it was put back.</summary>
+    public void LeftOut(bool isLeftOut, TimeSpan now)
+    {
+        lock (_gate)
+        {
+            if (!isLeftOut)
+            {
+                _leftOutUntil = now + Lingering;
+            }
+            else
+            {
+                _leftOutFrom = now > _leftOutUntil ? now : _leftOutFrom;
+                _leftOutUntil = TimeSpan.MaxValue;
+            }
+        }
+    }
+
     /// <summary>
     /// Marks every pixel that may show our ink in a picture put together at this time. Under a highlight that has been
     /// there for a while, the picture is put right instead, because a highlight covers all of what it marks.
     /// </summary>
+    /// <returns>False when it cannot be said whether a highlight in this area is in the picture. It is left out then.</returns>
     /// <param name="grey">The picture in brightness.</param>
     /// <param name="ignore">Row by row, for an area of the screen that begins at <paramref name="left"/> and <paramref name="top"/>.</param>
-    public void Mark(byte[] grey, bool[] ignore, int left, int top, int width, int height, TimeSpan composedAt)
+    public bool Mark(byte[] grey, bool[] ignore, int left, int top, int width, int height, TimeSpan composedAt)
     {
+        var isClear = true;
         lock (_gate)
         {
+            var isLeftOut = composedAt >= _leftOutFrom && composedAt <= _leftOutUntil;
             foreach (var (place, since, until) in _places)
             {
                 if (until < composedAt)
@@ -86,10 +110,18 @@ internal sealed class InkMask
                     continue;
                 }
 
-                if (place.Tint is { } tint && until == TimeSpan.MaxValue && since + Lingering <= composedAt)
+                if (place.Tint is { } tint)
                 {
-                    SeeThrough(place, tint);
-                    continue;
+                    if (isLeftOut)
+                    {
+                        var (fromX, fromY, toX, toY) = On(place, tint.Area, Margin);
+                        isClear &= fromX >= toX || fromY >= toY;
+                    }
+                    else if (until == TimeSpan.MaxValue && since + Lingering <= composedAt)
+                    {
+                        SeeThrough(place, tint);
+                        continue;
+                    }
                 }
 
                 foreach (var piece in place.Pieces)
@@ -98,6 +130,8 @@ internal sealed class InkMask
                 }
             }
         }
+
+        return isClear;
 
         (int FromX, int FromY, int ToX, int ToY) On(InkedPlace place, RectD piece, double margin) => (
             Math.Max(0, (int)Math.Floor((piece.X * place.Scale) + place.Shift.X - margin) - left),

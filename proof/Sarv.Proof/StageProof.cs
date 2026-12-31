@@ -37,6 +37,7 @@ internal static class StageProof
         await Task.Delay(500);
 
         await Scroll(report, stage, camera, monitor, windows, scrolling, left, right, moments, costs);
+        await AskAgain(report, stage, camera, monitor, windows, scrolling, left, moments);
         await MoveWhileThinking(report, stage, camera, monitor, windows, scrolling, left);
         return report.ExitCode;
     }
@@ -172,6 +173,31 @@ internal static class StageProof
         report.Check("seen", visible.All(s => s.InkIsThere == true), $"the circle's ink is on the screen there at {visible.Count(s => s.InkIsThere == true)} of {visible.Count} stops that show it");
         var strays = moments.Count(m => m.Items.Any(i => i.AsMade.Area()!.Value.X > left.Right && (i.Command != i.AsMade || i.State != DrawnState.Visible)));
         report.Check("other window", strays == 0 && stops.All(s => s.StillInkIsThere), $"its drawings moved or changed in {strays} of {moments.Count} moments; ink seen at {stops.Count(s => s.StillInkIsThere)} of {stops.Count} stops");
+    }
+
+    /// <summary>
+    /// The next question while drawings are there, a highlight among them. Our ink is left out of every picture for a
+    /// moment then, also of those the pages are followed by.
+    /// </summary>
+    private static async Task AskAgain(
+        Report report, DrawingStage stage, ScreenCapture camera, MonitorInfo monitor, StageWindows windows,
+        StageWindow.Remote page, RectD left, ConcurrentQueue<Moment> moments)
+    {
+        const int times = 6;
+        moments.Clear();
+        for (var i = 0; i < times; i++)
+        {
+            Take(camera, stage, monitor, windows);
+            await Task.Delay(200);
+        }
+
+        report.Check("next question", moments.IsEmpty && stage.Items.All(i => i.State == DrawnState.Visible),
+            $"{moments.Count} changes of {stage.Items.Count} drawings during {times} pictures without them");
+        Take(camera, stage, monitor, windows);
+        page.Scroll(90, 0.1);
+        await Task.Delay(400);
+        var right = stage.Items.Where(i => i.AsMade.Area()!.Value.X < left.Right).Count(i => i.Command == i.AsMade.Moved(new(0, -90)) && i.State == DrawnState.Visible);
+        report.Check("scrolls after it", right == 3, $"{right} of 3 drawings right after the page scrolled at once");
     }
 
     private static async Task MoveWhileThinking(

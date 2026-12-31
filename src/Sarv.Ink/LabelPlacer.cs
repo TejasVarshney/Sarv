@@ -71,7 +71,7 @@ public static class LabelPlacer
     }
 
     /// <summary>A text larger than the monitor starts at its top left corner.</summary>
-    private static RectD Onto(RectD monitor, RectD place) => place with
+    internal static RectD Onto(RectD monitor, RectD place) => place with
     {
         X = Math.Max(monitor.X, Math.Min(place.X, monitor.Right - place.Width)),
         Y = Math.Max(monitor.Y, Math.Min(place.Y, monitor.Bottom - place.Height)),

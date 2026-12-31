@@ -222,10 +222,25 @@ public sealed class DrawingStage : IDrawingStage, ICaptureExcludable
     {
         lock (_canvasGate)
         {
-            _excluded = excluded;
-            foreach (var shown in _canvases.Values)
+            if (excluded)
             {
-                shown.Canvas.SetExcludedFromCapture(excluded);
+                _ink.LeftOut(true, Now);
+            }
+
+            try
+            {
+                _excluded = excluded;
+                foreach (var shown in _canvases.Values)
+                {
+                    shown.Canvas.SetExcludedFromCapture(excluded);
+                }
+            }
+            finally
+            {
+                if (!excluded)
+                {
+                    _ink.LeftOut(false, Now);
+                }
             }
         }
     }
@@ -318,8 +333,10 @@ public sealed class DrawingStage : IDrawingStage, ICaptureExcludable
         }
     }
 
+    [SuppressMessage("Design", "CA1031", Justification = "A fault costs the drawings that are being made, not the whole program.")]
     private void Run()
     {
+        var notBefore = TimeSpan.MinValue;
         while (true)
         {
             lock (_gate)
@@ -330,18 +347,34 @@ public sealed class DrawingStage : IDrawingStage, ICaptureExcludable
                 }
             }
 
-            Prepare();
-            var (frames, inked, changed, next) = Advance();
-            Follow();
-            if (changed)
+            TimeSpan? next;
+            if (Now < notBefore)
             {
-                Tell();
+                next = notBefore;
             }
-
-            // Painting waits for the screen, so while something moves there is no other wait.
-            if (Paint(frames, inked, ref next))
+            else
             {
-                continue;
+                try
+                {
+                    (var frames, var inked, var changed, next) = Round();
+                    Follow();
+                    if (changed)
+                    {
+                        Tell();
+                    }
+
+                    // Painting waits for the screen, so while something moves there is no other wait.
+                    if (Paint(frames, inked, ref next))
+                    {
+                        continue;
+                    }
+                }
+                catch (Exception e) when (e is not OutOfMemoryException)
+                {
+                    Failed(_ => true, e);
+                    (_monitorsStale, _placesStale, _repaint) = (true, true, true);
+                    next = notBefore = Now + BeforeTryingAgain;
+                }
             }
 
             _alarm.Change(next is { } due ? TimeSpan.FromTicks(Math.Max(0, (due - Now).Ticks)) : Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
@@ -349,6 +382,12 @@ public sealed class DrawingStage : IDrawingStage, ICaptureExcludable
         }
 
         Close();
+    }
+
+    private (Dictionary<string, List<InkedItem>> Frames, List<InkedPlace> Inked, bool Changed, TimeSpan? Next) Round()
+    {
+        Prepare();
+        return Advance();
     }
 
     /// <summary>Lays out the text and strokes of new drawings, and opens overlays early, without keeping anyone waiting.</summary>
@@ -373,10 +412,10 @@ public sealed class DrawingStage : IDrawingStage, ICaptureExcludable
 
         foreach (var monitor in soon)
         {
-            // The first drawing of the day would otherwise wait for the font and the graphics card.
-            _ = Handwriting.Shared;
             try
             {
+                // The first drawing of the day would otherwise wait for the font and the graphics card.
+                _ = Handwriting.Shared;
                 CanvasFor(monitor);
             }
             catch (Exception e) when (e is not OutOfMemoryException)
@@ -424,8 +463,13 @@ public sealed class DrawingStage : IDrawingStage, ICaptureExcludable
             TimeSpan? next = null;
             void Again(TimeSpan at) => next = next is { } sooner && sooner < at ? sooner : at;
 
+            // Taken back only when it was set, and before anything is read: a change after this comes with another round.
             var stale = _placesStale;
-            _placesStale = false;
+            if (stale)
+            {
+                _placesStale = false;
+            }
+
             foreach (var item in _items.Where(i => i.Ink is not null))
             {
                 if (item.Started is null)
@@ -496,7 +540,7 @@ public sealed class DrawingStage : IDrawingStage, ICaptureExcludable
         List<Followed> drawings;
         lock (_gate)
         {
-            answering = [.. _answers.Where(a => !a.HasEnded).Select(a => a.Picture.Monitor.DeviceName).Distinct()];
+            answering = _hidden ? [] : [.. _answers.Where(a => !a.HasEnded).Select(a => a.Picture.Monitor.DeviceName).Distinct()];
             drawings = [.. _items.Where(i => i.Ink is not null).Select(i => new Followed(
                 i.Scene.Id, i.Scene.AnswerId, i.Picture, i.Home, i.Spot,
                 !_hidden && (i.Started is null || i.Place.State is DrawnState.Visible or DrawnState.Faint or DrawnState.ScrolledAway)))];
@@ -539,7 +583,11 @@ public sealed class DrawingStage : IDrawingStage, ICaptureExcludable
         }
 
         var repaint = _repaint;
-        _repaint = false;
+        if (repaint)
+        {
+            _repaint = false;
+        }
+
         var painted = false;
         _ink.Painting(inked, Now);
         foreach (var (name, items) in frames)
@@ -581,7 +629,7 @@ public sealed class DrawingStage : IDrawingStage, ICaptureExcludable
             }
             catch (Exception e) when (e is not OutOfMemoryException)
             {
-                Failed(items, e);
+                Failed(id => items.Exists(s => s.Item.Id == id), e);
                 var retry = Now + BeforeTryingAgain;
                 if (shown is not null)
                 {
@@ -612,12 +660,12 @@ public sealed class DrawingStage : IDrawingStage, ICaptureExcludable
     }
 
     /// <summary>Who waits for these drawings is told. The drawings stay, and are painted as soon as that works again.</summary>
-    private void Failed(List<InkedItem> items, Exception why)
+    private void Failed(Predicate<Guid> which, Exception why)
     {
         Trace.TraceError($"Drawing on the screen failed: {why}");
         lock (_gate)
         {
-            foreach (var item in _items.Where(i => items.Exists(s => s.Item.Id == i.Scene.Id)))
+            foreach (var item in _items.Where(i => which(i.Scene.Id)))
             {
                 item.IsCompleted = true;
                 item.Done.TrySetException(why);

@@ -27,11 +27,12 @@ public sealed class DrawingStageTests : IDisposable
     private readonly DrawingStage _stage;
     private List<MonitorInfo> _monitors = [Left, Right];
     private Exception? _canvasFailure;
+    private Exception? _monitorFailure;
 
     public DrawingStageTests()
     {
         _windows.Set(new WindowPlace(Browser, BrowserThen, false));
-        _stage = new(_windows, _ => new NoFrames(), _settings, _time, () => _monitors, monitor =>
+        _stage = new(_windows, _ => new NoFrames(), _settings, _time, () => _monitorFailure is { } fault ? throw fault : _monitors, monitor =>
         {
             if (_canvasFailure is { } failure)
             {
@@ -413,6 +414,43 @@ public sealed class DrawingStageTests : IDisposable
         _monitors = [Left, Right, third];
         await Draw(Begin(picture: Picture(third)), C with { Center = new(5000, 300) });
         Eventually(() => Advanced(0.05) && Shown(third) is [{ Opacity: 1 }] && Canvas(third).IsVisible);
+    }
+
+    /// <summary>It must not end the program, and it must not leave an answer waiting.</summary>
+    [Fact]
+    public async Task A_fault_on_the_drawing_thread_costs_only_the_drawing()
+    {
+        await Draw(Begin(), C);
+        _monitorFailure = new InvalidOperationException("Windows does not tell.");
+        var failed = await Assert.ThrowsAsync<InvalidOperationException>(() => Draw(Begin(), C with { Center = new(500, 300) }));
+        Assert.Equal("Windows does not tell.", failed.Message);
+        _monitorFailure = null;
+        await Draw(Begin(), C with { Center = new(700, 300) });
+        Eventually(() => Advanced(0.5) && Shown(Left).Count == 3);
+    }
+
+    /// <summary>An AI does not know how wide its text becomes.</summary>
+    [Theory]
+    [InlineData(1700)]
+    [InlineData(1950)]
+    [InlineData(1999)]
+    public async Task Text_that_does_not_fit_beside_the_screens_edge_is_moved_and_shown(double x)
+    {
+        _windows.Set(new WindowPlace(Browser, Left.Bounds, false));
+        await Draw(Begin(), new WrittenText("A long note in the margin", new(x, 300)));
+        await Draw(Begin(), new PointedLabel("Another long note there", new(x, 500), null));
+        Assert.Equal([DrawnState.Visible, DrawnState.Visible], _stage.Items.Select(i => i.State));
+        Assert.Equal(2, Shown(Left).Count);
+        Assert.Empty(Shown(Right));
+    }
+
+    [Fact]
+    public async Task Text_belongs_to_the_window_it_begins_in()
+    {
+        _windows.Set(new WindowPlace(Browser, BrowserThen, false), new WindowPlace(Other, new(900, 100, 800, 600), false));
+        await Draw(Begin(), new WrittenText("A long note in the margin", new(850, 300)));
+        _windows.Set(new WindowPlace(Browser, BrowserThen with { Y = 150 }, false), new WindowPlace(Other, new(900, 100, 800, 600), false));
+        Eventually(() => _stage.Items[0].Command is WrittenText { At.Y: 350 });
     }
 
     [Fact]

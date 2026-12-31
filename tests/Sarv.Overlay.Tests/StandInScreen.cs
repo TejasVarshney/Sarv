@@ -23,6 +23,9 @@ internal sealed class StandInScreen(TimeProvider time)
 
     public bool CannotOpen { get; set; }
 
+    /// <summary>The name of a monitor that cannot be read while others can.</summary>
+    public string? CannotOpenOn { get; set; }
+
     public int OpenNow
     {
         get
@@ -90,7 +93,7 @@ internal sealed class StandInScreen(TimeProvider time)
     {
         lock (_gate)
         {
-            if (CannotOpen)
+            if (CannotOpen || CannotOpenOn == monitor.DeviceName)
             {
                 throw new ScreenUnavailableException("The screen is locked.");
             }

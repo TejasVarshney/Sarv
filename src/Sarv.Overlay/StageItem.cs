@@ -58,8 +58,8 @@ internal sealed class StageItem(Guid answer, ScriptCommand command, ScreenPictur
     public void Prepared(PreparedInk ink)
     {
         Ink = ink;
-        Spot = SpotOf(Scene.Command, ink);
-        Home = StageLogic.HomeOf(Picture, Spot);
+        (Spot, var at) = SpotOf(Scene.Command, ink, Picture.Monitor.Bounds);
+        Home = StageLogic.HomeOf(Picture, at);
     }
 
     /// <summary>Whether it is somewhere else now, or in another state.</summary>
@@ -135,20 +135,29 @@ internal sealed class StageItem(Guid answer, ScriptCommand command, ScreenPictur
         }
     }
 
-    private static RectD SpotOf(ScriptCommand command, PreparedInk ink)
+    /// <returns>What it marks, and the point that says which window that is in.</returns>
+    private static (RectD Spot, Pt At) SpotOf(ScriptCommand command, PreparedInk ink, RectD monitor)
     {
         const double least = 8, pointed = 12;
         var scale = ink.Style.Scale;
+        if (command is WrittenText or PointedLabel { To: null } && ink.Bounds(null) is var text)
+        {
+            // Nobody knew how long the text would be. It belongs where it begins, also when its end reaches further.
+            var moved = LabelPlacer.Onto(monitor, text);
+            var middle = moved.Y + (moved.Height / 2);
+            return (moved, new(monitor.Contains(new(text.X, middle)) ? text.X : moved.X, middle));
+        }
+
         var spot = command switch
         {
             // What a label points at is what matters. The label itself may lie outside the window.
             PointedLabel { To: { } to } => new RectD(to.X, to.Y, 0, 0).Inflate(pointed * scale),
-            PointedLabel or WrittenText => ink.Bounds(null),
             _ => command.Area() ?? default,
         };
 
         // A level line has no height, and nobody can say how much of nothing is visible.
         var (wider, higher) = (Math.Max(0, (least * scale) - spot.Width), Math.Max(0, (least * scale) - spot.Height));
-        return new(spot.X - (wider / 2), spot.Y - (higher / 2), spot.Width + wider, spot.Height + higher);
+        return (new(spot.X - (wider / 2), spot.Y - (higher / 2), spot.Width + wider, spot.Height + higher),
+            new(spot.X + (spot.Width / 2), spot.Y + (spot.Height / 2)));
     }
 }

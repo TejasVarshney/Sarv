@@ -25,15 +25,15 @@ public class StageLogicTests
     public void A_drawing_belongs_to_the_window_that_was_under_its_centre_in_the_picture()
     {
         var picture = Picture(new(Editor, new(0, 0, 280, 280), false), new(3, new(0, 0, 2000, 1000), true), new(Browser, BrowserThen, false));
-        Assert.Equal(Browser, StageLogic.HomeOf(picture, Spot).WindowId);
-        Assert.Equal(Editor, StageLogic.HomeOf(picture, new(200, 200, 100, 100)).WindowId);
-        Assert.Equal(BrowserThen, StageLogic.HomeOf(picture, Spot).Then);
+        Assert.Equal(Browser, StageLogic.HomeOf(picture, Centre(Spot)).WindowId);
+        Assert.Equal(Editor, StageLogic.HomeOf(picture, new(250, 250)).WindowId);
+        Assert.Equal(BrowserThen, StageLogic.HomeOf(picture, Centre(Spot)).Then);
     }
 
     [Fact]
     public void A_drawing_on_the_desktop_belongs_to_no_window_and_stays()
     {
-        var home = StageLogic.HomeOf(Picture(new WindowPlace(Browser, BrowserThen, false)), new(1500, 800, 50, 50));
+        var home = StageLogic.HomeOf(Picture(new WindowPlace(Browser, BrowserThen, false)), new(1525, 825));
         Assert.Null(home.WindowId);
         _windows.Set(new WindowPlace(Browser, new(300, 0, 800, 600), false));
         Assert.Equal(new Placement(1, default, DrawnState.Visible), Locate(home, new(1500, 800, 50, 50)));
@@ -43,7 +43,7 @@ public class StageLogicTests
     [Fact]
     public void A_drawing_on_the_desktop_hides_under_a_window()
     {
-        var home = StageLogic.HomeOf(Picture(), Spot);
+        var home = StageLogic.HomeOf(Picture(), Centre(Spot));
         Assert.Equal(DrawnState.WindowHidden, Locate(home, Spot).State);
         _windows.Set(new WindowPlace(Browser, BrowserThen, true));
         Assert.Equal(DrawnState.Visible, Locate(home, Spot).State);
@@ -125,7 +125,7 @@ public class StageLogicTests
     }
 
     [Theory]
-    [InlineData(FollowState.OffScreen, 0, DrawnState.ScrolledAway)]
+    [InlineData(FollowState.OffScreen, 0, DrawnState.Visible)]
     [InlineData(FollowState.Following, -400, DrawnState.ScrolledAway)] // above the window's edge, though still in the followed area
     [InlineData(FollowState.Lost, 0, DrawnState.Faint)]
     public void A_spot_out_of_sight_or_lost(FollowState state, int offset, DrawnState expected) =>
@@ -142,7 +142,7 @@ public class StageLogicTests
     public void An_unplugged_monitor_hides_what_is_on_its_desktop()
     {
         var picture = Picture();
-        var home = StageLogic.HomeOf(picture with { Monitor = Right }, new(2500, 100, 50, 50));
+        var home = StageLogic.HomeOf(picture with { Monitor = Right }, new(2525, 125));
         _monitors = [Left];
         Assert.Equal(DrawnState.WindowHidden, Locate(home, new(2500, 100, 50, 50)).State);
 
@@ -195,4 +195,6 @@ public class StageLogicTests
     private static ScreenPicture Picture(params WindowPlace[] windows) => FakeScreenReader.PictureOf(Left) with { Windows = windows };
 
     private static TimeSpan Ms(double ms) => TimeSpan.FromMilliseconds(ms);
+
+    private static Pt Centre(RectD spot) => new(spot.X + (spot.Width / 2), spot.Y + (spot.Height / 2));
 }

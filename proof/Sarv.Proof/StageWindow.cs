@@ -233,6 +233,9 @@ internal sealed class StageWindows : IWindowTracker
         return shown.Width * shown.Height / (area.Width * area.Height);
     }
 
+    /// <summary>There is no island and no settings window here.</summary>
+    public IReadOnlyList<RectD> Ours() => [];
+
     public void Dispose()
     {
         _stop.Cancel();

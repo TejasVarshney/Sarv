@@ -135,6 +135,9 @@ public abstract class TwoPages : IDisposable
     {
         var count = _stage.Items.Count;
         var drawing = _stage.DrawAsync(answer, command, default);
+
+        // Long enough to know that the latest picture still holds, and not so long that it begins without knowing its place.
+        Advanced(0.04);
         SpinWait.SpinUntil(() => _stage.Items.Count > count, 1000);
         Eventually(() => Advanced(0.2) && drawing.IsCompleted);
         await drawing;
@@ -264,6 +267,64 @@ public sealed class PageFollowerTests : TwoPages
         Assert.Equal(reads, _screen.Reads);
     }
 
+    /// <summary>Spec 4.2: while drawings are hidden, nothing is compared.</summary>
+    [Fact]
+    public async Task Nothing_is_read_while_hidden_during_an_answer()
+    {
+        await Draw(Begin(), OnFirst);
+        Assert.Equal(1, _screen.OpenNow);
+        _stage.Hidden = true;
+        Eventually(() => _screen.OpenNow == 0);
+        _stage.Hidden = false;
+        Eventually(() => _screen.OpenNow == 1);
+    }
+
+    [Theory]
+    [InlineData("closed")]
+    [InlineData("minimised")]
+    [InlineData("hidden")]
+    [InlineData("unreadable")]
+    public async Task What_cannot_be_looked_for_costs_nothing(string why)
+    {
+        var answer = Begin();
+        await Draw(answer, OnFirst);
+        switch (why)
+        {
+            case "closed":
+                _windows.Set(new WindowPlace(First, _first, false));
+                break;
+            case "minimised":
+                _windows.Set(new(First, _first, false), new(Second, SecondThen, true));
+                break;
+            case "hidden":
+                _stage.Hidden = true;
+                break;
+            default:
+                _screen.CannotOpenOn = Large.DeviceName;
+                _windows.Set(new(First, _first, false), new(Second, new(1450, 60, 900, 1350), false));
+                break;
+        }
+
+        await Draw(answer, OnSecond);
+        Settle();
+        var (reads, clock) = (_screen.Reads, Stopwatch.StartNew());
+        Thread.Sleep(500);
+        Assert.InRange((_screen.Reads - reads) / clock.Elapsed.TotalSeconds, 0, 250);
+    }
+
+    /// <summary>A slide with a word on it, or a plain wallpaper.</summary>
+    [Fact]
+    public async Task On_a_page_with_almost_nothing_on_it_a_drawing_is_clear_while_nothing_changes()
+    {
+        Paint((_first, Blank(240)), (SecondThen, View(PageTwo, 0, 0)));
+        await Draw(Begin(), OnFirst);
+        Settle();
+        Assert.Equal(DrawnState.Visible, _stage.Items[0].State);
+        Assert.All(Frames, f => Assert.Equal(1f, f.Opacity));
+        Show(0, 0);
+        Eventually(() => Advanced() && _stage.Items[0].State == DrawnState.Faint);
+    }
+
     [Fact]
     public void A_lost_drawing_is_searched_five_times_a_second()
     {
@@ -334,6 +395,61 @@ public sealed class PageFollowerTests : TwoPages
         Show(300, 0);
         Eventually(() => Advanced() && _stage.Items.All(i => i.State == DrawnState.Visible));
         Assert.Equal((new Pt(250, 200), new Pt(300, 300)), (Centre(0), Centre(1)));
+    }
+
+    /// <summary>A page that glides to a stop is a little further already than the latest picture says.</summary>
+    [Fact]
+    public void A_new_drawing_waits_for_a_picture_that_is_not_older_than_itself()
+    {
+        using var follower = new PageFollower(_screen.Open, _windows, _time, new InkMask());
+        var drawing = Followed(OnFirst);
+        follower.Want([Monitor], [Monitor.DeviceName], []);
+        Show(118, 0);
+        follower.Step(TimeSpan.Zero);
+        _time.Advance(TimeSpan.FromMilliseconds(10));
+        follower.Want([Monitor], [Monitor.DeviceName], [drawing]);
+        follower.Step(TimeSpan.Zero);
+        Assert.False(follower.Find(Drawing).IsKnown);
+        _time.Advance(TimeSpan.FromMilliseconds(6));
+        Show(120, 0);
+        follower.Step(TimeSpan.Zero);
+        Assert.Equal((true, new Follow(new(0, -120), FollowState.Following)), follower.Find(Drawing));
+
+        // On a page that stands still no other picture comes.
+        var next = drawing with { Id = Guid.NewGuid() };
+        _time.Advance(TimeSpan.FromSeconds(1));
+        follower.Want([Monitor], [Monitor.DeviceName], [drawing, next]);
+        for (var i = 0; i < 8 && !follower.Find(next.Id).IsKnown; i++)
+        {
+            _time.Advance(TimeSpan.FromMilliseconds(5));
+            follower.Step(TimeSpan.Zero);
+        }
+
+        Assert.True(follower.Find(next.Id).IsKnown);
+    }
+
+    /// <summary>Each search takes time and memory, so an answer with many drawings must not have one for each.</summary>
+    [Fact]
+    public void Many_drawings_share_a_few_searches()
+    {
+        using var follower = new PageFollower(_screen.Open, _windows, _time, new InkMask());
+        var picture = Picture();
+        var drawings = Enumerable.Range(0, 12).Select(i => new Followed(
+            Guid.NewGuid(), Guid.Empty, picture, new(First, FirstThen, Monitor), new(200 + (i % 3 * 90), 110 + (i * 5 % 12 * 65), 60, 40), true)).ToList();
+        follower.Want([Monitor], [], drawings);
+        follower.Step(TimeSpan.Zero);
+        _time.Advance(TimeSpan.FromMilliseconds(16));
+        Show(120, 0);
+        var before = follower.Searches;
+        follower.Step(TimeSpan.Zero);
+        Assert.InRange(follower.Searches - before, 1, 4);
+        Assert.All(drawings, d => Assert.Equal(new Pt(0, -120), follower.Find(d.Id).Follow!.Value.Offset));
+
+        // A picture in which only something else has changed needs none at all.
+        before = follower.Searches;
+        Show(120, 50);
+        follower.Step(TimeSpan.Zero);
+        Assert.Equal(before, follower.Searches);
     }
 
     /// <summary>The pictures themselves come from the frame source. What is made of them here is used again.</summary>
@@ -533,6 +649,102 @@ public sealed class PageFollowerWindowTests : TwoPages
         Eventually(() => Advanced() && _stage.Items[0].State == DrawnState.Faint);
     }
 
+    [Fact]
+    public async Task On_a_monitor_with_another_scale_it_returns_after_it_was_scrolled_away()
+    {
+        await Draw(Begin(), OnFirst);
+        Show(300, 0);
+        Eventually(() => Advanced() && Centre(0) == new Pt(250, 200));
+        Show(600, 0);
+        Eventually(() => Advanced() && _stage.Items[0].State == DrawnState.ScrolledAway);
+        _first = new(1450, 60, 900, 1350);
+        Place();
+        Paint((_first, Enlarged(View(PageOne, 0, 600), 1.5)));
+        Settle();
+        Assert.Equal(DrawnState.ScrolledAway, _stage.Items[0].State);
+        Paint((_first, Enlarged(View(PageOne, 0, 300), 1.5)));
+        Eventually(() => Advanced() && _stage.Items[0].State == DrawnState.Visible);
+        Settle();
+        Near(new(1750, 285), Centre(0), 3);
+    }
+
+    /// <summary>What was below the window's end in the picture is in sight now.</summary>
+    [Fact]
+    public async Task In_a_window_made_taller_it_is_shown_further_down()
+    {
+        _first = FirstThen with { Height = 500 };
+        Place();
+        Paint((_first, View(PageOne, 0, 300, height: 500)));
+        await Draw(Begin(), OnFirst with { Center = new(250, 400) });
+        _first = FirstThen;
+        Place();
+        Paint((_first, View(PageOne, 0, 300)));
+        Settle();
+        Paint((_first, View(PageOne, 0, 60)));
+        Eventually(() => Advanced() && Centre(0) == new Pt(250, 640));
+        Assert.Equal(DrawnState.Visible, _stage.Items[0].State);
+    }
+
+    /// <summary>The settings, for example. It shows no page, and it stands still.</summary>
+    [Fact]
+    public async Task Our_own_window_over_the_page_does_not_change_its_place()
+    {
+        await Draw(Begin(), OnFirst);
+        RectD left = new(50, 60, 125, 850), right = new(325, 60, 300, 850);
+        void Scroll(int y) => Paint((left, View(OtherPage, 0, 0)), (right, View(OtherPage, 0, 0)), (_first, View(PageOne, 0, y)));
+        _windows.SetOurs(left, right);
+        Scroll(0);
+        Settle();
+        Assert.Equal((new Pt(250, 500), DrawnState.Visible), (Centre(0), _stage.Items[0].State));
+        Scroll(110);
+        Eventually(() => Advanced() && Centre(0) == new Pt(250, 390));
+        Assert.Equal(DrawnState.Visible, _stage.Items[0].State);
+    }
+
+    /// <summary>The island moves without a word, and a picture can be older than what Windows says now.</summary>
+    [Fact]
+    public void Our_own_window_that_moves_is_left_out_where_it_was_and_where_it_is()
+    {
+        using var follower = new PageFollower(_screen.Open, _windows, _time, new InkMask());
+        follower.Want([Monitor], [], [Followed(OnFirst)]);
+        RectD before = new(50, 60, 300, 850), now = new(350, 60, 300, 850);
+        void Scroll(int y, params RectD[] ours) =>
+            _screen.Show(Monitor, [.. ours.Select(o => (o, View(OtherPage, 0, 0))), (_first, View(PageOne, 0, y))]);
+        _windows.SetOurs(before);
+        Scroll(0, before);
+        follower.Step(TimeSpan.Zero);
+        Assert.Equal(new Follow(default, FollowState.Following), follower.Find(Drawing).Follow);
+
+        // The picture still has it at its old place. What is free of both is a third of what is compared.
+        _time.Advance(TimeSpan.FromMilliseconds(16));
+        _windows.SetOurs(new RectD(400, 60, 300, 850));
+        Scroll(90, before);
+        follower.Step(TimeSpan.Zero);
+        Assert.Equal(new Follow(new(0, -90), FollowState.Following), follower.Find(Drawing).Follow);
+        _time.Advance(TimeSpan.FromMilliseconds(500));
+        Scroll(150, new RectD(400, 60, 300, 850));
+        follower.Step(TimeSpan.Zero);
+        Assert.Equal(new Follow(new(0, -150), FollowState.Following), follower.Find(Drawing).Follow);
+    }
+
+    [Fact]
+    public async Task Under_our_own_window_a_drawing_keeps_its_place_and_stays_clear()
+    {
+        await Draw(Begin(), OnFirst);
+        var ours = FirstThen;
+        _windows.SetOurs(ours);
+        Paint((ours, View(OtherPage, 0, 0)), (_first, View(PageOne, 0, 0)));
+        Settle();
+        Assert.Equal((new Pt(250, 500), DrawnState.Visible), (Centre(0), _stage.Items[0].State));
+        Paint((ours, View(OtherPage, 0, 300)), (_first, View(PageOne, 0, 90)));
+        Settle();
+        Assert.Equal((new Pt(250, 500), DrawnState.Visible), (Centre(0), _stage.Items[0].State));
+        Assert.All(Frames, f => Assert.Equal(1f, f.Opacity));
+        _windows.SetOurs();
+        Show(90, 0);
+        Eventually(() => Advanced() && Centre(0) == new Pt(250, 410) && _stage.Items[0].State == DrawnState.Visible);
+    }
+
     /// <summary>They stand still, and there is more of them than of the page.</summary>
     [Fact]
     public async Task Windows_above_do_not_disturb_what_is_followed_below()
@@ -618,6 +830,72 @@ public sealed class PageFollowerInkTests : TwoPages
         Settle();
         Assert.Equal((new Pt(250, 90), DrawnState.Visible), (Centre(0), _stage.Items[0].State));
         Assert.Equal(DrawnState.Visible, _stage.Items[1].State);
+    }
+
+    /// <summary>"Click this button, then look here." One answer marks a bar that stays and the page close below it.</summary>
+    [Theory]
+    [InlineData(250)]
+    [InlineData(400)]
+    public async Task A_ring_on_a_bar_stays_when_the_same_answer_marks_the_page(int below)
+    {
+        GrayFrame Page(int y) => WithHeader(View(PageOne, 0, y));
+        Paint((_first, Page(0)));
+        var answer = Begin();
+        await Draw(answer, new Circle(new(250, 90), 60, 25, null, null));
+        await Draw(answer, OnFirst with { Center = new(250, 90 + below) });
+        Paint((_first, Page(200)));
+        Eventually(() => Advanced() && Centre(1) == new Pt(250, below - 110));
+        Settle();
+        Assert.Equal((new Pt(250, 90), DrawnState.Visible), (Centre(0), _stage.Items[0].State));
+    }
+
+    /// <summary>
+    /// With the next question our ink is left out of every picture for a moment. A highlight must not be calculated out
+    /// of a picture that never had it.
+    /// </summary>
+    [Fact]
+    public async Task A_highlight_stays_while_the_next_question_takes_its_picture()
+    {
+        var paragraph = new Box(new(60, 150, 580, 700), true, null, null);
+        void Look(bool tinted) => _screen.Show(Monitor, [(_first, View(PageOne, 0, 0))], tinted ? [paragraph.Rect] : null, 0.35);
+        await Draw(Begin(), paragraph);
+        Look(tinted: true);
+        Settle();
+        Assert.Equal(DrawnState.Visible, _stage.Items[0].State);
+        for (var question = 0; question < 3; question++)
+        {
+            _stage.SetExcludedFromCapture(true);
+            Advanced(0.016);
+            Look(tinted: false);
+            Thread.Sleep(100);
+            _stage.SetExcludedFromCapture(false);
+            Advanced(0.008);
+            Look(tinted: false);
+            Thread.Sleep(50);
+            Advanced(0.016);
+            Look(tinted: true);
+            Settle();
+        }
+
+        Assert.Equal((new Pt(350, 500), DrawnState.Visible), (Centre(0), _stage.Items[0].State));
+        Assert.All(Frames, f => Assert.Equal((default(Pt), 1f), (f.Shift, f.Opacity)));
+    }
+
+    /// <summary>The page stops just as our ink comes back, and no later picture says so.</summary>
+    [Fact]
+    public async Task A_highlight_follows_a_page_that_scrolled_while_a_picture_was_taken()
+    {
+        var word = new Box(new(150, 460, 300, 60), true, null, null);
+        await Draw(Begin(), word);
+        _screen.Show(Monitor, [(_first, View(PageOne, 0, 0))], [word.Rect], 0.35);
+        Settle();
+        _stage.SetExcludedFromCapture(true);
+        Advanced(0.05);
+        _stage.SetExcludedFromCapture(false);
+        Advanced(0.016);
+        _screen.Show(Monitor, [(_first, View(PageOne, 0, 110))], [word.Rect], 0.35);
+        Eventually(() => Advanced() && Centre(0) == new Pt(300, 380));
+        Assert.Equal(DrawnState.Visible, _stage.Items[0].State);
     }
 
     /// <summary>

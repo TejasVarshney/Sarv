@@ -30,6 +30,18 @@ public sealed class OverlayWindowTests
         Assert.True(_surfaces[0].IsDisposed);
     }
 
+    /// <summary>A card that was reset does not always say so in the same words.</summary>
+    [Fact]
+    public void After_any_failure_the_next_drawing_gets_a_new_surface()
+    {
+        using var overlay = Overlay();
+        overlay.Render(_ => { });
+        Assert.Throws<InvalidOperationException>(() => overlay.Render(_ => throw new InvalidOperationException("Something else.")));
+        overlay.Render(_ => { });
+        Assert.Equal(2, _surfaces.Count);
+        Assert.True(_surfaces[0].IsDisposed);
+    }
+
     /// <summary>Nothing is painted at rest, so nobody would notice that the drawings are gone.</summary>
     [Fact]
     public async Task Still_drawings_are_drawn_again_after_a_reset()

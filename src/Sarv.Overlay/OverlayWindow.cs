@@ -79,12 +79,21 @@ public sealed class OverlayWindow : ICaptureExcludable, IDisposable
             ObjectDisposedException.ThrowIf(_disposed, this);
             try
             {
-                Surface().Draw(draw);
+                try
+                {
+                    Surface().Draw(draw);
+                }
+                catch (SharpGenException e) when (e.HResult is DeviceRemoved or DeviceHung or DeviceReset or RecreateTarget)
+                {
+                    DropSurface();
+                    Surface().Draw(draw);
+                }
             }
-            catch (SharpGenException e) when (e.HResult is DeviceRemoved or DeviceHung or DeviceReset or RecreateTarget)
+            catch
             {
+                // A reset can also show itself in other words, and then this surface would never work again.
                 DropSurface();
-                Surface().Draw(draw);
+                throw;
             }
         }
     }

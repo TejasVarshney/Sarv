@@ -55,14 +55,11 @@ internal static class StageLogic
     private const double LeastVisible = 0.5;
     private const double VisibleAgain = 0.6;
 
-    /// <param name="spot">What the drawing marks, in screen pixels of the picture.</param>
-    public static Home HomeOf(ScreenPicture picture, RectD spot)
-    {
-        var centre = new Pt(spot.X + (spot.Width / 2), spot.Y + (spot.Height / 2));
-        return picture.Windows.FirstOrDefault(w => !w.Minimised && w.Bounds.Contains(centre)) is { } window
+    /// <param name="at">Where the drawing belongs, in screen pixels of the picture.</param>
+    public static Home HomeOf(ScreenPicture picture, Pt at) =>
+        picture.Windows.FirstOrDefault(w => !w.Minimised && w.Bounds.Contains(at)) is { } window
             ? new(window.Id, window.Bounds, picture.Monitor)
             : new(null, picture.Monitor.Bounds, picture.Monitor);
-    }
 
     /// <param name="follow">Null while the page is not followed. Then only the window counts.</param>
     /// <param name="before">Where the drawing was until now.</param>
@@ -100,8 +97,9 @@ internal static class StageLogic
         var place = new Placement(
             grown, new(now.X + ((page.X - home.Then.X) * grown), now.Y + ((page.Y - home.Then.Y) * grown)), DrawnState.Visible);
         var inWindow = place.Map(spot).Intersect(now);
-        if (inWindow.Width <= 0 || follow?.State == FollowState.OffScreen)
+        if (inWindow.Width <= 0)
         {
+            // Not asked of the follower: it only knows the part of the window that was there in the picture.
             return place with { State = DrawnState.ScrolledAway };
         }
 

@@ -21,20 +21,34 @@ internal sealed record Followed(Guid Id, Guid Answer, ScreenPicture Picture, Hom
 internal sealed class PageFollower : IDisposable
 {
     private const int SideMargin = 160;
-    private const int TallestGroup = 600;
+
+    /// <summary>
+    /// Drawings close together share one search. Further apart, one may be on a bar that stays while the other is on the
+    /// page that scrolls. Only an answer with many drawings in a window shares more, because each search takes its time.
+    /// </summary>
+    private const int TallestGroup = 120;
+    private const int TallestOfMany = 600;
+    private const int Many = 4;
 
     /// <summary>A little of what is around a drawing helps to know its spot, because our own ink hides part of that.</summary>
     private const int Surroundings = 14;
     private const int SameLevels = 10;
     private const double StillKnown = 0.9;
 
+    /// <summary>Not every core, because the student is using the PC.</summary>
+    private static readonly ParallelOptions SideBySide = new() { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 1, 4) };
+
     private static readonly TimeSpan BetweenSearches = TimeSpan.FromMilliseconds(200);
 
     // How far the pictures of the screen may be behind Windows' word on where a window is.
     private static readonly TimeSpan Lag = TimeSpan.FromMilliseconds(35);
+
+    // The island grows and moves without a word, and a picture can show it where it was a moment ago.
+    private static readonly TimeSpan OursLinger = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan BeforeReopening = TimeSpan.FromMilliseconds(300);
     private static readonly TimeSpan CalmAfter = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan CalmPause = TimeSpan.FromMilliseconds(30);
+    private static readonly TimeSpan NewPause = TimeSpan.FromMilliseconds(5);
     private static readonly TimeSpan Patience = TimeSpan.FromMilliseconds(200);
     private static readonly TimeSpan PatienceWhileAnswering = TimeSpan.FromMilliseconds(20);
 
@@ -46,6 +60,7 @@ internal sealed class PageFollower : IDisposable
 
     private readonly object _gate = new();
     private readonly Dictionary<Guid, Follow?> _found = [];
+    private readonly Dictionary<Guid, TimeSpan> _wantedSince = [];
     private readonly Dictionary<string, CapturedFrame> _latest = [];
     private IReadOnlyList<MonitorInfo> _monitors = [];
     private IReadOnlyCollection<string> _answering = [];
@@ -56,7 +71,10 @@ internal sealed class PageFollower : IDisposable
     private readonly Dictionary<string, View> _views = [];
     private readonly List<Group> _groups = [];
     private readonly Dictionary<long, Movement> _movements = [];
+    private readonly List<(IReadOnlyList<RectD> Places, TimeSpan? GoneAt)> _ours = [];
     private TimeSpan _movedAt;
+    private volatile bool _isUnclear;
+    private int _searches;
     private Thread? _thread;
 
     public PageFollower(Func<MonitorInfo, IFrameSource> open, IWindowTracker windows, TimeProvider time, InkMask ink) =>
@@ -66,7 +84,7 @@ internal sealed class PageFollower : IDisposable
     public event Action? Moved;
 
     /// <summary>How often a page was searched, for tests.</summary>
-    internal int Searches { get; private set; }
+    internal int Searches => _searches;
 
     private TimeSpan Now => _time.GetElapsedTime(0);
 
@@ -89,6 +107,10 @@ internal sealed class PageFollower : IDisposable
             }
 
             (_monitors, _answering, _wanted) = (monitors, answering, drawings);
+            foreach (var drawing in drawings)
+            {
+                _wantedSince.TryAdd(drawing.Id, Now);
+            }
         }
 
         _wake.Set();
@@ -133,7 +155,7 @@ internal sealed class PageFollower : IDisposable
         var shown = area.Inflate(around).Intersect(before?.Bounds ?? picture.Monitor.Bounds).Intersect(picture.Monitor.Bounds);
         var crop = new Crop((int)shown.Width, (int)shown.Height);
         var (left, top) = ((int)shown.X, (int)shown.Y);
-        crop.Read(frame, left, top, picture.Monitor.Bounds, []);
+        crop.Read(frame, left, top, picture.Monitor.Bounds, _windows.Ours());
         _ink.Mark(crop.Grey, crop.Ignore, left, top, crop.Width, crop.Height, frame.ComposedAt);
         int looked = 0, alike = 0, detailed = 0, detailedAlike = 0;
         for (var y = 1; y < crop.Height; y++)
@@ -204,15 +226,19 @@ internal sealed class PageFollower : IDisposable
             return Timeout.InfiniteTimeSpan;
         }
 
-        var isNew = wanted.Any(d => !Find(d.Id).IsKnown);
+        bool IsNew() => wanted.Any(d => d.IsActive && !Find(d.Id).IsKnown);
+        var isNew = IsNew();
         foreach (var monitor in needed)
         {
-            Read(monitor, isNew ? TimeSpan.Zero : patience / needed.Count);
+            Read(monitor, isNew ? TimeSpan.Zero : (_isUnclear && patience > CalmPause ? CalmPause : patience) / needed.Count);
         }
+
+        _isUnclear = false;
 
         // After reading, so that a window that stands where it stood does so in the picture as well.
         var all = _windows.All();
         NoteMovements(all);
+        NoteOurs();
         var changed = false;
         foreach (var drawing in wanted.Where(d => d.IsActive && !Find(d.Id).IsKnown))
         {
@@ -220,9 +246,18 @@ internal sealed class PageFollower : IDisposable
         }
 
         TimeSpan? next = null;
-        foreach (var group in _groups.Where(g => wanted.Any(d => d.IsActive && g.Drawings.Contains(d.Id))).ToList())
+        var active = _groups.Where(g => wanted.Any(d => d.IsActive && g.Drawings.Contains(d.Id))).ToList();
+        if (active.Count == 1)
         {
-            changed |= Look(group, monitors, all, ref next);
+            changed |= Look(active[0], monitors, all, ref next);
+        }
+        else if (active.Count > 1)
+        {
+            // Each looks for its own spot and shares nothing with the others. One after another they would come late.
+            var looked = new (bool Changed, TimeSpan? Next)[active.Count];
+            Parallel.For(0, active.Count, SideBySide, i => looked[i].Changed = Look(active[i], monitors, all, ref looked[i].Next));
+            changed |= looked.Any(l => l.Changed);
+            next = looked.Min(l => l.Next);
         }
 
         var now = Now;
@@ -233,7 +268,10 @@ internal sealed class PageFollower : IDisposable
         }
 
         // Films and carets change the screen all day. Once the pages stand still, a few looks in a second are enough.
-        var pause = _views.Values.All(v => v.Latest is null) || (now - _movedAt > CalmAfter && !isNew) ? CalmPause : TimeSpan.Zero;
+        // What is new and could not be looked for now, for want of a picture perhaps, does not wait for one while reading.
+        var pause = _views.Values.All(v => v.Latest is null) || (now - _movedAt > CalmAfter && !isNew) ? CalmPause
+            : isNew && IsNew() ? NewPause
+            : TimeSpan.Zero;
         return next is { } due && due - now < pause ? due - now : pause;
     }
 
@@ -331,14 +369,15 @@ internal sealed class PageFollower : IDisposable
                 view.Source = _open(monitor);
             }
 
+            var asked = Now;
             switch (view.Source.TryNext(patience, out var frame))
             {
                 case FrameStatus.Ok:
-                    (view.Latest, view.UnchangedAt) = (frame, null);
+                    (view.Latest, view.UnchangedAt, view.SurelyUnchangedAt) = (frame, null, null);
                     SetLatest(monitor.DeviceName, frame);
                     return;
                 case FrameStatus.NoChange:
-                    view.UnchangedAt = Now;
+                    (view.UnchangedAt, view.SurelyUnchangedAt) = (Now, asked);
                     return;
                 default:
                     break;
@@ -375,6 +414,22 @@ internal sealed class PageFollower : IDisposable
         }
     }
 
+    private void NoteOurs()
+    {
+        var (now, places) = (Now, _windows.Ours());
+        if (_ours is not [.., var last] || !last.Places.SequenceEqual(places))
+        {
+            if (_ours.Count > 0)
+            {
+                _ours[^1] = _ours[^1] with { GoneAt = now };
+            }
+
+            _ours.Add((places, null));
+        }
+
+        _ours.RemoveAll(o => o.GoneAt < now - OursLinger);
+    }
+
     /// <summary>Lets go of drawings that are gone.</summary>
     private void Forget(IReadOnlyList<Followed> wanted)
     {
@@ -387,9 +442,10 @@ internal sealed class PageFollower : IDisposable
         _groups.RemoveAll(g => g.Drawings.Count == 0);
         lock (_gate)
         {
-            foreach (var gone in _found.Keys.Where(k => !there.Contains(k)).ToList())
+            foreach (var gone in _wantedSince.Keys.Where(k => !there.Contains(k) && !_wanted.Any(d => d.Id == k)).ToList())
             {
                 _found.Remove(gone);
+                _wantedSince.Remove(gone);
             }
         }
     }
@@ -403,9 +459,28 @@ internal sealed class PageFollower : IDisposable
             return Publish([drawing.Id], null);
         }
 
+        // Asked before anything is prepared, because this comes again and again until there is one.
+        if (MonitorOf(drawing.Home, monitors) is not { } monitor || _views.GetValueOrDefault(monitor.DeviceName) is not { Latest: { } latest } view)
+        {
+            return false;
+        }
+
+        TimeSpan since;
+        lock (_gate)
+        {
+            since = _wantedSince.GetValueOrDefault(drawing.Id);
+        }
+
+        // A page that glides to a stop is further already than an older picture says.
+        if (latest.ComposedAt < since && !(view.UnchangedAt >= since + Lag))
+        {
+            return false;
+        }
+
         TimeSpan? next = null;
-        var near = _groups.Find(g => g.Answer == drawing.Answer && g.Home == drawing.Home && Around(g.Bounds, drawing.Spot).Height <= TallestGroup);
-        if (near is not null)
+        var others = _groups.FindAll(g => g.Answer == drawing.Answer && g.Home == drawing.Home);
+        var near = others.MinBy(g => Around(g.Bounds, drawing.Spot).Height);
+        if (near is not null && Around(near.Bounds, drawing.Spot).Height <= (others.Count < Many ? TallestGroup : TallestOfMany))
         {
             var joined = new Group(drawing, Around(near.Bounds, drawing.Spot), [.. near.Drawings, drawing.Id]);
             if (!Look(joined, monitors, all, ref next, silent: true))
@@ -506,10 +581,37 @@ internal sealed class PageFollower : IDisposable
             return false;
         }
 
-        (group.Seen, group.IsStale) = (frame, false);
-        var covering = id is null ? all.Where(w => !w.Minimised) : all.TakeWhile(w => w.Id != id).Where(w => !w.Minimised);
+        var above = (id is null ? all.Where(w => !w.Minimised) : all.TakeWhile(w => w.Id != id).Where(w => !w.Minimised)).Select(w => w.Bounds);
         var scale = monitor.Scale / group.Home.Monitor.Scale;
-        var found = Search(group, frame, monitor, window, [.. covering.Select(w => w.Bounds)], scale);
+        var ours = _ours.SelectMany(o => o.Places).ToList();
+        List<RectD> covering = [.. above, .. ours];
+        if (group.Follow is not null && group.Seen is { } before && group.SeenIn == (window, scale) && group.Covering.SequenceEqual(covering)
+            && !group.IsUnclear && LooksTheSame(before, frame, window))
+        {
+            // Something else on the screen has changed.
+            (group.Seen, group.IsStale) = (frame, false);
+            return false;
+        }
+
+        (group.Seen, group.SeenIn, group.Covering, group.IsStale) = (frame, (window, scale), covering, false);
+
+        // As long as Windows says that nothing has changed, the picture also shows the screen of that later moment.
+        var seenAt = view.SurelyUnchangedAt > frame.ComposedAt ? view.SurelyUnchangedAt.Value : frame.ComposedAt;
+        var found = Search(group, frame, seenAt, monitor, window, covering, scale, out var isClear);
+        group.IsUnclear = !isClear || _ours.Exists(o => o.GoneAt is not null);
+        if (group.IsUnclear)
+        {
+            // Not all of the page could be looked at. That can soon be done, perhaps without a new picture.
+            (group.IsStale, _isUnclear) = (true, true);
+            Again(now + CalmPause, ref next);
+        }
+
+        if (found is { State: FollowState.Lost } && IsUnder(ours, group, window, scale))
+        {
+            // It is not the page that has changed. Until our window is gone, the last place counts.
+            found = group.Follow ?? new(default, FollowState.Following);
+        }
+
         if (found is not { } follow || (!silent && follow == group.Follow))
         {
             return false;
@@ -521,11 +623,50 @@ internal sealed class PageFollower : IDisposable
         static void Again(TimeSpan at, ref TimeSpan? next) => next = next is { } sooner && sooner < at ? sooner : at;
     }
 
-    /// <summary>Null when the followed part of the page looks as it did the last time.</summary>
-    private Follow? Search(Group group, CapturedFrame frame, MonitorInfo monitor, RectD window, IReadOnlyList<RectD> covering, double scale)
+    /// <summary>Whether two pictures of a monitor are the same in this area. This is much less work than any search.</summary>
+    private static bool LooksTheSame(CapturedFrame a, CapturedFrame b, RectD area)
+    {
+        if ((a.Width, a.Height, a.Stride, a.Monitor) != (b.Width, b.Height, b.Stride, b.Monitor))
+        {
+            return false;
+        }
+
+        var shown = area.Intersect(a.Monitor.Bounds);
+        var (left, top) = ((int)(shown.X - a.Monitor.Bounds.X), (int)(shown.Y - a.Monitor.Bounds.Y));
+        for (var y = top; y < top + (int)shown.Height; y++)
+        {
+            var (from, length) = ((y * a.Stride) + (left * 4), (int)shown.Width * 4);
+            if (!a.Bgra.AsSpan(from, length).SequenceEqual(b.Bgra.AsSpan(from, length)))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Whether our own windows cover most of the group's spot.</summary>
+    private static bool IsUnder(IReadOnlyList<RectD> ours, Group group, RectD window, double scale)
+    {
+        const double most = 0.5;
+        var (page, then) = (group.Follow?.Offset ?? default, group.Home.Then);
+        var spot = new RectD(
+            window.X + ((group.Bounds.X - then.X + page.X) * scale), window.Y + ((group.Bounds.Y - then.Y + page.Y) * scale),
+            group.Bounds.Width * scale, group.Bounds.Height * scale);
+        return ours.Any(o => o.Intersect(spot) is var under && under.Width * under.Height >= spot.Width * spot.Height * most);
+    }
+
+    /// <summary>Null when the followed part of the page looks as it did the last time, or when this picture cannot tell.</summary>
+    private Follow? Search(
+        Group group, CapturedFrame frame, TimeSpan seenAt, MonitorInfo monitor, RectD window, IReadOnlyList<RectD> covering, double scale, out bool isClear)
     {
         if (group.Track?.Scale != scale)
         {
+            if (group is { Track: { } old, LastCrop: { } seen, Follow: { State: not FollowState.Lost } known })
+            {
+                group.Before = new(seen, old.Scale, known.Offset);
+            }
+
             group.Track = scale == 1 ? group.Original : null;
             group.Unread();
         }
@@ -534,13 +675,18 @@ internal sealed class PageFollower : IDisposable
         var top = (int)Math.Round(window.Y + ((group.Region.Y - group.Home.Then.Y) * scale));
         var crop = group.NextCrop((int)Math.Round(group.Region.Width * scale), (int)Math.Round(group.Region.Height * scale));
         crop.Read(frame, left, top, window.Intersect(monitor.Bounds), covering);
-        _ink.Mark(crop.Grey, crop.Ignore, left, top, crop.Width, crop.Height, frame.ComposedAt);
+        isClear = _ink.Mark(crop.Grey, crop.Ignore, left, top, crop.Width, crop.Height, seenAt);
+        if (!isClear && group.Follow is not null)
+        {
+            return null;
+        }
+
         if (group.Follow is { State: not FollowState.Lost } && group.LastCrop is { } last && crop.IsLike(last))
         {
             return null;
         }
 
-        Searches++;
+        Interlocked.Increment(ref _searches);
         group.SearchedAt = Now;
         group.KeepCrop();
         var offset = group.Follow?.Offset ?? default;
@@ -556,6 +702,12 @@ internal sealed class PageFollower : IDisposable
         }
 
         var state = group.Track.Follower.Update(new(crop.Grey, crop.Width, crop.Height, crop.Ignore));
+        if (state == FollowState.Lost && scale == 1 && crop.IsLike(group.First) && crop.SharedWith(group.First) * 2 > crop.Grey.Length)
+        {
+            // Too little on the page to follow it by, but it looks as it did.
+            return new(default, FollowState.Following);
+        }
+
         var moved = group.Track.Follower.Offset;
         return new(new(group.Track.From.X + (moved.X / scale), group.Track.From.Y + (moved.Y / scale)), state);
     }
@@ -563,16 +715,45 @@ internal sealed class PageFollower : IDisposable
     /// <summary>
     /// On a monitor with another scale the page is drawn anew, larger or smaller, and cannot be compared pixel by pixel.
     /// The spot should be where it was, scaled. Only if it looks alike there is it followed on from the new picture.
+    /// When the spot is out of sight, what was last seen of the page has to do.
     /// </summary>
     private static Track? Rescaled(Group group, Crop crop, Pt offset, double scale)
     {
-        const int around = 16, samples = 20_000;
-        const double alike = 0.5;
+        const int around = 16;
         var spot = group.Bounds.Inflate(around).Intersect(group.Region);
-        var (width, height) = ((int)(spot.Width * scale), (int)(spot.Height * scale));
+        spot = spot with { X = spot.X - group.Region.X, Y = spot.Y - group.Region.Y };
+        Pt from;
+        if (WhereAlike(group.First, 1, spot, offset, crop, scale) is { } here)
+        {
+            from = here;
+        }
+        else if (group.Before is { } before
+            && WhereAlike(before.Seen, before.Scale, new(0, 0, group.Region.Width, group.Region.Height), default, crop, scale) is { } since)
+        {
+            from = new(before.Offset.X + since.X, before.Offset.Y + since.Y);
+        }
+        else
+        {
+            return null;
+        }
+
+        var there = new RectD(
+            (group.Bounds.X - group.Region.X + from.X) * scale, (group.Bounds.Y - group.Region.Y + from.Y) * scale,
+            group.Bounds.Width * scale, group.Bounds.Height * scale).Inflate(Surroundings * scale);
+        return new(scale, new(new(crop.Grey, crop.Width, crop.Height, crop.Ignore), there), from);
+    }
+
+    /// <summary>Looks for a part of an earlier picture near where it should be in a picture at another scale.</summary>
+    /// <param name="part">Within the followed region, in the pixels of the answer's picture, like <paramref name="offset"/>.</param>
+    /// <returns>How far it has moved, or null when nothing there looks like it.</returns>
+    private static Pt? WhereAlike(Crop then, double thenScale, RectD part, Pt offset, Crop now, double scale)
+    {
+        const int samples = 20_000;
+        const double alike = 0.5;
+        var (width, height) = ((int)(part.Width * scale), (int)(part.Height * scale));
         var step = Math.Max(1, (int)Math.Ceiling(Math.Sqrt((double)width * height / samples)));
         var reach = (int)Math.Ceiling(5 * Math.Max(1, scale));
-        var (left, top) = ((spot.X - group.Region.X + offset.X) * scale, (spot.Y - group.Region.Y + offset.Y) * scale);
+        var (left, top) = ((part.X + offset.X) * scale, (part.Y + offset.Y) * scale);
 
         // As it would look at this scale.
         var expected = new List<(int X, int Y, double Value)>();
@@ -580,7 +761,10 @@ internal sealed class PageFollower : IDisposable
         {
             for (var x = 0; x < width; x += step)
             {
-                expected.Add((x, y, group.First.Between(spot.X - group.Region.X + ((x + 0.5) / scale) - 0.5, spot.Y - group.Region.Y + ((y + 0.5) / scale) - 0.5)));
+                if (then.Between(((part.X + ((x + 0.5) / scale)) * thenScale) - 0.5, ((part.Y + ((y + 0.5) / scale)) * thenScale) - 0.5) is { } value)
+                {
+                    expected.Add((x, y, value));
+                }
             }
         }
 
@@ -597,16 +781,7 @@ internal sealed class PageFollower : IDisposable
             }
         }
 
-        if (best < alike)
-        {
-            return null;
-        }
-
-        var from = new Pt(offset.X + (bestX / scale), offset.Y + (bestY / scale));
-        var there = new RectD(
-            (group.Bounds.X - group.Region.X + from.X) * scale, (group.Bounds.Y - group.Region.Y + from.Y) * scale,
-            group.Bounds.Width * scale, group.Bounds.Height * scale).Inflate(Surroundings * scale);
-        return new(scale, new(new(crop.Grey, crop.Width, crop.Height, crop.Ignore), there), from);
+        return best < alike ? null : new(offset.X + (bestX / scale), offset.Y + (bestY / scale));
 
         double Likeness(int atX, int atY)
         {
@@ -614,12 +789,12 @@ internal sealed class PageFollower : IDisposable
             foreach (var (x, y, a) in expected)
             {
                 var (px, py) = (atX + x, atY + y);
-                if (px < 0 || py < 0 || px >= crop.Width || py >= crop.Height || crop.Ignore[(py * crop.Width) + px])
+                if (px < 0 || py < 0 || px >= now.Width || py >= now.Height || now.Ignore[(py * now.Width) + px])
                 {
                     continue;
                 }
 
-                double b = crop.Grey[(py * crop.Width) + px];
+                double b = now.Grey[(py * now.Width) + px];
                 n++;
                 sumA += a;
                 sumB += b;
@@ -654,12 +829,18 @@ internal sealed class PageFollower : IDisposable
         /// <summary>When Windows last said that the screen still looks like the latest picture.</summary>
         public TimeSpan? UnchangedAt { get; set; }
 
+        /// <summary>When Windows was asked that. However late the answer was read, it held then.</summary>
+        public TimeSpan? SurelyUnchangedAt { get; set; }
+
         public TimeSpan OpenAt { get; set; }
     }
 
     /// <param name="Scale">Of the monitor, against the one in the picture.</param>
     /// <param name="From">How far the page had moved when this follower began, in the picture's pixels.</param>
     private sealed record Track(double Scale, ScrollFollower Follower, Pt From);
+
+    /// <summary>What was last seen of the page on a monitor with another scale.</summary>
+    private sealed record Earlier(Crop Seen, double Scale, Pt Offset);
 
     /// <summary>Drawings of one answer in one window that move together.</summary>
     private sealed class Group
@@ -698,12 +879,23 @@ internal sealed class PageFollower : IDisposable
 
         public Track? Track { get; set; }
 
+        public Earlier? Before { get; set; }
+
         public Follow? Follow { get; set; }
 
         /// <summary>Where the window was at the last look.</summary>
         public RectD Window { get; set; }
 
         public CapturedFrame? Seen { get; set; }
+
+        /// <summary>Where the window was in that picture, and at what scale.</summary>
+        public (RectD Window, double Scale) SeenIn { get; set; }
+
+        /// <summary>What lay over the window then.</summary>
+        public IReadOnlyList<RectD> Covering { get; set; } = [];
+
+        /// <summary>Not all of the page could be looked at then.</summary>
+        public bool IsUnclear { get; set; }
 
         /// <summary>There is something it has not looked at yet.</summary>
         public bool IsStale { get; set; } = true;
@@ -804,12 +996,29 @@ internal sealed class PageFollower : IDisposable
             return true;
         }
 
-        /// <summary>The brightness between pixels.</summary>
-        public double Between(double x, double y)
+        /// <summary>How many pixels show the page in both.</summary>
+        public int SharedWith(Crop other)
+        {
+            var count = 0;
+            for (var i = 0; i < Ignore.Length; i++)
+            {
+                count += Ignore[i] || other.Ignore[i] ? 0 : 1;
+            }
+
+            return count;
+        }
+
+        /// <summary>The brightness between pixels, or null where these do not show the page.</summary>
+        public double? Between(double x, double y)
         {
             var (left, top) = ((int)Math.Clamp(x, 0, width - 2), (int)Math.Clamp(y, 0, height - 2));
             var (partX, partY) = (Math.Clamp(x - left, 0, 1), Math.Clamp(y - top, 0, 1));
             var at = (top * width) + left;
+            if (Ignore[at] || Ignore[at + 1] || Ignore[at + width] || Ignore[at + width + 1])
+            {
+                return null;
+            }
+
             return (((Grey[at] * (1 - partX)) + (Grey[at + 1] * partX)) * (1 - partY))
                 + (((Grey[at + width] * (1 - partX)) + (Grey[at + width + 1] * partX)) * partY);
         }
