@@ -36,13 +36,15 @@ public class TeacherTests
     [Fact]
     public async Task Everything_gets_ready_when_the_keys_go_down()
     {
-        await using var lesson = new Lesson();
+        await using var lesson = new Lesson(new() { MicrophoneId = "headset" });
         lesson.Key.Raise(TalkKeyEvent.Pressed);
+        await lesson.UntilAsync(() => lesson.Log.IndexOf("get microphone ready headset") >= 0);
         await lesson.UntilAsync(() => lesson.Log.IndexOf("screen prepare") >= 0 && lesson.Log.IndexOf("recognizer warm-up") >= 0 && lesson.Log.IndexOf("tutor prepare") >= 0);
         lesson.Key.Raise(TalkKeyEvent.Cancelled);
         await Lesson.SettleAsync();
         Assert.Empty(lesson.Views);
         Assert.Equal(0, lesson.Log.Count("microphone"));
+        Assert.Equal(0, lesson.Microphone.OpenRecordings);
     }
 
     [Fact]
