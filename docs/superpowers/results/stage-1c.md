@@ -161,7 +161,7 @@ Small faults that the review found, not fixed:
 - Task 1: pausing while the key is held cancels first, then gives no events — else the app stays "listening" — cost if wrong: one line.
 - Task 1: hook time measured with fed-in keys in a test (no key may be pressed by code); `keys` shows it for real keys when the owner tries — cost if wrong: none.
 - Task 2: Windows does the conversion to 16 kHz mono (as in stage 0); no converter of our own — it is asked for in the format, so a second one would never run — cost if wrong: one class.
-- Task 2: goal of 150 ms missed when opened cold (265 ms, all of it inside Windows, all modes tried); added Microphone.Prepare(id), which holds a stream that never listens for 2 s: 83 ms. Contract change asked of main (IMicrophone.Prepare + Teacher at Pressed) — cost if wrong: one method.
+- Task 2: goal of 150 ms missed when opened cold (265 ms, all of it inside Windows, all modes tried); added Microphone.Prepare(id), which holds a stream that never listens, for 1 s after the last call: 61 ms. Contract change made on main (IMicrophone.Prepare + Teacher at Pressed) — cost if wrong: one method.
 - Task 2: default device opened directly, not with Windows' stream routing — routing failed once with 0x80040154 and once took 1.1 s to stop — cost if wrong: unplugging a headset mid-sentence ends that sentence instead of going on with the next microphone.
 - Task 2: a chosen microphone that is gone gives way to the default — cost if wrong: one catch.
 - Task 2: unplugged before any sound -> StopAsync throws MicrophoneUnavailableException — better than "I didn't catch that" — cost if wrong: one line.
