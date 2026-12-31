@@ -6,6 +6,9 @@ namespace Sarv.Ink;
 /// <param name="Length">Distance along the points, in pixels.</param>
 public sealed record Stroke(IReadOnlyList<Pt> Points, double Width, double Length)
 {
+    /// <summary>A broad marker, with straight ends and the same width all along.</summary>
+    public bool IsMarker { get; init; }
+
     public static Stroke Through(IReadOnlyList<Pt> points, double width)
     {
         var length = 0.0;
