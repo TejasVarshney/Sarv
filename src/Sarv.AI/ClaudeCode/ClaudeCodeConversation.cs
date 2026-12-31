@@ -17,9 +17,12 @@ internal sealed class ClaudeCodeConversation(Func<IJsonLineProcess> start, TimeS
     private static readonly JsonSerializerOptions Plain = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private readonly TimeSpan _interruptWait = interruptWait ?? TimeSpan.FromSeconds(2);
-    private Running? _running;
+    private volatile Running? _running;
     private int _busy;
+    private volatile bool _wasAsked;
     private volatile bool _closed;
+
+    public bool Remembers => !_wasAsked || _running is { HasEnded: false };
 
     /// <summary>Starts the process now, so the first question does not have to wait for it.</summary>
     /// <exception cref="AiException">It cannot be started.</exception>
@@ -134,6 +137,7 @@ internal sealed class ClaudeCodeConversation(Func<IJsonLineProcess> start, TimeS
             try
             {
                 await running.Process.WriteAsync(question, CancellationToken.None).WaitAsync(ct);
+                _wasAsked = true;
                 return running;
             }
             catch (OperationCanceledException)

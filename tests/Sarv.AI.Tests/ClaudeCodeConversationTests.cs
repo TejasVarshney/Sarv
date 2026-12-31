@@ -197,6 +197,31 @@ public class ClaudeCodeConversationTests
 
     /// <summary>For example after an update that no longer knows one of our options.</summary>
     [Fact]
+    public async Task It_says_when_the_process_ended_and_the_questions_are_forgotten()
+    {
+        var processes = new Queue<FakeProcess>([
+            new FakeProcess(FakeProcess.Turns("two-turns")) { ExitsAtEnd = true },
+            new FakeProcess(FakeProcess.Recording("normal")),
+        ]);
+        await using var c = new ClaudeCodeConversation(processes.Dequeue);
+        Assert.True(c.Remembers); // there is nothing to forget yet
+
+        await All(c.SendAsync(Question, Now));
+        Assert.True(c.Remembers);
+
+        await All(c.SendAsync(Question, Now)); // and here the process ends
+        for (var i = 0; i < 200 && c.Remembers; i++)
+        {
+            await Task.Delay(5, Now);
+        }
+
+        Assert.False(c.Remembers);
+
+        await All(c.SendAsync(Question, Now));
+        Assert.True(c.Remembers);
+    }
+
+    [Fact]
     public async Task A_program_that_ends_at_once_is_reported_with_its_own_words()
     {
         await using var c = new ClaudeCodeConversation(() => Program("echo unknown option --effort 1>&2 & exit 1"));

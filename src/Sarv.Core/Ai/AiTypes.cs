@@ -46,6 +46,12 @@ public interface IAiConnection
 public interface IAiConversation : IAsyncDisposable
 {
     /// <summary>
+    /// False when the next question will go to a new process or session, which does not know the earlier questions.
+    /// Look before each question.
+    /// </summary>
+    bool Remembers { get; }
+
+    /// <summary>
     /// Sends a question and gives the answer as text chunks, as they arrive. Chunks do not follow line ends.
     /// Cancelling, or leaving the loop early, stops the answer; the next question then works as normal.
     /// </summary>
