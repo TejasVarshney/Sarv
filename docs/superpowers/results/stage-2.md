@@ -18,6 +18,8 @@ measured, failures included. **The owner's round has not taken place yet**: nobo
   Empty pages are left out, also those that a slanting stroke only goes past. No page has more than 16 million points (an ordinary one has 6); a larger one is drawn a little coarser.
   A picture that is still looked for is left as its caption.
 
+Decisions made on the way, and small faults left: [stage-2-decisions.md](stage-2-decisions.md).
+
 ## The goals
 
 | Check | Goal | Measured | Result |
