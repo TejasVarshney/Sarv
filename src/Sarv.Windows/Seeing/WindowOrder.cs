@@ -47,6 +47,10 @@ internal sealed class WindowOrder
     public bool IsUnderOurs(long id, RectD area) => _all.TakeWhile(w => w.Id != id).Any(w =>
         w is { IsOurs: true, HidesBelow: true, IsClickThrough: false, IsCloaked: false, IsMinimised: false } && w.Bounds.Intersect(area) == area);
 
+    /// <summary>Whether the student sees a window of another program over any part of this area of the window.</summary>
+    public bool HasOthersOver(long id, RectD area) => _all.TakeWhile(w => w.Id != id).Any(w =>
+        w is { IsOurs: false, IsClickThrough: false, IsCloaked: false, IsMinimised: false } && w.Bounds.Intersect(area) is { Width: > 0, Height: > 0 });
+
     public long? WindowAt(Pt point) => _shown.Find(w => w.Bounds.Contains(point))?.Id;
 
     /// <summary>How much of the area this window shows, from 0 to 1. Something as thin as an underline counts as 1 pixel.</summary>

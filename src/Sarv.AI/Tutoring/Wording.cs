@@ -38,13 +38,20 @@ internal static partial class Wording
 
         if (question.Board is { } board)
         {
+            var older = Math.Max(0, board.Blocks.Count - MostBlocks);
             if (isAnotherBoard)
             {
                 // The blocks of every board are called b1, b2 and so on.
-                notes.Add("This is another board than before, and only the blocks listed here exist.");
+                notes.Add("This is another board than before, and " + (older == 0 ? "only the blocks listed here exist." : "no block of that one is on it."));
             }
 
-            notes.Add(board.Blocks.Count > 0 ? "On the board now:\n" + string.Join('\n', board.Blocks.TakeLast(MostBlocks).Select(Line)) : "The board is empty.");
+            var without = older switch
+            {
+                0 => "",
+                1 => ", without the oldest block, which is still there",
+                _ => $", without the {older} oldest blocks, which are still there",
+            };
+            notes.Add(board.Blocks.Count > 0 ? $"On the board now{without}:\n" + string.Join('\n', board.Blocks.Skip(older).Select(Line)) : "The board is empty.");
         }
         else if (question.AlreadyDrawn.Count > 0)
         {

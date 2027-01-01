@@ -57,7 +57,10 @@ public sealed class WindowTracker : IWindowTracker
     public bool IsUnderOurs(long windowId, RectD area) => Look().IsUnderOurs(windowId, area);
 
     /// <summary>One look at all windows, for asking several things about the same moment.</summary>
-    internal WindowOrder Look() => new(List());
+    internal WindowOrder Look() => new(List(_ourProcess));
+
+    /// <inheritdoc cref="WindowOrder.HasOthersOver"/>
+    public static bool HasOthersOver(nint window, RectD area) => new WindowOrder(List((uint)Environment.ProcessId)).HasOthersOver(window, area);
 
     public WindowPlace? Where(long windowId)
     {
@@ -148,21 +151,21 @@ public sealed class WindowTracker : IWindowTracker
         return PInvoke.GetWindowDisplayAffinity(window, &affinity) && affinity == (uint)WINDOW_DISPLAY_AFFINITY.WDA_EXCLUDEFROMCAPTURE;
     }
 
-    private unsafe bool IsOurs(HWND window)
+    private static unsafe bool IsOurs(HWND window, uint ourProcess)
     {
         uint process = 0;
         _ = PInvoke.GetWindowThreadProcessId(window, &process);
-        return process == _ourProcess;
+        return process == ourProcess;
     }
 
-    private List<ListedWindow> List()
+    private static List<ListedWindow> List(uint ourProcess)
     {
         var windows = new List<ListedWindow>();
         PInvoke.EnumWindows((window, _) =>
         {
             if (PInvoke.IsWindowVisible(window) && !IsDesktop(window) && BoundsOf(window) is { Width: > 0, Height: > 0 } bounds)
             {
-                var isOurs = IsOurs(window);
+                var isOurs = IsOurs(window, ourProcess);
                 windows.Add(new((nint)window, bounds)
                 {
                     IsOurs = isOurs,
@@ -209,7 +212,7 @@ public sealed class WindowTracker : IWindowTracker
         var isOrder = what == PInvoke.EVENT_OBJECT_REORDER && window == PInvoke.GetDesktopWindow();
         var isWindow = part == (int)OBJECT_IDENTIFIER.OBJID_WINDOW && child == 0 && !window.IsNull
             && (what == PInvoke.EVENT_OBJECT_DESTROY || PInvoke.GetAncestor(window, GET_ANCESTOR_FLAGS.GA_ROOT) == window);
-        if ((isOrder || isWindow) && !(isWindow && IsOurs(window)))
+        if ((isOrder || isWindow) && !(isWindow && IsOurs(window, _ourProcess)))
         {
             _somethingChanged.Set();
         }

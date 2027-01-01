@@ -219,6 +219,16 @@ internal sealed class TestBoard
             case "close":
                 _stage.Close();
                 break;
+            case "tidy":
+                // What nobody uses any more goes back to Windows now, and not when .NET likes.
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+                break;
+            case "keep-graphics":
+                // For so many seconds after it is closed, instead of two minutes.
+                _stage.KeepsGraphics = TimeSpan.FromSeconds(double.Parse(rest, CultureInfo.InvariantCulture));
+                break;
             default:
                 return $"unknown: {line}";
         }

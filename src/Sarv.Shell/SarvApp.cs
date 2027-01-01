@@ -28,6 +28,7 @@ internal sealed class SarvApp
     private readonly TutorGate _gate;
     private readonly Teacher _teacher;
     private readonly TrayIcon _icon;
+    private readonly QuietNotices _notices;
     private SettingsWindow? _settingsWindow;
     private FirstStartWindow? _firstStart;
     private bool _isDrawn;
@@ -49,7 +50,7 @@ internal sealed class SarvApp
         _teacher.Recorded += log.Recorded;
         _teacher.BoardOpened += log.BoardOpened;
         _teacher.BoardClosed += () => log.Note(LogNote.BoardClosed);
-        _teacher.Remembered += problem => SayWhenQuiet(problem is null ? Texts.Get(Text.Remembered) : Texts.Get(Text.NotSaved, problem));
+        _teacher.Remembered += problem => SayWhenQuiet(new(problem is null ? Texts.Get(Text.Remembered) : Texts.Get(Text.NotSaved, problem), CanShowFile: false));
         parts.Key.Shortcut = parts.Settings.Current.Shortcut;
         parts.Key.Paused = true;
         _startsWithWindows = parts.Settings.Current.StartWithWindows;
@@ -57,6 +58,16 @@ internal sealed class SarvApp
         var monitor = desktop.MonitorAtPointer() ?? Monitors.All().First(m => m.IsPrimary);
         Island = new(new(monitor), new(_teacher, parts.Stage, parts.Board, parts.Settings, desktop, Do), TimeProvider.System);
         Island.TypingBegan += GetTheAiReady;
+        _notices = new(
+            () => _teacher.View.State != TeacherState.Idle || Island.IsTyping,
+            notice =>
+            {
+                if (!_isQuitting)
+                {
+                    Island.Say(notice);
+                }
+            },
+            TimeProvider.System);
 
         _icon = new(PenColours.Read(parts.Settings.Current.PenColour));
         _icon.OpenWanted += Open;
@@ -274,7 +285,7 @@ internal sealed class SarvApp
     }
 
     /// <summary>Comes on any thread.</summary>
-    public void SayBoardIsNotKept(string why) => SayWhenQuiet(why);
+    public void SayBoardIsNotKept(string why) => SayWhenQuiet(new(why, CanShowFile: false));
 
     /// <summary>Comes on any thread.</summary>
     public void SayExported(Exported exported) => Island.Window.DispatcherQueue.Queue(() =>
@@ -284,22 +295,15 @@ internal sealed class SarvApp
             _lastSaved = path;
         }
 
-        if (!_isQuitting)
-        {
-            Island.Say(new(exported.Message, CanShowFile: exported.Path is not null));
-        }
+        SayWhenQuiet(new(exported.Message, CanShowFile: exported.Path is not null));
     });
 
     /// <summary>For what comes mostly in the middle of a lesson. While the student types, it would not be seen.</summary>
-    private void SayWhenQuiet(string text) => Island.Window.DispatcherQueue.Queue(async () =>
+    private void SayWhenQuiet(IslandNotice notice) => Island.Window.DispatcherQueue.Queue(async () =>
     {
         try
         {
-            await QuietMoment.ComesAsync(() => _teacher.View.State != TeacherState.Idle || Island.IsTyping, TimeProvider.System);
-            if (!_isQuitting)
-            {
-                Island.Say(new(text, CanShowFile: false));
-            }
+            await _notices.SayAsync(notice);
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -311,6 +315,7 @@ internal sealed class SarvApp
     {
         try
         {
+            await _teacher.MakeWayForBoardAsync();
             using var limit = new CancellationTokenSource(OpeningLimit);
             await _parts.ShowBoards(Island.Window.Monitor, limit.Token);
             _log.Note(LogNote.BoardsOpened);

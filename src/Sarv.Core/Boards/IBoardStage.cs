@@ -50,6 +50,12 @@ public interface IBoardStage : IDisposable
     /// <summary>Whether there is a picture of the screen that is not on the board yet.</summary>
     bool CanKeepScreen { get; }
 
+    /// <summary>
+    /// What the student saw when the board was opened, for their first question on it: as long as nothing is on the board, and
+    /// nobody has answered there. Null while another window lies over the board, for then they may mean that one.
+    /// </summary>
+    ScreenPicture? OpenedFrom { get; }
+
     /// <summary>Puts the picture of the screen on the board. Until then it is only in memory.</summary>
     void KeepScreen();
 

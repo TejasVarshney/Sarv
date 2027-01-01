@@ -159,6 +159,28 @@ public sealed class PageMakerTests
         Assert.All(pages, p => Assert.Equal((1536, 960), (p.Area.Width, p.Area.Height)));
     }
 
+    /// <summary>A slanting line goes past most pages of the rectangle round it. Those would be empty.</summary>
+    [Fact]
+    public void A_slanting_stroke_is_only_on_the_pages_it_crosses()
+    {
+        Pt At(double column, double row) => new(Left + (column * 1536), row * 960);
+        var slanting = new PenStroke([At(0.5, 0.5), At(3.5, 3.5)], Chalk.Dark.Student, 4);
+        var pages = PageMaker.Split([], new Dictionary<string, RectD>(), Board() with { Strokes = [slanting] });
+
+        // Through three corners, where its width reaches into the pages on both sides.
+        Assert.Equal(4 + 6, pages.Count);
+
+        // Down, and then to the right: nothing in the upper right.
+        var corner = new PenStroke([At(0.5, 0.5), At(0.5, 2.5), At(3.5, 2.5)], Chalk.Dark.Student, 4);
+        pages = PageMaker.Split([], new Dictionary<string, RectD>(), Board() with { Strokes = [corner] });
+        Assert.Equal([(0, 0), (0, 1), (0, 2), (1, 2), (2, 2), (3, 2)], pages.Select(p => ((int)((p.Area.X - Left) / 1536), (int)(p.Area.Y / 960))));
+
+        var beside = new PenStroke([At(0.5, 0.2), At(3.5, 3.2)], Chalk.Dark.Student, 4);
+        pages = PageMaker.Split([], new Dictionary<string, RectD>(), Board() with { Strokes = [beside] });
+        Assert.Equal(7, pages.Count);
+        Assert.All(PageMaker.Pages(Board() with { Strokes = [beside] }, Chalk.Dark, 1), p => Assert.NotEqual(default, Written(p)));
+    }
+
     /// <summary>As when a stroke of a block goes very far. Each pixel takes four bytes, several times over.</summary>
     [Fact]
     public void No_page_has_more_than_16_million_pixels()
@@ -265,6 +287,8 @@ public sealed class PageMakerTests
         public double Scale => 1;
 
         public void Attach(IDXGISwapChain1 swapChain) => _pictures = swapChain;
+
+        public void Detach() => _pictures = null;
 
         public void SetOpacity(double opacity)
         {

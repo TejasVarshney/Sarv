@@ -710,6 +710,9 @@ public sealed class TutorTests : IAsyncDisposable
         Assert.DoesNotContain("note 10.", text);
         Assert.Contains("note 11.", text);
         Assert.Contains("note 70.", text);
+
+        // Or it would think that nothing came before them.
+        Assert.Contains("On the board now, without the 10 oldest blocks, which are still there:\nb11 ", text);
         Assert.Contains("You: Sentence 1.\n", text);
         Assert.Contains("Sentence 50.", text);
     }
@@ -807,6 +810,18 @@ public sealed class TutorTests : IAsyncDisposable
         await Ask("Six?", board: first);
         Assert.Equal([false, false, false, true, false, true], Assert.Single(_claude.Talks).Turns.Select(t => t.Text.Contains(Another, StringComparison.Ordinal)));
         Assert.Contains("only the blocks listed here exist.\n\nOn the board now:\nb1 {\"note\":\"new\"}", _claude.Talks[0].Turns[3].Text);
+    }
+
+    [Fact]
+    public async Task Of_another_long_board_it_is_not_said_that_only_the_newest_blocks_exist()
+    {
+        var board = Board([.. Enumerable.Range(1, 61).Select(i => ($"b{i}", Writer.Teacher, (ScriptCommand)new BoardText(BoardTextKind.Note, $"note {i}.")))]);
+        await Ask("One?", board: Board());
+        await Ask("Two?", board: board);
+        var text = _claude.Talks[0].Turns[1].Text;
+        Assert.Contains("This is another board than before, and no block of that one is on it.", text);
+        Assert.Contains("without the oldest block, which is still there:\nb2 ", text);
+        Assert.DoesNotContain("only the blocks listed here exist", text);
     }
 
     [Fact]

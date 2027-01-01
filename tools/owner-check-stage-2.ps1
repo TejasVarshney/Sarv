@@ -72,7 +72,8 @@ function Start-Sarv { Start-Process -FilePath $Program -ArgumentList '--folder',
 
 Write-Host 'You can answer with yes, no, or a few words. Press Enter to skip a question. Ctrl+C ends it; -Steps goes on later.'
 Write-Host 'Each question you ask from your screen sends a PICTURE OF YOUR WHOLE SCREEN to your AI.' -ForegroundColor Yellow
-Write-Host 'While the blackboard is open, the picture shows the blackboard. This goes on between the steps, until you quit Sarv.' -ForegroundColor Yellow
+Write-Host 'While the blackboard is open, the picture is of the screen it is on, with ANY WINDOW THAT LIES OVER IT.' -ForegroundColor Yellow
+Write-Host 'The first question on an empty blackboard sends the page it was opened from, unless a window lies over the blackboard. All this goes on between the steps, until you quit Sarv.' -ForegroundColor Yellow
 Write-Host 'Claude Code itself adds the email address of your Claude account. Sarv cannot switch that off.' -ForegroundColor Yellow
 Write-Host 'So first close or minimise everything private: mail, chats, bank, photos. Keep only a harmless page open.' -ForegroundColor Yellow
 Write-Host 'For pictures on the blackboard, a few words such as "Plant cell" are sent to Wikipedia.' -ForegroundColor Yellow
@@ -101,7 +102,8 @@ if ($Steps -contains 1) {
 if ($Steps -contains 2) {
     Show-Step 2 'Open it with a button, and Esc' 2 @(
         'Press Esc until the board is gone. You should see: your page as it was before, and its window has the keyboard again.'
-        'Click the pill at the top, then "Board". You should see: an empty board. Hold Ctrl+Alt and ask something. Close the board with Esc.'
+        'Click the pill at the top, then "Board". You should see: the board of before, with everything on it (an empty one if there was none).'
+        'Click "New". You should see: an empty board. Hold Ctrl+Alt and ask something. Close the board with Esc.'
         'Sometimes the pill offers "Go deeper" after a short answer on your page. If you see that, click it too.'
         'Now play any video in full screen. Hold Ctrl+Alt and say "Explain photosynthesis on the board".'
         'When the board is there, press Esc twice, slowly: the first stops the answer, the second closes the board.'

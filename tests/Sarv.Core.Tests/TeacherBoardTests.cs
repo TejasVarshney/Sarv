@@ -694,7 +694,124 @@ public class TeacherBoardTests
         Assert.Equal((TeacherProblem.Offline, true), (lesson.Teacher.View.Problem, lesson.Teacher.View.CanRetry));
         Assert.True(lesson.Board.IsOpen);
 
-        // Nothing goes on any more, so Esc is for the board.
+        // The board is empty. What the student asked about is the page below it, however often it fails.
+        lesson.Tutor.Answers.Enqueue(new([], new AiException(AiFailure.Offline, "no net")));
+        for (var tries = 2; tries <= 3; tries++)
+        {
+            lesson.Teacher.Retry();
+            await lesson.RunAsync(() => lesson.Tutor.Questions.Count == tries && lesson.Teacher.View.State is TeacherState.Problem or TeacherState.Idle);
+            Assert.Same(lesson.Tutor.Questions[0].Picture, lesson.Tutor.Questions[^1].Picture);
+        }
+
+        Assert.Equal(1, lesson.Log.Count("picture"));
+    }
+
+    [Fact]
+    public async Task Retry_after_going_deeper_failed_carries_the_same_picture()
+    {
+        await using var lesson = new Lesson();
+        lesson.Tutor.Answers.Enqueue(new([new Say("Cells live."), new OfferBoard()]));
+        lesson.Tutor.Answers.Enqueue(new([new Say("First.")], new AiException(AiFailure.Stopped, "cut")));
+        lesson.Teacher.Ask("How do cells live?");
+        await lesson.RunUntilIdleAsync();
+        lesson.Teacher.GoDeeper();
+        await lesson.RunAsync(() => lesson.Teacher.View is { Problem: TeacherProblem.CutShort, CanRetry: true, CanContinue: true });
+
+        // Only said, and nothing written: the rest is about the same page as well.
+        lesson.Tutor.Answers.Enqueue(new([], new AiException(AiFailure.Offline, "no net")));
+        lesson.Teacher.Continue();
+        await lesson.RunAsync(() => lesson.Tutor.Questions.Count == 3 && lesson.Teacher.View.Problem == TeacherProblem.Offline);
+        lesson.Tutor.Answers.Enqueue(new([Cells]));
+        lesson.Teacher.Retry();
+        await lesson.RunAsync(() => lesson.Tutor.Questions.Count == 4 && lesson.Teacher.View.State == TeacherState.Idle);
+        Assert.All(lesson.Tutor.Questions, q => Assert.Same(lesson.Tutor.Questions[0].Picture, q.Picture));
+        Assert.Equal(1, lesson.Log.Count("picture"));
+    }
+
+    /// <summary>From the first block on, the board is what the student sees and talks about. Without the board, it is the screen.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Retry_looks_anew_once_something_is_written_or_the_board_is_gone(bool isWritten)
+    {
+        await using var lesson = new Lesson();
+        lesson.Tutor.Answers.Enqueue(new(isWritten ? [Cells] : [], new AiException(AiFailure.Stopped, "cut")));
+        lesson.Teacher.Ask(Deep);
+        await lesson.RunAsync(() => lesson.Teacher.View.State == TeacherState.Problem);
+        if (!isWritten)
+        {
+            lesson.Board.Close();
+        }
+
+        lesson.Teacher.Retry();
+        await lesson.RunAsync(() => lesson.Tutor.Questions.Count == 2);
+        Assert.Equal(2, lesson.Log.Count("picture"));
+    }
+
+    [Fact]
+    public async Task The_first_question_on_an_empty_board_is_about_the_page_it_was_opened_from()
+    {
+        await using var lesson = new Lesson();
+        lesson.Teacher.OpenBoard();
+        await lesson.UntilAsync(() => lesson.Board.IsOpen && lesson.Teacher.View.State == TeacherState.Idle);
+        var page = lesson.Board.From;
+        lesson.Tutor.Answers.Enqueue(new([], new AiException(AiFailure.Offline, "no net")));
+        lesson.Teacher.Ask("What is this?");
+        await lesson.RunAsync(() => lesson.Teacher.View.State == TeacherState.Problem);
+
+        // Spoken, and in other words: still the first that gets an answer.
+        lesson.Recognizer.NextText = "What do I see here?";
+        lesson.Tutor.Answers.Enqueue(new([Cells]));
+        await lesson.SpeakAsync();
+        await lesson.RunAsync(() => lesson.Board.Sight.Blocks.Count == 1 && lesson.Teacher.View.State == TeacherState.Idle);
+        Assert.NotNull(page);
+        Assert.Equal([page, page], lesson.Tutor.Questions.Select(q => q.Picture));
+        Assert.Equal(1, lesson.Log.Count("picture"));
+
+        lesson.Teacher.Ask("And this?");
+        await lesson.RunAsync(() => lesson.Tutor.Questions.Count == 3);
+        Assert.NotSame(page, lesson.Tutor.Questions[2].Picture);
+        Assert.Equal(2, lesson.Log.Count("picture"));
+    }
+
+    [Fact]
+    public async Task With_another_window_over_the_empty_board_the_picture_is_of_now()
+    {
+        await using var lesson = new Lesson();
+        lesson.Teacher.OpenBoard();
+        await lesson.UntilAsync(() => lesson.Board.IsOpen && lesson.Teacher.View.State == TeacherState.Idle);
+        lesson.Board.IsUnderOthers = true;
+        lesson.Teacher.Ask("What is this?");
+        await lesson.RunAsync(() => lesson.Tutor.Questions.Count == 1);
+        Assert.NotSame(lesson.Board.From, lesson.Tutor.Questions[0].Picture);
+        Assert.Equal(2, lesson.Log.Count("picture"));
+    }
+
+    /// <summary>As the button "Board" does. Otherwise it would talk on, and draw below the board.</summary>
+    [Fact]
+    public async Task An_answer_on_the_screen_ends_before_the_list_of_boards_comes()
+    {
+        await using var lesson = new Lesson();
+        await lesson.StartAnswerAsync();
+        await lesson.Teacher.MakeWayForBoardAsync();
+        Assert.Equal(TeacherState.Idle, lesson.Teacher.View.State);
+
+        // One on the board itself goes on below the list.
+        await lesson.OpenBoardAsync();
+        lesson.Tutor.Answers.Enqueue(new([new Say("One."), Small]) { Between = TimeSpan.FromSeconds(5) });
+        lesson.Teacher.Ask("And now?");
+        await lesson.RunAsync(() => lesson.Teacher.View.State == TeacherState.Answering);
+        await lesson.Teacher.MakeWayForBoardAsync();
+        Assert.Equal(TeacherState.Answering, lesson.Teacher.View.State);
+    }
+
+    [Fact]
+    public async Task After_a_failure_Esc_is_for_the_board()
+    {
+        await using var lesson = new Lesson();
+        lesson.Tutor.Answers.Enqueue(new([], new AiException(AiFailure.Offline, "no net")));
+        lesson.Teacher.Ask(Deep);
+        await lesson.RunAsync(() => lesson.Teacher.View.State == TeacherState.Problem);
         lesson.Key.Escape();
         await lesson.UntilAsync(() => !lesson.Board.IsOpen);
     }

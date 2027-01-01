@@ -35,6 +35,10 @@ public sealed partial class BoardStage
     private BoardFrame? _last;
     private bool _teacherWrites;
 
+    /// <summary>Whether anything of the board is on the graphics card, and since when it is there although the board is closed.</summary>
+    private bool _hasGraphics;
+    private TimeSpan? _closedSince;
+
     /// <summary>The opening that the frame being drawn is for. A newer one can come meanwhile, for another place.</summary>
     private object? _drawnFor;
     private Showing _curtainFor;
@@ -141,6 +145,8 @@ public sealed partial class BoardStage
         {
             if (_showing == Showing.Closed)
             {
+                next = LetGoLater(now);
+
                 // Whether they can be drawn is seen only when it is opened, so they stay in the list until then. The view
                 // does not follow them.
                 FinishWriting();
@@ -163,6 +169,7 @@ public sealed partial class BoardStage
             writing = _writing.FindAll(w => w.Id is not null);
         }
 
+        (_hasGraphics, _closedSince) = (true, null);
         if (lost)
         {
             surface.Reset();
@@ -200,6 +207,31 @@ public sealed partial class BoardStage
 
         Shown(showing, now);
         return isNew;
+    }
+
+    /// <summary>
+    /// What is on the graphics card is most of what a board costs, and the board may stay closed until Sarv quits. Call it
+    /// with the lock, while the board is closed.
+    /// </summary>
+    /// <returns>When it is time for that. Null when there is nothing to let go of.</returns>
+    private TimeSpan? LetGoLater(TimeSpan now)
+    {
+        if (!_hasGraphics)
+        {
+            return null;
+        }
+
+        _closedSince ??= now;
+        var due = _closedSince.Value + KeepsGraphics;
+        if (now < due)
+        {
+            return due;
+        }
+
+        _jobs.Enqueue(() => _surface?.LetGo());
+        Wake();
+        (_hasGraphics, _closedSince) = (false, null);
+        return null;
     }
 
     /// <summary>
@@ -457,6 +489,9 @@ public sealed partial class BoardStage
         if (isOver)
         {
             HideWhenClosed();
+
+            // To see from when on it is closed.
+            Wake();
         }
 
         if (hasOpened)

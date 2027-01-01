@@ -325,6 +325,8 @@ internal sealed class TestWhole
 
         public bool CanKeepScreen => _inner.CanKeepScreen;
 
+        public ScreenPicture? OpenedFrom => _inner.OpenedFrom;
+
         public Func<Task>? EndsAnswer
         {
             set => _inner.EndsAnswer = value;

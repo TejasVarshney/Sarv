@@ -44,8 +44,11 @@ public sealed class Teacher : IAsyncDisposable
     /// <summary>What Retry does.</summary>
     private Action? _again;
 
-    /// <summary>For the offer of the board: what the student saw when they asked. It is let go of with the offer.</summary>
-    private ScreenPicture? _offered;
+    /// <summary>
+    /// What the student saw when they asked, for the offer of the board, and for asking again while nothing of the answer is
+    /// on the board. It is let go of with the offer.
+    /// </summary>
+    private ScreenPicture? _asked;
     private bool _isBoardOpen;
     private bool _wereDrawingsHidden;
     private IReadOnlyList<string> _heardLast = [];
@@ -112,7 +115,10 @@ public sealed class Teacher : IAsyncDisposable
     /// <summary>Stops listening, thinking or answering. What is drawn stays.</summary>
     public void Stop() => Post(EndTurn);
 
-    /// <summary>Asks the last question again, about the screen as it is now, or opens the board that did not come.</summary>
+    /// <summary>
+    /// Asks the last question again, about the screen as it is now, or opens the board that did not come. On a board that is
+    /// still empty it is about the same picture as before, for the board covers what the student asked about.
+    /// </summary>
     public void Retry() => Post(() => _again?.Invoke());
 
     /// <summary>Asks for the rest of an answer that stopped halfway.</summary>
@@ -120,19 +126,31 @@ public sealed class Teacher : IAsyncDisposable
     {
         if (_lastQuestion is { } question)
         {
-            Begin(question.Text, goesOn: true, question.Wish, isAgain: true);
+            Begin(question.Text, goesOn: true, question.Wish, Covered, isAgain: true);
         }
     });
 
     /// <summary>Opens the board without a question.</summary>
     public void OpenBoard() => Post(OpenBoardNow);
 
+    /// <summary>
+    /// The list of boards is about to come. An answer on the screen ends first, or it would talk on and draw where nobody
+    /// sees it. Ends when that is done.
+    /// </summary>
+    public Task MakeWayForBoardAsync() => PostAsync(() =>
+    {
+        if (!_parts.Board.IsOpen)
+        {
+            EndTurn();
+        }
+    });
+
     /// <summary>Asks the last question again, on the board and with the picture of then.</summary>
     public void GoDeeper() => Post(() =>
     {
         if (_lastQuestion is { } question)
         {
-            Begin(question.Text, goesOn: false, BoardWish.Button, _offered);
+            Begin(question.Text, goesOn: false, BoardWish.Button, _asked);
         }
     });
 
@@ -174,6 +192,9 @@ public sealed class Teacher : IAsyncDisposable
             Trace.TraceError("A part did not stop in time while closing.");
         }
     }
+
+    /// <summary>What the last question was about, when an empty board lies over it now.</summary>
+    private ScreenPicture? Covered => _parts.Board.IsOpen ? _asked : null;
 
     private void Post(Action action) => _inbox.Writer.TryWrite(() => Guarded(action));
 
@@ -397,10 +418,21 @@ public sealed class Teacher : IAsyncDisposable
         });
     }
 
-    /// <summary>The student talks to an open board as to the screen, so then the AI sees the board.</summary>
-    private Task<ScreenPicture> TakePictureAsync(Turn turn) => _parts.Board.Monitor is { } monitor
-        ? _parts.Screen.TakeAsync(monitor, turn.Token)
-        : _parts.Screen.TakeAsync(turn.Token);
+    /// <summary>
+    /// The student talks to an open board as to the screen, so then the AI sees the board. Only an empty one shows nothing to
+    /// ask about: then it is the page that the board was opened from.
+    /// </summary>
+    private Task<ScreenPicture> TakePictureAsync(Turn turn)
+    {
+        if (_parts.Board.OpenedFrom is { } page)
+        {
+            return Task.FromResult(page);
+        }
+
+        var monitor = _parts.Board.Monitor;
+        turn.SeesBoard = monitor is not null;
+        return monitor is not null ? _parts.Screen.TakeAsync(monitor, turn.Token) : _parts.Screen.TakeAsync(turn.Token);
+    }
 
     /// <summary>From here on, Retry asks this again, whatever goes wrong next.</summary>
     private void Remember(Turn turn, string question, bool goesOn, BoardWish? wish)
@@ -416,7 +448,7 @@ public sealed class Teacher : IAsyncDisposable
         Post(turn, () =>
         {
             _lastQuestion = (question, goesOn, wish);
-            _again = () => Begin(question, goesOn, wish, isAgain: true);
+            _again = () => Begin(question, goesOn, wish, Covered, isAgain: true);
         });
     }
 
@@ -1057,7 +1089,8 @@ public sealed class Teacher : IAsyncDisposable
     private void End(Turn turn, TeacherView view)
     {
         Retire();
-        _offered = view.OffersBoard ? turn.Picture : null;
+        var isCovered = view.CanRetry && turn is { Question: not null, Wish: not null, HasWritten: false, SeesBoard: false };
+        _asked = view.OffersBoard || isCovered ? turn.Picture : null;
         Show(view);
         if (turn.Sound is { IsFaulted: true })
         {
@@ -1075,9 +1108,9 @@ public sealed class Teacher : IAsyncDisposable
         }
 
         _view = view;
-        if (!view.OffersBoard)
+        if (!view.OffersBoard && !view.CanRetry)
         {
-            _offered = null;
+            _asked = null;
         }
 
         Guarded(() => Changed?.Invoke(view));

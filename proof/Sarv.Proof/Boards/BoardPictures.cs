@@ -90,14 +90,50 @@ internal static class BoardPictures
         app.Ask("light off");
         Save("dark-far");
 
-        app.Ask("close");
-        var clock = Stopwatch.StartNew();
-        while (IslandNative.WindowsOf(app.ProcessId).Count > 0 && clock.ElapsedMilliseconds < 2000)
+        var closing = Closes();
+        report.Check("closes", closing < 2000, $"gone after {closing} ms");
+        LetsGo();
+
+        long Closes()
         {
-            Thread.Sleep(5);
+            app.Ask("close");
+            var clock = Stopwatch.StartNew();
+            while (IslandNative.WindowsOf(app.ProcessId).Count > 0 && clock.ElapsedMilliseconds < 2000)
+            {
+                Thread.Sleep(5);
+            }
+
+            return clock.ElapsedMilliseconds;
         }
 
-        report.Check("closes", clock.ElapsedMilliseconds < 2000, $"gone after {clock.ElapsedMilliseconds} ms");
+        double Opens()
+        {
+            var clock = Stopwatch.StartNew();
+            app.Ask("open");
+            app.WaitUntilStill(5);
+            return clock.Elapsed.TotalMilliseconds;
+        }
+
+        void LetsGo()
+        {
+            var (kept, warm) = (More(), Opens());
+            Thread.Sleep(600);
+            var before = pictures.Take();
+
+            // Two minutes, only quicker.
+            app.Ask("keep-graphics 1");
+            Closes();
+            Thread.Sleep(3000);
+            var (left, cold) = (More(), Opens());
+            Thread.Sleep(600);
+            var after = pictures.Take();
+            report.Check("lets-go", left < 125 && left < kept - 40, $"closed with 60 blocks, {kept:F0} MB more than the empty app; {left:F0} once the graphics card is let go of, goal 125");
+            report.Check("opens-again", cold < 600 && before is not null && after is not null && after.Pixels.AsSpan().SequenceEqual(before.Pixels),
+                $"the same picture, first frame after {cold:F0} ms, {warm:F0} when nothing was let go of");
+            Closes();
+
+            double More() => (app.Memory - memory) / 1e6;
+        }
 
         void Save(string name)
         {

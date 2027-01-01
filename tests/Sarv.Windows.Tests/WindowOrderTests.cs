@@ -54,6 +54,22 @@ public class WindowOrderTests
         Assert.False(Order(board, page).IsUnderOurs(1, new(900, 100, 200, 100)));
     }
 
+    [Fact]
+    public void Others_lie_over_the_board_only_when_they_can_be_seen_there()
+    {
+        var board = Window(9, 0, 0, 1000, 1000) with { IsOurs = true, HidesBelow = true };
+        var note = Window(1, 900, 900, 300, 300);
+        Assert.True(Over(note, board));
+        Assert.False(Over(board, note));
+        Assert.False(Over(note with { IsOurs = true }, board));
+        Assert.False(Over(note with { IsClickThrough = true }, board));
+        Assert.False(Over(note with { IsCloaked = true }, board));
+        Assert.False(Over(note with { IsMinimised = true }, board));
+        Assert.False(Over(Window(1, 1000, 0, 500, 500), board));
+
+        static bool Over(params ListedWindow[] windows) => Order(windows).HasOthersOver(9, new(0, 0, 1000, 1000));
+    }
+
     /// <summary>An underline has no height.</summary>
     [Fact]
     public void A_thin_area_counts_as_well()

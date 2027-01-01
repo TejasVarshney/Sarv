@@ -129,6 +129,12 @@ public sealed partial class BoardStage : IBoardStage
     /// <summary>Gets the handle of the window before anybody can see it. Comes on the thread of the windows.</summary>
     public Action<nint>? WindowMade { get; init; }
 
+    /// <summary>
+    /// A closed board keeps what is on the graphics card for so long, because students often come back soon. Only checks
+    /// make it shorter.
+    /// </summary>
+    public TimeSpan KeepsGraphics { get; set; } = TimeSpan.FromMinutes(2);
+
     /// <summary>Whether the window asks for the front and the keyboard. Only checks leave that out, while the owner works.</summary>
     public bool AsksForFront { get; init; } = true;
 
@@ -180,6 +186,20 @@ public sealed partial class BoardStage : IBoardStage
             {
                 return _from is not null;
             }
+        }
+    }
+
+    public ScreenPicture? OpenedFrom
+    {
+        get
+        {
+            ScreenPicture? from;
+            lock (_gate)
+            {
+                from = _showing == Showing.Open && IsEmpty(_state) && _state.Talk.All(t => t.IsStudent) ? _from : null;
+            }
+
+            return from is not null && _window is { IsUnderOthers: false } ? from : null;
         }
     }
 

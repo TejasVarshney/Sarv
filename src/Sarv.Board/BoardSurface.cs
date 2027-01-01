@@ -8,6 +8,7 @@ using Sarv.Windows;
 using SharpGen.Runtime;
 using Vortice.DCommon;
 using Vortice.Direct2D1;
+using Vortice.Direct3D11;
 using Vortice.DXGI;
 using Vortice.Mathematics;
 using Windows.Win32;
@@ -24,6 +25,9 @@ internal interface IPanel
 
     /// <summary>Shows this swap chain from now on.</summary>
     void Attach(IDXGISwapChain1 swapChain);
+
+    /// <summary>Shows none any more, or the last one would stay in memory.</summary>
+    void Detach();
 
     /// <summary>Of the whole window.</summary>
     void SetOpacity(double opacity);
@@ -52,6 +56,12 @@ internal sealed class BoardSurface(IPanel panel) : IBoardSurface
     {
         _graphics?.Dispose();
         _graphics = null;
+    }
+
+    public void LetGo()
+    {
+        Reset();
+        panel.Detach();
     }
 
     public void Dispose() => Reset();
@@ -225,6 +235,13 @@ internal sealed class BoardSurface(IPanel panel) : IBoardSurface
 
             while (_owned.TryPop(out var item))
             {
+                if (item is ID3D11Device device)
+                {
+                    // Otherwise the driver keeps some of it for good.
+                    using var graphics = device.QueryInterface<IDXGIDevice3>();
+                    graphics.Trim();
+                }
+
                 item.Dispose();
             }
 

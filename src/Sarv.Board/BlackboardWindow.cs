@@ -14,6 +14,7 @@ using Sarv.Core.Geometry;
 using Sarv.Core.Script;
 using Sarv.Ink;
 using Sarv.Windows;
+using Sarv.Windows.Seeing;
 using Vortice.DXGI;
 using Windows.System;
 using Windows.UI.Core;
@@ -164,6 +165,8 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
             return PInvoke.GetWindowRect(front, out var r) && Hides(Monitor.Bounds, new(r.left, r.top, r.right - r.left, r.bottom - r.top), !isBelow);
         }
     }
+
+    public bool IsUnderOthers => WindowTracker.HasOthersOver(_window, Monitor.Bounds);
 
     public bool IsComposing => _paper.IsComposing && PInvoke.GetForegroundWindow() == _window;
 
@@ -362,6 +365,18 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
             Marshal.Release(pointer);
         }
     }
+
+    void IPanel.Detach() => DispatcherQueue.TryEnqueue(() =>
+    {
+        try
+        {
+            SetSwapChain(0);
+        }
+        catch (Exception e) when (e is COMException or InvalidCastException)
+        {
+            Trace.TraceWarning($"The blackboard could not let go of its picture: {e.Message}");
+        }
+    });
 
     void IPanel.SetOpacity(double opacity)
     {

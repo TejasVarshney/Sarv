@@ -77,6 +77,12 @@ public sealed class FakeBoardStage(TimeProvider time, CallLog? log = null) : IBo
 
     public bool CanKeepScreen => From is not null;
 
+    /// <summary>Whether another window lies over the board.</summary>
+    public bool IsUnderOthers { get; set; }
+
+    public ScreenPicture? OpenedFrom =>
+        IsOpen && !IsUnderOthers && State is { Blocks.Count: 0, Strokes.Count: 0 } board && board.Talk.All(t => t.IsStudent) ? From : null;
+
     public async Task OpenAsync(MonitorInfo monitor, ScreenPicture? from, CancellationToken ct)
     {
         log?.Add("board open");

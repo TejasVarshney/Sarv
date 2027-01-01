@@ -47,6 +47,9 @@ internal sealed class Turn
     /// <summary>What the student saw when they asked.</summary>
     public ScreenPicture? Picture { get; set; }
 
+    /// <summary>Whether that was the board itself, or a window over it.</summary>
+    public bool SeesBoard { get; set; }
+
     /// <summary>Who wanted the board for it. Null for an answer on the screen.</summary>
     public BoardWish? Wish { get; set; }
 

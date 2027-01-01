@@ -894,6 +894,17 @@ public sealed class BoardStageTests : IDisposable
         Assert.Single(_stage.Sight.Blocks);
     }
 
+    private async Task Gone()
+    {
+        for (var i = 0; i < 500 && _window.IsShown; i++)
+        {
+            Advance(0.05);
+            await Task.Delay(2);
+        }
+
+        Assert.False(_window.IsShown);
+    }
+
     [Fact]
     public async Task The_screen_is_kept_only_when_asked()
     {
@@ -909,6 +920,43 @@ public sealed class BoardStageTests : IDisposable
         Assert.Single(_ui.Get(() => _stage.Current.State.Blocks));
     }
 
+    /// <summary>The board covers what the student came from, and that is what the first question is about.</summary>
+    [Fact]
+    public async Task An_empty_board_gives_the_page_it_was_opened_from()
+    {
+        var page = Seen();
+        Assert.Null(_stage.OpenedFrom);
+        await _stage.OpenAsync(Screen, page, default).WaitAsync(Long);
+        Assert.Same(page, _stage.OpenedFrom);
+        _window.IsUnderOthers = true;
+        Assert.Null(_stage.OpenedFrom);
+        _window.IsUnderOthers = false;
+
+        // A question that got no answer changes nothing.
+        _stage.AddTalk(new(true, "What is this?"));
+        Assert.Same(page, _ui.Get(() => _stage.OpenedFrom));
+        _stage.AddTalk(new(false, "A cell."));
+        Assert.Null(_ui.Get(() => _stage.OpenedFrom));
+    }
+
+    [Fact]
+    public async Task A_board_with_anything_on_it_gives_no_page()
+    {
+        await _stage.OpenAsync(Screen, Seen(), default).WaitAsync(Long);
+        _ui.Get(() =>
+        {
+            _stage.Current.AddStroke(new([new(1, 1), new(9, 9)], "#FFFFFF", 2), null);
+            return true;
+        });
+        Assert.Null(_stage.OpenedFrom);
+        _stage.Undo();
+        Assert.NotNull(_ui.Get(() => _stage.OpenedFrom));
+        await Write(Note("One"));
+        Assert.Null(_stage.OpenedFrom);
+        _stage.Close();
+        Assert.Null(_stage.OpenedFrom);
+    }
+
     [Fact]
     public async Task The_screen_is_forgotten_with_the_board()
     {
@@ -921,6 +969,55 @@ public sealed class BoardStageTests : IDisposable
         _stage.KeepScreen();
         await Task.Delay(50);
         Assert.Empty(_ui.Get(() => _stage.Current.State.Blocks));
+    }
+
+    [Fact]
+    public async Task Two_minutes_after_closing_the_graphics_card_is_free()
+    {
+        await Open();
+        await Write(Note("One"));
+        _stage.Close();
+        await Gone();
+        Advance(119);
+        await Task.Delay(50);
+        Assert.Equal(0, _window.LetGoes);
+        Advance(2);
+        Eventually(() => _window.LetGoes == 1);
+
+        // Once is enough.
+        Advance(500);
+        await Task.Delay(50);
+        Assert.Equal(1, _window.LetGoes);
+
+        // Everything is there again, and goes again.
+        var frames = _window.Frames.Count;
+        await Open();
+        Assert.True(_window.Frames.Count > frames);
+        Assert.Single(_window.Shown!.Blocks);
+        _stage.Close();
+        await Gone();
+        Advance(121);
+        Eventually(() => _window.LetGoes == 2);
+    }
+
+    [Fact]
+    public async Task A_board_that_was_opened_again_keeps_its_graphics()
+    {
+        await Open();
+        _stage.Close();
+        await Gone();
+        Advance(100);
+        await Open();
+        Advance(300);
+        await Task.Delay(50);
+        Assert.Equal(0, _window.LetGoes);
+
+        // It counts from the last time it was closed.
+        _stage.Close();
+        await Gone();
+        Advance(100);
+        await Task.Delay(50);
+        Assert.Equal(0, _window.LetGoes);
     }
 
     [Fact]

@@ -61,6 +61,8 @@ internal sealed class StandInWindow : IBoardWindow, IBoardSurface
 
     public bool OwnsEscape { get; set; } = true;
 
+    public bool IsUnderOthers { get; set; }
+
     public bool IsComposing { get; set; }
 
     public int TimesInFront { get; private set; }
@@ -172,6 +174,11 @@ internal sealed class StandInWindow : IBoardWindow, IBoardSurface
     }
 
     public void Reset() => Resets++;
+
+    /// <summary>How often everything on the graphics card was let go of.</summary>
+    public int LetGoes { get; private set; }
+
+    public void LetGo() => LetGoes++;
 
     public void AskToClose() => CloseAsked?.Invoke();
 

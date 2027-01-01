@@ -121,8 +121,9 @@ public static class PageMaker
         }
 
         // A stroke beside the blocks can go over several pages. Each shows its part, as paper would that is glued together.
-        foreach (var area in board.Strokes.Where(s => s.Points.Count > 0).Select(s => AreaOf(s, 0, 0)))
+        foreach (var stroke in board.Strokes.Where(s => s.Points.Count > 0))
         {
+            var area = AreaOf(stroke, 0, 0);
             var (first, last) = IsNear(area) ? (0, 0) : (ColumnOf(area.X), ColumnOf(area.Right));
             for (var row = RowOf(area.Y); row <= RowOf(area.Bottom); row++)
             {
@@ -131,7 +132,11 @@ public static class PageMaker
                 {
                     var (from, to) = first == last ? (area.X, area.Right)
                         : (Math.Max(area.X, left + (column * page.Width)), Math.Min(area.Right, left + ((column + 1) * page.Width)));
-                    Grow((row, column), new(from, top, to - from, bottom - top), spare: 0);
+                    var part = new RectD(from, top, to - from, bottom - top);
+                    if (Crosses(stroke, part))
+                    {
+                        Grow((row, column), part, spare: 0);
+                    }
                 }
             }
         }
@@ -164,6 +169,34 @@ public static class PageMaker
         var half = stroke.Width;
         var (x, y) = (stroke.Points.Min(p => p.X) + left - half, stroke.Points.Min(p => p.Y) + top - half);
         return new(x, y, stroke.Points.Max(p => p.X) + left + half - x, stroke.Points.Max(p => p.Y) + top + half - y);
+    }
+
+    /// <summary>Whether any of the stroke is in there. A slanting one is not in every corner of the rectangle round it.</summary>
+    private static bool Crosses(PenStroke stroke, RectD area)
+    {
+        var (points, wide) = (stroke.Points, area.Inflate(stroke.Width));
+        return points.Count == 1 || Enumerable.Range(1, points.Count - 1).Any(i => Crosses(points[i - 1], points[i], wide));
+    }
+
+    /// <summary>Takes away what lies beyond each edge, and looks whether anything of the line is left.</summary>
+    private static bool Crosses(Pt from, Pt to, RectD area)
+    {
+        var (first, last) = (0.0, 1.0);
+        Cut(from.X, to.X - from.X, area.X, area.Right);
+        Cut(from.Y, to.Y - from.Y, area.Y, area.Bottom);
+        return first <= last;
+
+        void Cut(double start, double way, double least, double most)
+        {
+            if (way == 0)
+            {
+                last = start >= least && start <= most ? last : -1;
+                return;
+            }
+
+            var (one, other) = ((least - start) / way, (most - start) / way);
+            (first, last) = (Math.Max(first, Math.Min(one, other)), Math.Min(last, Math.Max(one, other)));
+        }
     }
 
     private static RectD Around(RectD one, RectD other)

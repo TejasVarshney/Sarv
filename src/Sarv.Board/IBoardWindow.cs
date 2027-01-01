@@ -39,6 +39,9 @@ internal interface IBoardWindow : IDisposable
     /// <summary>See <see cref="IBoardStage.OwnsEscape"/>. Any thread may ask.</summary>
     bool OwnsEscape { get; }
 
+    /// <summary>Whether a window of another program lies over any part of it. Any thread may ask.</summary>
+    bool IsUnderOthers { get; }
+
     /// <summary>See <see cref="IBoardStage.IsComposing"/>. Any thread may ask.</summary>
     bool IsComposing { get; }
 
@@ -107,6 +110,9 @@ internal interface IBoardSurface : IDisposable
 
     /// <summary>Lets go of everything on the graphics card. The next frame makes it anew.</summary>
     void Reset();
+
+    /// <summary>The same, and the window shows nothing any more. Only for a window that is hidden.</summary>
+    void LetGo();
 }
 
 /// <param name="Duration">How long the hand takes.</param>
