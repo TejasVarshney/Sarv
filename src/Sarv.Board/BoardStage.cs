@@ -39,6 +39,9 @@ public sealed partial class BoardStage : IBoardStage
 
     private readonly object _gate = new();
     private readonly List<Writing> _writing = [];
+
+    /// <summary>Pictures of the screen that the student wants, until they are made.</summary>
+    private readonly List<Keeping> _keeping = [];
     private BoardState _state;
     private Showing _showing;
     private MonitorInfo? _monitor;
@@ -239,18 +242,21 @@ public sealed partial class BoardStage : IBoardStage
 
     public void KeepScreen()
     {
-        ScreenPicture? from;
-        Guid board;
+        ScreenPicture from;
+        Keeping keeping;
         lock (_gate)
         {
-            (from, _from, board) = (_from, null, _state.Id);
+            if (_from is null)
+            {
+                return;
+            }
+
+            (from, _from, keeping) = (_from, null, new(_state.Id));
+            _keeping.Add(keeping);
         }
 
-        if (from is not null)
-        {
-            Tell();
-            _ = KeepAsync(from, board);
-        }
+        Tell();
+        _ = KeepAsync(from, keeping);
     }
 
     public Task WriteAsync(Guid answer, ScriptCommand command, CancellationToken ct)
@@ -692,17 +698,25 @@ public sealed partial class BoardStage : IBoardStage
     /// <summary>Puts another board in the place of this one.</summary>
     private void Show(Blackboard board)
     {
-        if (board.State.Id != _board.State.Id)
+        var left = _board;
+        if (board.State.Id != left.State.Id)
         {
             _searching.Cancel();
             _searching = new();
         }
 
-        _board.Changed -= OnBoardChanged;
+        left.Changed -= OnBoardChanged;
         _board = board;
         board.Changed += OnBoardChanged;
         View.StartAt(board.State.Page);
-        Publish(ForgetWritten);
+        Publish(() =>
+        {
+            ForgetWritten();
+            foreach (var keeping in _keeping.Where(k => k.Board == left.State.Id))
+            {
+                keeping.Left = left;
+            }
+        });
     }
 
     /// <summary>Names of blocks begin again on every board, so nothing may stay of the old one. Call it with the lock.</summary>
@@ -833,33 +847,23 @@ public sealed partial class BoardStage : IBoardStage
     }
 
     [SuppressMessage("Design", "CA1031", Justification = "Nobody waits for it, so it is written down.")]
-    private async Task KeepAsync(ScreenPicture from, Guid board)
+    private async Task KeepAsync(ScreenPicture from, Keeping keeping)
     {
         try
         {
             var png = await from.FullPng.ConfigureAwait(false);
-            OnUi(() =>
+            await OnUiAsync(() =>
             {
-                if (_board.State.Id != board)
-                {
-                    return;
-                }
-
-                string? added = null;
-                InOne(() =>
-                {
-                    var content = new Picture(Words.Screen, Words.Screen);
-                    added = _board.Add(default, Writer.Student, content).Id;
-                    _board.SetPicture(added, content, new(png, (int)from.Monitor.Bounds.Width, (int)from.Monitor.Bounds.Height, "", null));
-                }, () => _toShow = added);
-            });
+                Put(new(png, (int)from.Monitor.Bounds.Width, (int)from.Monitor.Bounds.Height, "", null), keeping);
+                return Task.CompletedTask;
+            }).ConfigureAwait(false);
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             Trace.TraceError($"The picture of the screen could not be kept: {e}");
             lock (_gate)
             {
-                if (_showing == Showing.Open && _state.Id == board)
+                if (_showing == Showing.Open && _state.Id == keeping.Board)
                 {
                     _from ??= from;
                 }
@@ -867,6 +871,59 @@ public sealed partial class BoardStage : IBoardStage
 
             Tell();
         }
+        finally
+        {
+            lock (_gate)
+            {
+                _keeping.Remove(keeping);
+            }
+
+            keeping.Done.TrySetResult();
+        }
+    }
+
+    /// <summary>By now another board may be in the place of the one that the student wanted it on.</summary>
+    private void Put(PictureData screen, Keeping keeping)
+    {
+        lock (_gate)
+        {
+            if (!_keeping.Contains(keeping))
+            {
+                // Everything was deleted meanwhile.
+                return;
+            }
+        }
+
+        if (_board.State.Id == keeping.Board)
+        {
+            string? added = null;
+            InOne(() => added = AddTo(_board), () => _toShow = added);
+        }
+        else if (keeping.Left is { } left)
+        {
+            AddTo(left);
+            Keeper?.Keep(left.State);
+            KeepNow();
+        }
+
+        string AddTo(Blackboard board)
+        {
+            var content = new Picture(Words.Screen, Words.Screen);
+            var block = board.Add(default, Writer.Student, content);
+            board.SetPicture(block.Id, content, screen);
+            return block.Id;
+        }
+    }
+
+    /// <summary>A picture of the screen that is on its way to a board.</summary>
+    private sealed class Keeping(Guid board)
+    {
+        public Guid Board => board;
+
+        /// <summary>That board, once it is not the one on the screen any more.</summary>
+        public Blackboard? Left { get; set; }
+
+        public TaskCompletionSource Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     /// <summary>A block that is being written.</summary>

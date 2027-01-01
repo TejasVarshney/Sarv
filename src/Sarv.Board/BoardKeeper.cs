@@ -24,6 +24,15 @@ public sealed partial class BoardKeeper
     /// <summary>From the last change until it is written. The teacher often writes several blocks in a row.</summary>
     private static readonly TimeSpan Pause = TimeSpan.FromSeconds(2);
 
+    /// <summary>From the first change that is not written yet. Or an answer without a pause would be written at its end.</summary>
+    private static readonly TimeSpan Longest = TimeSpan.FromSeconds(10);
+
+    /// <summary>For files that another program holds, such as a virus scanner. All boards together get no more.</summary>
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(1), PatienceAtTheEnd = TimeSpan.FromSeconds(0.3);
+
+    /// <summary>A disk that does not answer must not keep everything else from being deleted.</summary>
+    private static readonly TimeSpan ForgettingLimit = TimeSpan.FromSeconds(5);
+
     private readonly string _folder;
     private readonly TimeProvider _time;
     private readonly Func<string, Stream> _create;
@@ -36,6 +45,9 @@ public sealed partial class BoardKeeper
     /// <summary>For everything on the disk, so that only one file is written at a time, and none that is being read. Take it first.</summary>
     private readonly Lock _disk = new();
     private readonly HashSet<string> _damaged = [];
+
+    /// <summary>The files are being deleted.</summary>
+    private volatile bool _isHeld;
     private bool _isTidy;
     private bool _isTold;
 
@@ -49,7 +61,7 @@ public sealed partial class BoardKeeper
     internal BoardKeeper(string folder, TimeProvider time, Func<string, Stream> create)
     {
         (_folder, _time, _create) = (folder, time, create);
-        _alarm = time.CreateTimer(_ => WriteUnsaved(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        _alarm = time.CreateTimer(_ => WriteUnsaved(Patience), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }
 
     /// <summary>
@@ -63,12 +75,15 @@ public sealed partial class BoardKeeper
     /// <summary>Where the saved drawings are, which the list has too. Null for none.</summary>
     public string? Drawings { get; init; }
 
+    /// <summary>Lets time pass. Only tests do that in another way.</summary>
+    internal Action<TimeSpan> Wait { get; init; } = Thread.Sleep;
+
     /// <summary>Gives the picture of a saved page with its drawings on it. The pen for those belongs to the screen.</summary>
     public Func<SavedPage, byte[]> Draw { get; init; } = page => page.Png;
 
     /// <summary>
-    /// Call it after every change, in order. Two seconds after the last one the board is written. One that never had
-    /// anything on it is not kept.
+    /// Call it after every change, in order. Two seconds after the last one the board is written, and ten after the first at
+    /// the latest. One that never had anything on it is not kept.
     /// </summary>
     public void Keep(BoardState board)
     {
@@ -91,33 +106,57 @@ public sealed partial class BoardKeeper
 
             kept.See(board);
             kept.Unsaved = board;
-            _alarm.Change(Pause, Timeout.InfiniteTimeSpan);
+            kept.Since ??= Now;
+            var left = _boards.Values.Min(b => b.Since)!.Value + Longest - Now;
+            _alarm.Change(left > Pause ? Pause : left > TimeSpan.Zero ? left : TimeSpan.Zero, Timeout.InfiniteTimeSpan);
         }
     }
 
     /// <summary>Writes at once what is not written yet. It never fails: see <see cref="Failed"/>.</summary>
-    public Task FlushAsync() => Task.Run(WriteUnsaved);
+    /// <param name="isQuitting">There is less time for a file that another program holds.</param>
+    public Task FlushAsync(bool isQuitting = false) => Task.Run(() => WriteUnsaved(isQuitting ? PatienceAtTheEnd : Patience));
 
     /// <summary>
-    /// For when the student deletes everything: no board of until now is written any more, whoever still changes it. Ends
-    /// when the disk is left alone.
+    /// For when the student deletes everything: no board of until now is written any more, whoever still changes it. That
+    /// goes too for one that is opened or begun while the files are being deleted.
     /// </summary>
-    public Task ForgetAsync()
+    /// <param name="delete">Deletes the files. It runs where this was called from, when the disk is left alone.</param>
+    public async Task ForgetAsync(Action delete)
+    {
+        _isHeld = true;
+        try
+        {
+            ForgetAll();
+            try
+            {
+                await Task.Run(() =>
+                {
+                    lock (_disk)
+                    {
+                    }
+                }).WaitAsync(ForgettingLimit, _time);
+            }
+            catch (TimeoutException)
+            {
+                // What is still being written sees at its end that nobody wants it.
+            }
+
+            delete();
+        }
+        finally
+        {
+            ForgetAll();
+            _isHeld = false;
+        }
+    }
+
+    /// <summary>Whether this is the board as it is now. Else it has changed since it was opened.</summary>
+    internal bool IsNewest(BoardState board)
     {
         lock (_gate)
         {
-            foreach (var kept in _boards.Values)
-            {
-                (kept.IsForgotten, kept.Unsaved) = (true, null);
-            }
+            return !_boards.TryGetValue(board.Id, out var kept) || kept.IsForgotten || kept.HasSeen(board);
         }
-
-        return Task.Run(() =>
-        {
-            lock (_disk)
-            {
-            }
-        });
     }
 
     /// <summary>The file of a board, or null when it has none yet.</summary>
@@ -144,7 +183,10 @@ public sealed partial class BoardKeeper
         }
     }
 
-    /// <summary>Gives a board as it was left. Of a saved drawing it makes a new one, with a picture for each page.</summary>
+    /// <summary>
+    /// Gives a board as it was left. Of a saved drawing it makes a new one, with a picture for each page. When something in
+    /// the file cannot be read, it is a copy, and the file stays as it is: the next change would write it without that.
+    /// </summary>
     /// <param name="page">The size of a page of that new one.</param>
     /// <exception cref="NotSupportedException">The file was made by another version.</exception>
     /// <exception cref="InvalidDataException">The file is damaged, or not one of ours.</exception>
@@ -152,6 +194,7 @@ public sealed partial class BoardKeeper
     {
         lock (_disk)
         {
+            Tidy();
             if (IsDrawing(path))
             {
                 return Seen(FromDrawing(path, page ?? new(1536, 960)), null);
@@ -170,12 +213,15 @@ public sealed partial class BoardKeeper
             var board = BoardFile.Read(file, out var skipped);
             if (skipped.Count > 0)
             {
-                Trace.TraceWarning($"Left out of a saved board: {skipped.Count} blocks");
+                Trace.TraceWarning($"Left out of the copy of a saved board: {skipped.Count} blocks");
+                return Seen(board with { Id = Guid.NewGuid() }, null);
             }
 
             return Seen(board, path);
         }
     }
+
+    private TimeSpan Now => _time.GetElapsedTime(0);
 
     private static FileStream Read(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
 
@@ -253,11 +299,16 @@ public sealed partial class BoardKeeper
     }
 
     [SuppressMessage("Design", "CA1031", Justification = "Whatever went wrong, the student is told, the teacher goes on, and it is tried again.")]
-    private void WriteUnsaved()
+    private void WriteUnsaved(TimeSpan patience)
     {
         string? problem = null;
         lock (_disk)
         {
+            if (_isHeld)
+            {
+                return;
+            }
+
             Tidy();
             List<Kept> all;
             lock (_gate)
@@ -276,7 +327,7 @@ public sealed partial class BoardKeeper
 
                 try
                 {
-                    Write(kept, board);
+                    Write(kept, board, ref patience);
                     hasWritten = true;
                     lock (_gate)
                     {
@@ -287,6 +338,12 @@ public sealed partial class BoardKeeper
                 {
                     Trace.TraceWarning($"A board could not be written: {e}");
                     problem = FullDisk.IsWhy(e) ? Words.NotKeptDiskFull : Words.NotKept;
+                }
+
+                lock (_gate)
+                {
+                    // What came meanwhile has its time from here on. What failed waits for the next change.
+                    kept.Since = kept.Unsaved is null || ReferenceEquals(kept.Unsaved, board) ? null : Now;
                 }
             }
 
@@ -303,7 +360,7 @@ public sealed partial class BoardKeeper
     /// To a file beside the old one, which takes its place when all of it is on the disk. So whatever goes wrong, the last
     /// good one is there.
     /// </summary>
-    private void Write(Kept kept, BoardState board)
+    private void Write(Kept kept, BoardState board, ref TimeSpan patience)
     {
         Directory.CreateDirectory(_folder);
         var path = kept.Path ?? FreePath(board);
@@ -313,26 +370,59 @@ public sealed partial class BoardKeeper
             kept.Path = path;
         }
 
-        var unfinished = path + Unfinished;
-        try
+        var beside = path + Unfinished;
+        if (!ReferenceEquals(kept.Finished, board) || !File.Exists(beside))
         {
-            using (var to = _create(unfinished))
+            kept.Finished = null;
+            try
             {
+                using var to = _create(beside);
                 BoardFile.Write(to, board);
                 if (to is FileStream file)
                 {
                     file.Flush(flushToDisk: true);
                 }
             }
-
-            if (!kept.IsForgotten)
+            catch
             {
-                File.Move(unfinished, path, overwrite: true);
+                Remove(beside);
+                throw;
             }
+
+            kept.Finished = board;
         }
-        finally
+
+        if (kept.IsForgotten)
         {
-            Remove(unfinished);
+            Remove(beside);
+        }
+        else
+        {
+            Replace(path, beside, ref patience);
+        }
+
+        kept.Finished = null;
+    }
+
+    /// <summary>
+    /// Virus scanners and programs that copy files to a cloud look at every new file, and hold it for a moment. When this
+    /// fails, the finished file stays beside the old one: for the next try, or for the next run.
+    /// </summary>
+    private void Replace(string path, string finished, ref TimeSpan patience)
+    {
+        for (var pause = TimeSpan.FromMilliseconds(50); ; pause *= 2)
+        {
+            try
+            {
+                File.Move(finished, path, overwrite: true);
+                return;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException && patience > TimeSpan.Zero)
+            {
+                pause = pause < patience ? pause : patience;
+                patience -= pause;
+                Wait(pause);
+            }
         }
     }
 
@@ -368,15 +458,61 @@ public sealed partial class BoardKeeper
     [GeneratedRegex(@"^(con|prn|aux|nul|com[\d¹²³]|lpt[\d¹²³])\s*(\.|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Device();
 
-    /// <summary>Once in every run: removes what was being written when the PC went off. Call it with the disk.</summary>
+    /// <summary>
+    /// Once in every run: removes what was being written when the PC went off. What was finished, and only waited for the
+    /// old file to be free, takes its place now. Call it with the disk.
+    /// </summary>
     private void Tidy()
     {
-        if (!_isTidy)
+        if (_isTidy)
         {
-            _isTidy = true;
-            foreach (var file in Files(_folder, BoardFile.Extension + Unfinished))
+            return;
+        }
+
+        _isTidy = true;
+        foreach (var file in Files(_folder, BoardFile.Extension + Unfinished))
+        {
+            var path = file.FullName[..^Unfinished.Length];
+            try
+            {
+                using (var from = Read(file.FullName))
+                {
+                    // The end of a zip says what is in it, so half a file is no board.
+                    BoardFile.ReadHead(from);
+                }
+
+                if (File.GetLastWriteTimeUtc(path) <= file.LastWriteTimeUtc)
+                {
+                    File.Move(file.FullName, path, overwrite: true);
+                }
+                else
+                {
+                    Remove(file.FullName);
+                }
+            }
+            catch (InvalidDataException)
             {
                 Remove(file.FullName);
+            }
+            catch (NotSupportedException)
+            {
+                // Another version of Sarv finished it, and will put it in its place.
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // It is still held. The next use of the disk tries it again.
+                _isTidy = false;
+            }
+        }
+    }
+
+    private void ForgetAll()
+    {
+        lock (_gate)
+        {
+            foreach (var kept in _boards.Values)
+            {
+                (kept.IsForgotten, kept.Unsaved, kept.Since) = (true, null, null);
             }
         }
     }
@@ -393,7 +529,7 @@ public sealed partial class BoardKeeper
         }
     }
 
-    /// <summary>What is known of a board. It is changed only with the gate.</summary>
+    /// <summary>What is known of a board. Where nothing else is said, it is changed only with the gate.</summary>
     private sealed class Kept
     {
         private readonly WeakReference<BoardState?> _seen = new(null);
@@ -403,6 +539,12 @@ public sealed partial class BoardKeeper
 
         /// <summary>The newest state, while it is not on the disk.</summary>
         public volatile BoardState? Unsaved;
+
+        /// <summary>When the first change came that nobody has tried to write yet.</summary>
+        public TimeSpan? Since { get; set; }
+
+        /// <summary>The state that is whole in the file beside its own, and only has to take its place. Used with the disk.</summary>
+        public BoardState? Finished { get; set; }
 
         public volatile bool IsForgotten;
 

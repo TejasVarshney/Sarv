@@ -68,7 +68,7 @@ internal sealed class TestWhole
         _app = new(made with
         {
             Tutor = _tutor, Speaker = new WatchedSpeaker(made.Speaker, _times), GetBoardReady = stage.GetReadyAsync,
-            ShowBoards = stage.OpenListAsync, KeepBoards = keeper.FlushAsync, ForgetBoards = keeper.ForgetAsync,
+            ShowBoards = stage.OpenListAsync, KeepBoards = stage.SaveAsync, ForgetBoards = stage.ForgetAsync,
             Screen = png is null ? made.Screen : new OnePicture(File.ReadAllBytes(png), beside),
         }, folders, Log(folders), new RealDesktop());
         keeper.Failed += _app.SayBoardIsNotKept;

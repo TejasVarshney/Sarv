@@ -119,9 +119,36 @@ public class BlackboardTests
         Assert.Equal("For the test on Friday", board.State.Title);
         Assert.False(board.Undo());
 
-        // As from a file.
-        _board.Add(Answer, Writer.Teacher, Heading("Another"));
-        Assert.Equal("Cells", _board.State.Title);
+        // Also when it comes back from its file.
+        Assert.True(board.State.IsTitleGiven);
+        var again = new Blackboard(board.State);
+        again.Add(Answer, Writer.Teacher, Heading("The nucleus"));
+        Assert.Equal(("For the test on Friday", true), (again.State.Title, again.State.IsTitleGiven));
+    }
+
+    [Fact]
+    public void A_board_from_a_file_goes_on_following_its_heading()
+    {
+        var board = New("");
+        var heading = board.Add(Answer, Writer.Teacher, Heading("Cells"));
+        var again = new Blackboard(board.State);
+        Assert.Same(board.State, again.State);
+        again.Replace(heading.Id, Heading("The parts of a cell"));
+        Assert.Equal(("The parts of a cell", false), (again.State.Title, again.State.IsTitleGiven));
+
+        // The same words, but now the student wants them.
+        Assert.True(again.Rename("The parts of a cell"));
+        again.Undo();
+        again.Replace(heading.Id, Heading("Cells"));
+        Assert.Equal(("The parts of a cell", true), (again.State.Title, again.State.IsTitleGiven));
+    }
+
+    /// <summary>Or every look at it would write its file anew.</summary>
+    [Fact]
+    public void Opening_alone_changes_no_title()
+    {
+        var old = new BoardState(Guid.NewGuid(), "From long ago", DateTimeOffset.UnixEpoch, new(1512, 960), [], [], []);
+        Assert.Same(old, new Blackboard(old).State);
     }
 
     [Fact]

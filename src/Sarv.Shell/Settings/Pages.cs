@@ -153,12 +153,23 @@ internal sealed class Pages(SettingsLogic settings, Parts parts)
     public async Task DeleteAsync(bool drawingsToo)
     {
         await LetGo(drawingsToo);
-        var left = settings.DeleteEverything(drawingsToo);
+        IReadOnlyList<string> left = [];
+        if (drawingsToo)
+        {
+            await parts.ForgetBoards(Delete);
+        }
+        else
+        {
+            Delete();
+        }
+
         Emptied?.Invoke(left.Count == 0);
         if (left.Count > 0)
         {
             Tell(Texts.Get(Text.NotDeleted, string.Join(", ", left)));
         }
+
+        void Delete() => left = settings.DeleteEverything(drawingsToo);
     }
 
     /// <summary>Which speech model, and getting it.</summary>

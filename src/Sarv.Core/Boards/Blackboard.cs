@@ -39,7 +39,11 @@ public sealed record TalkLine(bool IsStudent, string Text);
 /// <param name="Talk">What was said while it was open.</param>
 public sealed record BoardState(
     Guid Id, string Title, DateTimeOffset Made, SizeD Page,
-    IReadOnlyList<BoardBlock> Blocks, IReadOnlyList<PenStroke> Strokes, IReadOnlyList<TalkLine> Talk);
+    IReadOnlyList<BoardBlock> Blocks, IReadOnlyList<PenStroke> Strokes, IReadOnlyList<TalkLine> Talk)
+{
+    /// <summary>The student gave the title. Else it follows what is on the board.</summary>
+    public bool IsTitleGiven { get; init; }
+}
 
 /// <summary>
 /// What is on a board, and the way back. Use it from one thread. The state is replaced rather than changed, so one taken
@@ -49,8 +53,8 @@ public sealed class Blackboard(BoardState state)
 {
     private const int LongestTitle = 60;
 
-    /// <summary>The title that the student or a file gave. Null while it follows what is on the board.</summary>
-    private string? _given = state.Title.Length > 0 ? state.Title : null;
+    /// <summary>The title that the student gave. Null while it follows what is on the board.</summary>
+    private string? _given = state.IsTitleGiven ? state.Title : null;
 
     // The states before each step of the student or the AI, newest last.
     private readonly List<BoardState> _before = [];
@@ -58,7 +62,8 @@ public sealed class Blackboard(BoardState state)
 
     public event Action? Changed;
 
-    public BoardState State { get; private set; } = Titled(state, state.Title.Length > 0 ? state.Title : null);
+    /// <summary>At first as it was given, also its title. Only a change makes it another one.</summary>
+    public BoardState State { get; private set; } = state.Title.Length > 0 ? state : Titled(state, null);
 
     /// <summary>Whether this command is something to put on a board.</summary>
     public static bool IsBlock(ScriptCommand content) =>
@@ -169,7 +174,7 @@ public sealed class Blackboard(BoardState state)
         var title = given ?? Shortened(
             board.Blocks.Select(b => b.Content).OfType<BoardText>().FirstOrDefault(t => t.Kind == BoardTextKind.Heading)?.Text
             ?? board.Talk.FirstOrDefault(t => t.IsStudent)?.Text ?? "");
-        return title == board.Title ? board : board with { Title = title };
+        return (title, given is not null) == (board.Title, board.IsTitleGiven) ? board : board with { Title = title, IsTitleGiven = given is not null };
     }
 
     /// <summary>In one line, and with whole words if it has any. Hindi letters of several signs stay whole.</summary>

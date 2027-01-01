@@ -22,6 +22,10 @@ public sealed class BoardKeeperTests : IDisposable
     private Func<string, Stream> _create = File.Create;
     private int _writes;
 
+    /// <summary>What happens while the keeper waits for a file, and how long it waited.</summary>
+    private Action _meanwhile = () => { };
+    private TimeSpan _waited;
+
     public BoardKeeperTests()
     {
         _folder = Path.Combine(_root, "Boards");
@@ -305,7 +309,7 @@ public sealed class BoardKeeperTests : IDisposable
         var board = New();
         board.Add(default, Writer.Teacher, Heading("Cells"));
         _keeper.Keep(board.State);
-        await _keeper.ForgetAsync();
+        await _keeper.ForgetAsync(() => { });
         Advance(10);
 
         // The board may still be on its way out.
@@ -334,15 +338,191 @@ public sealed class BoardKeeperTests : IDisposable
         _keeper.Keep(With("Cells"));
         var writing = _keeper.FlushAsync();
         Assert.True(isWriting.Wait(Long));
-        var forgetting = _keeper.ForgetAsync();
+        var isDeleted = false;
+        var forgetting = _keeper.ForgetAsync(() => isDeleted = true);
         await Task.Delay(50);
-        Assert.False(forgetting.IsCompleted);
+        Assert.False(forgetting.IsCompleted || isDeleted);
         goOn.Set();
         await forgetting.WaitAsync(Long);
         await writing.WaitAsync(Long);
+        Assert.True(isDeleted);
 
         // Nobody wants it any more.
         Assert.Empty(Files());
+    }
+
+    /// <summary>The student opens one, or begins one, just before the files go.</summary>
+    [Fact]
+    public async Task Nothing_of_a_deleted_board_comes_back()
+    {
+        _keeper.Keep(With("Cells"));
+        await _keeper.FlushAsync();
+        var (opened, begun) = (New(), New());
+        await _keeper.ForgetAsync(() =>
+        {
+            opened = new(_keeper.Open(FileOf("Cells")));
+            begun.Add(default, Writer.Teacher, Heading("Atoms"));
+            _keeper.Keep(begun.State);
+            _keeper.FlushAsync().Wait(Long);
+            Advance(20);
+            foreach (var file in Files())
+            {
+                File.Delete(Path.Combine(_folder, file));
+            }
+        });
+        foreach (var board in new[] { opened, begun })
+        {
+            board.Add(default, Writer.Student, Note("More"));
+            _keeper.Keep(board.State);
+        }
+
+        Advance(20);
+        await _keeper.FlushAsync();
+        Assert.Empty(Files());
+        Assert.Equal(1, _writes);
+
+        // The next one is kept as ever.
+        _keeper.Keep(With("Waves"));
+        Advance(2);
+        Assert.Equal(["Waves.sarvboard"], Files());
+    }
+
+    /// <summary>Two blocks, of which another version of the app wrote one.</summary>
+    [Fact]
+    public async Task What_cannot_be_read_whole_is_opened_as_a_copy()
+    {
+        var board = New();
+        board.Add(default, Writer.Teacher, Heading("Cells"));
+        Directory.CreateDirectory(_folder);
+        using (var to = File.Create(FileOf("Cells")))
+        {
+            BoardFile.Write(to, board.State with { Blocks = [.. board.State.Blocks, new("b2", default, Writer.Teacher, Note(""))] });
+        }
+
+        var before = File.ReadAllBytes(FileOf("Cells"));
+        var copy = new Blackboard(_keeper.Open(FileOf("Cells")));
+        Assert.NotEqual(board.State.Id, copy.State.Id);
+        _keeper.Keep(copy.State);
+        await _keeper.FlushAsync();
+        Assert.Equal(["Cells.sarvboard"], Files());
+
+        copy.Add(default, Writer.Student, Note("More"));
+        _keeper.Keep(copy.State);
+        await _keeper.FlushAsync();
+        Assert.Equal(["Cells (2).sarvboard", "Cells.sarvboard"], Files());
+        Assert.Equal(before, File.ReadAllBytes(FileOf("Cells")));
+        Assert.Equal(2, Read("Cells (2).sarvboard").Blocks.Count);
+    }
+
+    [Fact]
+    public void Changes_that_go_on_are_written_after_ten_seconds()
+    {
+        var board = New();
+        for (var i = 0; i < 10; i++)
+        {
+            board.Add(default, Writer.Teacher, Note($"{i}"));
+            _keeper.Keep(board.State);
+            Assert.Empty(Files());
+            Advance(1);
+        }
+
+        Assert.Equal(10, Read(Assert.Single(Files())).Blocks.Count);
+
+        // And ten seconds again from the next one on.
+        for (var i = 0; i < 9; i++)
+        {
+            Advance(1);
+            board.Add(default, Writer.Teacher, Note($"{i}"));
+            _keeper.Keep(board.State);
+        }
+
+        Assert.Equal(1, _writes);
+        Advance(2);
+        Assert.Equal(2, _writes);
+    }
+
+    [Fact]
+    public void After_a_failure_a_change_waits_again()
+    {
+        _create = path => new FullDisk(path, 0);
+        var board = New();
+        board.Add(default, Writer.Teacher, Heading("Cells"));
+        _keeper.Keep(board.State);
+        Advance(30);
+        Assert.Equal(1, _writes);
+        board.Add(default, Writer.Teacher, Note("More"));
+        _keeper.Keep(board.State);
+        Advance(1.9);
+        Assert.Equal(1, _writes);
+        Advance(0.1);
+        Assert.Equal(2, _writes);
+    }
+
+    [Fact]
+    public async Task A_file_that_is_held_for_a_moment_is_no_failure()
+    {
+        var board = await Kept("Cells");
+        var held = Held("Cells");
+        var waits = 0;
+        _meanwhile = () =>
+        {
+            if (++waits == 3)
+            {
+                held.Dispose();
+            }
+        };
+        board.Add(default, Writer.Teacher, Note("More"));
+        _keeper.Keep(board.State);
+        await _keeper.FlushAsync();
+        Assert.Equal(3, waits);
+        Assert.Empty(_told);
+        Assert.Equal(["Cells.sarvboard"], Files());
+        Assert.Equal(2, Read("Cells.sarvboard").Blocks.Count);
+    }
+
+    [Theory]
+    [InlineData(false, 0.8, 1.2)]
+    [InlineData(true, 0.1, 0.4)]
+    public async Task A_file_that_stays_held_is_tried_again_later(bool isQuitting, double shortest, double longest)
+    {
+        var board = await Kept("Cells");
+        using (Held("Cells"))
+        {
+            board.Add(default, Writer.Teacher, Note("More"));
+            _keeper.Keep(board.State);
+            await _keeper.FlushAsync(isQuitting);
+            Assert.InRange(_waited.TotalSeconds, shortest, longest);
+            Assert.Equal(["Not kept"], _told);
+            Assert.Single(Read("Cells.sarvboard").Blocks);
+        }
+
+        // The finished file only has to take its place.
+        Assert.Equal(2, _writes);
+        await _keeper.FlushAsync();
+        Assert.Equal(2, _writes);
+        Assert.Equal(["Cells.sarvboard"], Files());
+        Assert.Equal(2, Read("Cells.sarvboard").Blocks.Count);
+    }
+
+    /// <summary>Sarv ended while the file was held, so the newest is only in the file beside it.</summary>
+    [Fact]
+    public async Task A_finished_file_takes_its_place_in_the_next_run()
+    {
+        var board = await Kept("Cells");
+        var later = Another();
+        using (Held("Cells"))
+        {
+            board.Add(default, Writer.Teacher, Note("More"));
+            _keeper.Keep(board.State);
+            await _keeper.FlushAsync(isQuitting: true);
+
+            // It is still held, and must not be taken for a leftover.
+            Assert.Single(later.List());
+            Assert.Equal(["Cells.sarvboard", "Cells.sarvboard.part"], Files());
+        }
+
+        Assert.Equal(2, later.Open(FileOf("Cells")).Blocks.Count);
+        Assert.Equal(["Cells.sarvboard"], Files());
     }
 
     [Fact]
@@ -416,7 +596,16 @@ public sealed class BoardKeeperTests : IDisposable
     {
         _writes++;
         return _create(path);
-    }) { Words = SomeWords.All, Drawings = _root, Draw = page => [.. page.Png, (byte)page.Commands.Count] };
+    }) { Words = SomeWords.All, Drawings = _root, Wait = Wait, Draw = page => [.. page.Png, (byte)page.Commands.Count] };
+
+    private void Wait(TimeSpan time)
+    {
+        _waited += time;
+        _meanwhile();
+    }
+
+    /// <summary>As a virus scanner or a sync program holds it.</summary>
+    private FileStream Held(string title) => new(FileOf(title), FileMode.Open, FileAccess.Read, FileShare.Read);
 
     private Blackboard New() => new(new(Guid.NewGuid(), "", _time.GetUtcNow(), new(1536, 960), [], [], []));
 
@@ -425,6 +614,15 @@ public sealed class BoardKeeperTests : IDisposable
         var board = New();
         board.Add(default, Writer.Teacher, Heading(heading));
         return board.State;
+    }
+
+    private async Task<Blackboard> Kept(string heading)
+    {
+        var board = New();
+        board.Add(default, Writer.Teacher, Heading(heading));
+        _keeper.Keep(board.State);
+        await _keeper.FlushAsync();
+        return board;
     }
 
     private void Advance(double seconds) => _time.Advance(TimeSpan.FromSeconds(seconds));

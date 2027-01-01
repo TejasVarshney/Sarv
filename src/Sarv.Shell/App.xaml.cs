@@ -83,7 +83,7 @@ public partial class App : Application
             };
             var parts = Parts.Real(folders, settings, board) with
             {
-                GetBoardReady = board.GetReadyAsync, ShowBoards = board.OpenListAsync, KeepBoards = keeper.FlushAsync, ForgetBoards = keeper.ForgetAsync,
+                GetBoardReady = board.GetReadyAsync, ShowBoards = board.OpenListAsync, KeepBoards = board.SaveAsync, ForgetBoards = board.ForgetAsync,
             };
             app = new(parts, folders, log, new RealDesktop());
             keeper.Failed += app.SayBoardIsNotKept;

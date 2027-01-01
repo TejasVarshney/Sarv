@@ -17,6 +17,9 @@ public static class BoardFile
     private const int Version = 1;
     private const string Description = "board.json";
 
+    /// <summary>Older files do not have it, and in those nobody gave one.</summary>
+    private const string GivenTitle = "titleGiven";
+
     public static void Write(Stream to, BoardState board)
     {
         using var zip = new ZipArchive(to, ZipArchiveMode.Create, leaveOpen: true);
@@ -27,6 +30,11 @@ public static class BoardFile
             json.WriteNumber("version", Version);
             json.WriteString("id", board.Id);
             json.WriteString("title", board.Title);
+            if (board.IsTitleGiven)
+            {
+                json.WriteBoolean(GivenTitle, true);
+            }
+
             json.WriteString("made", board.Made);
             ScriptWriter.Numbers(json, "page", board.Page.Width, board.Page.Height);
             json.WriteStartArray("blocks");
@@ -87,7 +95,10 @@ public static class BoardFile
             return new(
                 root.GetProperty("id").GetGuid(), Text(root, "title"), root.GetProperty("made").GetDateTimeOffset(), new(page.X, page.Y),
                 blocks, ReadStrokes(root),
-                [.. root.GetProperty("talk").EnumerateArray().Select(l => new TalkLine(ReadWriter(l) == Writer.Student, Text(l, "text")))]);
+                [.. root.GetProperty("talk").EnumerateArray().Select(l => new TalkLine(ReadWriter(l) == Writer.Student, Text(l, "text")))])
+            {
+                IsTitleGiven = root.TryGetProperty(GivenTitle, out var given) && given.GetBoolean(),
+            };
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or FormatException or InvalidOperationException)
         {

@@ -37,11 +37,15 @@ internal sealed record Parts(
     /// <summary>Opens the blackboard with the list of boards on it.</summary>
     public Func<MonitorInfo, CancellationToken, Task> ShowBoards { get; init; } = (_, _) => Task.CompletedTask;
 
-    /// <summary>Writes at once what of the boards is not on the disk yet.</summary>
-    public Func<Task> KeepBoards { get; init; } = () => Task.CompletedTask;
+    /// <summary>Writes at once what of the boards is not on the disk yet. With true, Sarv quits and has little time.</summary>
+    public Func<bool, Task> KeepBoards { get; init; } = _ => Task.CompletedTask;
 
-    /// <summary>From its end on, nothing is written of the boards of until now.</summary>
-    public Func<Task> ForgetBoards { get; init; } = () => Task.CompletedTask;
+    /// <summary>Runs what deletes the boards, and from then on nothing is written of those of until now.</summary>
+    public Func<Action, Task> ForgetBoards { get; init; } = delete =>
+    {
+        delete();
+        return Task.CompletedTask;
+    };
 
     /// <summary>
     /// The parts that students get. The key is paused at first, so that nothing starts before the island is there. No agent

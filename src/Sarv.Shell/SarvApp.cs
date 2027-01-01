@@ -159,7 +159,7 @@ internal sealed class SarvApp
 
         // Saving takes pictures of the screen, so the parts must still be there. The board changes no more after this.
         await Finish(_teacher.LetGoAsync, ForgettingLimit);
-        await Finish(() => Task.WhenAll(_saving, _parts.KeepBoards()), SavingLimit);
+        await Finish(() => Task.WhenAll(_saving, _parts.KeepBoards(true)), SavingLimit);
         await Finish(async () =>
         {
             await _teacher.DisposeAsync();
@@ -227,7 +227,7 @@ internal sealed class SarvApp
                 _log.Note(LogNote.BoardIsReady);
 
                 // There is nothing to keep yet. This removes what was being written when the PC went off.
-                await _parts.KeepBoards();
+                await _parts.KeepBoards(false);
             }
         }
         catch (Exception e) when (e is not OutOfMemoryException)
@@ -295,17 +295,23 @@ internal sealed class SarvApp
         }
     }
 
-    /// <param name="savedToo">The saved drawings and boards are to go as well.</param>
+    /// <param name="savedToo">The saved drawings and boards are to go as well, so nothing more is saved.</param>
     private async Task LetGoAsync(bool savedToo)
     {
         await Finish(_teacher.LetGoAsync, ForgettingLimit);
         await Finish(() => _saving, SavingLimit);
-        await Finish(savedToo ? _parts.ForgetBoards : _parts.KeepBoards, SavingLimit);
         await Finish(() => _parts.Speech.StopAsync(), ForgettingLimit);
 
         // Without an answer in time, the tutor forgets everything before it sends anything again.
         using var limit = new CancellationTokenSource(ForgettingLimit);
         await Finish(() => _parts.Forget(limit.Token), ForgettingLimit);
+
+        // All this took some seconds, in which the student may have opened a board again.
+        await Finish(_teacher.LetGoAsync, ForgettingLimit);
+        if (!savedToo)
+        {
+            await Finish(() => _parts.KeepBoards(false), SavingLimit);
+        }
     }
 
     private void Do(IslandAction action)

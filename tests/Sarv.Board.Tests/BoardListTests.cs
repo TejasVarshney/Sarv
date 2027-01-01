@@ -398,12 +398,114 @@ public sealed class BoardListTests : IDisposable
         Eventually(() => _stage.Sight.Blocks.Count == 15 && _stage.View.Camera.Y == 960);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_screen_goes_to_its_board_although_that_has_left(bool isCleared)
+    {
+        await Keep("Atoms");
+        var png = new TaskCompletionSource<byte[]>();
+        await _stage.OpenAsync(Screen, Seen(png.Task), default).WaitAsync(Long);
+        Do(board => board.Add(default, Writer.Teacher, Heading("Cells")));
+        _stage.KeepScreen();
+        if (isCleared)
+        {
+            _stage.StartNew();
+            Eventually(() => _stage.Sight.Blocks.Count == 0);
+        }
+        else
+        {
+            await Choose("Atoms");
+            Eventually(() => _stage.Sight.Title == "Atoms");
+        }
+
+        var blocks = _stage.Sight.Blocks.Count;
+        png.SetResult([1, 2, 3]);
+        await _stage.SaveAsync(false).WaitAsync(Long);
+        Assert.Equal([1, 2, 3], Read("Cells").Blocks[1].Picture?.Png);
+        Assert.Equal(blocks, _stage.Sight.Blocks.Count);
+        Assert.Single(Read("Atoms").Blocks);
+    }
+
+    [Fact]
+    public async Task Quitting_waits_for_a_screen_that_is_on_its_way()
+    {
+        var png = new TaskCompletionSource<byte[]>();
+        await _stage.OpenAsync(Screen, Seen(png.Task), default).WaitAsync(Long);
+        _stage.KeepScreen();
+
+        // As the teacher does when Sarv quits.
+        _stage.StartNew();
+        _stage.Close();
+        var saving = _stage.SaveAsync(true);
+        await Task.Delay(50);
+        Assert.False(saving.IsCompleted);
+        png.SetResult([1, 2, 3]);
+        await saving.WaitAsync(Long);
+        Assert.Equal([1, 2, 3], Assert.Single(Read("Board of 1 January 2027").Blocks).Picture?.Png);
+    }
+
+    /// <summary>But not for ever: everything else is to be saved too.</summary>
+    [Fact]
+    public async Task A_screen_that_never_comes_does_not_hold_up_the_others()
+    {
+        await _stage.OpenAsync(Screen, Seen(new TaskCompletionSource<byte[]>().Task), default).WaitAsync(Long);
+        Do(board => board.Add(default, Writer.Teacher, Heading("Cells")));
+        _stage.KeepScreen();
+        var saving = _stage.SaveAsync(true);
+        for (var i = 0; i < 100 && !saving.IsCompleted; i++)
+        {
+            _time.Advance(TimeSpan.FromSeconds(0.1));
+            await Task.Delay(10);
+        }
+
+        Assert.True(saving.IsCompleted);
+        Assert.Single(Read("Cells").Blocks);
+    }
+
+    /// <summary>Its file was read already when the picture came.</summary>
+    [Fact]
+    public async Task A_screen_is_there_when_its_board_comes_back()
+    {
+        await Keep("Atoms");
+        var png = new TaskCompletionSource<byte[]>();
+        await _stage.OpenAsync(Screen, Seen(png.Task), default).WaitAsync(Long);
+        Do(board => board.Add(default, Writer.Teacher, Heading("Cells")));
+        _stage.KeepScreen();
+        await Choose("Atoms");
+        Eventually(() => _stage.Sight.Title == "Atoms");
+        _stage.EndsAnswer = async () =>
+        {
+            png.TrySetResult([1, 2, 3]);
+            await Task.Delay(200);
+        };
+        await Choose("Cells");
+        Eventually(() => _stage.Sight.Title == "Cells");
+        await _stage.SaveAsync(false).WaitAsync(Long);
+        Assert.Equal(2, _stage.Sight.Blocks.Count);
+        Assert.Equal(2, Read("Cells").Blocks.Count);
+    }
+
+    [Fact]
+    public async Task A_screen_does_not_come_back_after_everything_was_deleted()
+    {
+        var png = new TaskCompletionSource<byte[]>();
+        await _stage.OpenAsync(Screen, Seen(png.Task), default).WaitAsync(Long);
+        _stage.KeepScreen();
+        _stage.StartNew();
+        await _stage.ForgetAsync(() => { }).WaitAsync(Long);
+        png.SetResult([1, 2, 3]);
+        await Task.Delay(100);
+        await _stage.SaveAsync(false).WaitAsync(Long);
+        Assert.Empty(Files());
+    }
+
     private static BoardText Note(string text) => new(BoardTextKind.Note, text);
 
     private static BoardText Heading(string text) => new(BoardTextKind.Heading, text);
 
-    private static ScreenPicture Seen() => new(
-        new([], 10, 10), new(Screen.Bounds, 10, 10), Screen, new(new byte[1], 1, 1), [], Task.FromResult<byte[]>([1, 2, 3]));
+    private static ScreenPicture Seen(Task<byte[]>? png = null) => new(
+        new([], 10, 10), new(Screen.Bounds, 10, 10), Screen, new(new byte[1], 1, 1), [], png ?? Task.FromResult<byte[]>([1, 2, 3]));
 
     private static void Eventually(Func<bool> happens) => Assert.True(SpinWait.SpinUntil(happens, Long), "It did not happen within 5 s.");
 

@@ -199,7 +199,7 @@ public sealed class SettingsLogicTests : IDisposable
         File.WriteAllText(Path.Combine(Saved, "today.sarv"), "x");
         File.WriteAllText(Path.Combine(boards, "Cells.sarvboard"), "x");
         File.WriteAllText(Path.Combine(boards, "कोशिका (2).sarvboard"), "x");
-        File.WriteAllText(Path.Combine(boards, "Atoms.sarvboard.part"), "never finished");
+        File.WriteAllText(Path.Combine(boards, "Atoms.sarvboard.part"), "waits for its place");
         Assert.Equal(3, Logic().SavedDrawings);
         Assert.Empty(Logic().DeleteEverything(drawingsToo));
 
@@ -207,7 +207,7 @@ public sealed class SettingsLogicTests : IDisposable
         Assert.Equal(!drawingsToo, Directory.Exists(boards));
         Assert.Equal(!drawingsToo, File.Exists(Path.Combine(boards, "Cells.sarvboard")));
         Assert.Equal(!drawingsToo, File.Exists(Path.Combine(boards, "कोशिका (2).sarvboard")));
-        Assert.False(File.Exists(Path.Combine(boards, "Atoms.sarvboard.part")));
+        Assert.Equal(!drawingsToo, File.Exists(Path.Combine(boards, "Atoms.sarvboard.part")));
         Assert.Equal(drawingsToo ? 0 : 3, Logic().SavedDrawings);
     }
 

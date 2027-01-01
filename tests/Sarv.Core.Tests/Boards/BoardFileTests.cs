@@ -23,6 +23,20 @@ public class BoardFileTests
         Assert.Equal(board.Talk, opened.Talk);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_file_says_whether_the_student_gave_the_title(bool isGiven)
+    {
+        var board = Sample() with { IsTitleGiven = isGiven };
+        Assert.Equal(isGiven, BoardFile.Read(Written(board)).IsTitleGiven);
+        Assert.Equal(board.Title, BoardFile.ReadHead(Written(board)).Title);
+    }
+
+    [Fact]
+    public void An_older_file_does_not_say_who_gave_the_title() =>
+        Assert.False(BoardFile.Read(Zip(Description("[1512,960]", Block, ""))).IsTitleGiven);
+
     [Fact]
     public void The_sample_has_every_kind_of_block() => Assert.Equal(7, Sample().Blocks.Select(b => b.Content.GetType()).Distinct().Count());
 
