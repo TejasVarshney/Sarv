@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using NAudio.Wave;
+using Sarv.Core.Boards;
 using Sarv.Core.Geometry;
 using Sarv.Proof.Boards;
 using Sarv.Proof.Island;
@@ -107,11 +108,18 @@ internal static class BoardWhole
         app.Ask("ask How do cells live?");
         var (handed, _) = app.Finish("sent there by the AI", TimeSpan.FromSeconds(60));
         Judge(report, "by-the-AI", handed, "opened-ByAi", goal: 1000);
-        app.Ask("escape");
-        Thread.Sleep(500);
+        app.Ask("close-board");
+        WholeRun.WaitUntil(() => app.Ask("board").StartsWith("False", StringComparison.Ordinal), TimeSpan.FromSeconds(3));
+        FromTheIsland(app, report);
 
+        // Something new on the board, and no two seconds for it to be written in.
+        app.Ask("ask How do cells live?");
+        app.Finish("before the end", TimeSpan.FromSeconds(60));
+        var blocks = app.Ask("board").Split(' ')[1];
         app.Tell("quit");
         var quits = app.Process.WaitForExit(9000);
+        var kept = Kept().Select(b => $"{b.Blocks.Count}").ToList();
+        report.Check("kept", quits && kept.Contains(blocks), $"blocks on the board when the app was told to quit: {blocks}; in the files after it: {string.Join(", ", kept)}");
         var log = File.ReadAllText(Path.Combine(Folder, "private", "log.txt"));
         var tells = new[] { "cells", "depth", "nucleus" }.Any(w => log.Contains(w, StringComparison.OrdinalIgnoreCase));
         report.Check("log", quits && log.Contains("Board opened Asked", StringComparison.Ordinal) && log.Contains("Board opened ByAi", StringComparison.Ordinal)
@@ -157,6 +165,29 @@ internal static class BoardWhole
         report.Check("quit", app.Process.WaitForExit(9000), "ends when told to");
         app.Complain();
         return report.ExitCode;
+    }
+
+    /// <summary>The island's button for the boards. Nobody asks anything with it, so no AI hears of it.</summary>
+    private static void FromTheIsland(App app, Report report)
+    {
+        var files = Kept().Count;
+        var times = app.Ask("times");
+        app.Ask("press-boards");
+        var isOpen = WholeRun.WaitUntil(() => app.Ask("board").StartsWith("True", StringComparison.Ordinal), TimeSpan.FromSeconds(5));
+        var reader = new Reader(app.Board());
+        var isListed = WholeRun.WaitUntil(() => reader.Names().Any(n => n.EndsWith(", Today", StringComparison.Ordinal)), TimeSpan.FromSeconds(3));
+        report.Check("boards", files > 0 && isOpen && isListed && app.Ask("times") == times && app.Ask("teacher") == "Idle",
+            $"files of closed boards: {files}; the island's button opens the board: {isOpen}, with the list: {isListed}; anything was asked: {app.Ask("times") != times}");
+    }
+
+    private static List<BoardState> Kept()
+    {
+        var folder = Path.Combine(Folder, "saved", "Boards");
+        return !Directory.Exists(folder) ? [] : [.. Directory.GetFiles(folder, "*" + BoardFile.Extension).Select(f =>
+        {
+            using var from = File.OpenRead(f);
+            return BoardFile.Read(from, out _);
+        })];
     }
 
     /// <returns>The file with the spoken question.</returns>
