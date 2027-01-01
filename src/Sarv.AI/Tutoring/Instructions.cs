@@ -2,13 +2,32 @@ using Sarv.Core.Settings;
 
 namespace Sarv.AI.Tutoring;
 
-/// <summary>What the AI is told before the first question. The student's age and name are not in it.</summary>
+/// <summary>What an AI is told before the first question. The student's age and name are not in it.</summary>
 internal static class Instructions
 {
-    public static string For(SarvSettings settings, int pictureWidth, int pictureHeight) => string.Join("\n\n",
-        Skills.Read("tutor", Language(settings.Language)).Replace("{{size}}", $"{pictureWidth}x{pictureHeight}", StringComparison.Ordinal),
-        Skills.Read("screen-annotate"),
-        Skills.Read("level", LevelParts(settings.Level)).Replace("{{level}}", LevelName(settings.Level), StringComparison.Ordinal));
+    /// <summary>For Quick, which answers on the screen.</summary>
+    public static string For(SarvSettings settings, int pictureWidth, int pictureHeight) => All(
+        settings, pictureWidth, pictureHeight,
+        Skills.Read("tutor", Language(settings.Language)), Skills.Read("screen-annotate"), LevelOf(settings.Level, "screen"));
+
+    /// <summary>For Deep, which answers on the blackboard.</summary>
+    public static string ForBoard(SarvSettings settings, int pictureWidth, int pictureHeight) => All(
+        settings, pictureWidth, pictureHeight,
+        Skills.Read("board-notes", [Language(settings.Language), .. LevelParts(settings.Level)]), LevelOf(settings.Level, "board"));
+
+    private static string All(SarvSettings settings, int width, int height, params string[] skills)
+    {
+        var text = string.Join("\n\n", skills).Replace("{{size}}", $"{width}x{height}", StringComparison.Ordinal);
+
+        // After the rest, so that nothing in the student's words is taken for a part to fill in.
+        return settings.Preferences.Count == 0
+            ? text
+            : $"{text}\n\n# What this student always wants\nThey asked for this in every answer:\n{string.Join('\n', settings.Preferences.Select(p => $"- {p}"))}";
+    }
+
+    private static string LevelOf(Level level, string place) =>
+        Skills.Read("level", [.. LevelParts(level), .. LevelParts(level).Select(p => $"{p} on the {place}")])
+            .Replace("{{level}}", LevelName(level), StringComparison.Ordinal);
 
     private static string Language(AnswerLanguage language) => language switch
     {

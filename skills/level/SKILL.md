@@ -7,9 +7,13 @@ description: Use when choosing how simple, how deep and how long an answer to a 
 
 This student's level is {{level}}. Must include: words, depth and examples that fit it. Avoid talking down to them, and avoid terms you did not explain. If they ask for it easier or harder, do that. Output stays the same commands.
 
+## Only for grades 1 to 3 on the screen
+
+At most 12 lines.
+
 ## Only for grades 1 to 3
 
-A few short words in each sentence. At most 12 lines. Big drawings, little writing. Examples from everyday life: food, toys, animals, family. No formulas.
+A few short words in each sentence. Big drawings, little writing. Examples from everyday life: food, toys, animals, family. No formulas.
 
 Example:
 

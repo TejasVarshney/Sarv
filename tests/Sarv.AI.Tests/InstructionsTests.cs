@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Sarv.AI.Tutoring;
+using Sarv.Core.Boards;
 using Sarv.Core.Script;
 using Sarv.Core.Settings;
 
@@ -55,23 +56,26 @@ public sealed partial class InstructionsTests
     {
         foreach (var language in Enum.GetValues<AnswerLanguage>())
         {
-            var text = Instructions.For(Grade9 with { Level = level, Language = language }, 1568, 980);
-            Assert.DoesNotContain("{{", text);
-            Assert.DoesNotContain("Only for", text);
-            Assert.DoesNotContain("---", text);
-            Assert.DoesNotContain("description:", text);
+            foreach (var text in Both(Grade9 with { Level = level, Language = language }))
+            {
+                Assert.Contains("1568x980", text);
+                Assert.DoesNotContain("{{", text);
+                Assert.DoesNotContain("Only for", text);
+                Assert.DoesNotContain("---", text);
+                Assert.DoesNotContain("description:", text);
+            }
         }
     }
 
     [Fact]
-    public void No_board_model_or_quiz_command_is_named()
+    public void The_screen_names_no_block_model_or_quiz()
     {
-        var text = AllSkills();
-        var others = Commands("Board").Concat(Commands("Models and simulations")).Concat(Commands("Quizzes")).ToList();
+        var text = ScreenSkills();
+        var others = Commands("Board").Except(["board"]).Concat(Commands("Models and simulations")).Concat(Commands("Quizzes")).ToList();
         Assert.Contains("model2d", others);
         Assert.Contains("steps", others);
         Assert.All(others, name => Assert.DoesNotContain($"\"{name}\"", text));
-        Assert.DoesNotMatch(new Regex(@"\b(blackboard|board|quiz|quizzes|3D|simulations?)\b", RegexOptions.IgnoreCase), text);
+        Assert.DoesNotMatch(new Regex(@"\b(quiz|quizzes|3D|simulations?)\b", RegexOptions.IgnoreCase), text);
     }
 
     [Fact]
@@ -81,6 +85,81 @@ public sealed partial class InstructionsTests
         var commands = Commands("Speech").Concat(Commands("Screen")).ToList();
         Assert.Equal(10, commands.Count);
         Assert.All(commands, name => Assert.Contains($"{{\"{name}\":", text));
+    }
+
+    [Fact]
+    public void Screen_instructions_say_when_to_open_the_board()
+    {
+        var text = Instructions.For(Grade9, 1568, 980);
+        Assert.Contains("{\"board\":\"open\"}", text);
+        Assert.Contains("{\"board\":\"offer\"}", text);
+    }
+
+    [Fact]
+    public void Every_block_of_the_format_is_named_for_the_board()
+    {
+        var text = Instructions.ForBoard(Grade9, 1568, 980);
+        Assert.All(Commands("Speech").Concat(Commands("Board")).Except(["board"]), name => Assert.Contains($"{{\"{name}\":", text));
+    }
+
+    /// <summary>A shape outside a sketch would be drawn nowhere.</summary>
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void Board_instructions_hold_board_commands_only(Level level)
+    {
+        var text = Instructions.ForBoard(Grade9 with { Level = level }, 1568, 980);
+        var outside = string.Join('\n', Regex.Replace(text, @"\n## Inside a sketch\n.*?(?=\n## )", "", RegexOptions.Singleline)
+            .Split('\n').Where(line => !line.StartsWith("{\"sketch\":", StringComparison.Ordinal)));
+        Assert.True(outside.Length < text.Length);
+        Assert.All(Commands("Screen").Except(["label"]), name => Assert.DoesNotContain($"\"{name}\"", outside));
+        Assert.All(Commands("Models and simulations").Concat(Commands("Quizzes")).Append("board"), name => Assert.DoesNotContain($"\"{name}\"", text));
+        Assert.DoesNotMatch(
+            new Regex(@"\b(quiz|quizzes|3D|models?|simulations?)\b", RegexOptions.IgnoreCase),
+            File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "skills", "board-notes", "SKILL.md")));
+    }
+
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void Board_instructions_stay_under_1700_words(Level level) => Assert.All(
+        Enum.GetValues<AnswerLanguage>(),
+        language => Assert.InRange(Words(Instructions.ForBoard(Grade9 with { Level = level, Language = language }, 1568, 980)), 1, 1699));
+
+    [Fact]
+    public void Preferences_reach_both()
+    {
+        Assert.All(Both(Grade9 with { Preferences = ["short notes", "examples from cricket"] }), text => Assert.Contains("\n- short notes\n- examples from cricket", text));
+        Assert.All(Both(Grade9), text => Assert.DoesNotContain("What this student always wants", text));
+    }
+
+    /// <summary>A lesson on the board is longer than an answer on the screen.</summary>
+    [Fact]
+    public void The_count_of_lines_for_small_children_is_for_the_screen_only()
+    {
+        var both = Both(Grade9 with { Level = Level.Grade1 });
+        Assert.Contains("At most 12 lines", both[0]);
+        Assert.DoesNotContain("12 lines", both[1]);
+        Assert.Contains("everyday life", both[1]);
+    }
+
+    [Fact]
+    public void The_board_speaks_the_chosen_language_too()
+    {
+        Assert.Contains("Speak and write in Hindi", Instructions.ForBoard(Grade9 with { Language = AnswerLanguage.Hindi }, 1568, 980));
+        Assert.DoesNotContain("Speak and write in Hindi", Instructions.ForBoard(Grade9 with { Language = AnswerLanguage.English }, 1568, 980));
+    }
+
+    /// <summary>The example is what an AI follows most, so it keeps the rules of the text around it.</summary>
+    [Fact]
+    public void The_boards_example_keeps_its_own_rules()
+    {
+        var parser = new ScriptParser();
+        var commands = Instructions.ForBoard(Grade9 with { Level = Level.PhD }, 1568, 980)
+            .Split('\n').Where(line => line.StartsWith('{')).SelectMany(line => parser.Feed(line + "\n")).ToList();
+        Assert.Empty(parser.Skipped);
+        Assert.All(commands, c => Assert.True(c is Say or Change or Prefer || Blackboard.IsBlock(c), c.ToString()));
+        Assert.InRange(commands.Count(Blackboard.IsBlock), 10, 22);
+        Assert.All(commands.OfType<BoardText>(), t => Assert.InRange(Words(t.Text), 1, 14));
+        Assert.Contains(commands.OfType<Sketch>(), s => s.Commands.Count >= 12);
     }
 
     [Theory]
@@ -101,13 +180,14 @@ public sealed partial class InstructionsTests
     /// <summary>Every word delays the first line of an answer.</summary>
     [Fact]
     public void It_stays_under_1500_words() =>
-        Assert.InRange(AllSkills().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length, 1, 1499);
+        Assert.InRange(Words(ScreenSkills()), 1, 1499);
 
     [Fact]
     public void No_age_or_name_is_in_it()
     {
-        var texts = Enum.GetValues<AgeBand>().Select(age => Instructions.For(Grade9 with { Age = age }, 1568, 980)).Distinct();
-        var text = Assert.Single(texts);
+        var texts = Enum.GetValues<AgeBand>().SelectMany(age => Both(Grade9 with { Age = age })).Distinct().ToList();
+        Assert.Equal(2, texts.Count);
+        var text = string.Join('\n', texts);
         Assert.DoesNotContain(Environment.UserName, text, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotMatch(new Regex(@"\b(1[0-9] years|years old|under 1[0-9]|\w+@\w+)", RegexOptions.IgnoreCase), text);
     }
@@ -117,7 +197,7 @@ public sealed partial class InstructionsTests
     public void Every_skill_has_the_parts_the_design_names()
     {
         var files = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "skills"), "SKILL.md", SearchOption.AllDirectories);
-        Assert.Equal(["level", "screen-annotate", "tutor"], files.Select(f => Path.GetFileName(Path.GetDirectoryName(f)!)).Order());
+        Assert.Equal(["board-notes", "level", "screen-annotate", "tutor"], files.Select(f => Path.GetFileName(Path.GetDirectoryName(f)!)).Order());
         foreach (var file in files)
         {
             var text = File.ReadAllText(file);
@@ -126,7 +206,11 @@ public sealed partial class InstructionsTests
         }
     }
 
-    private static string AllSkills() => string.Join('\n', new[] { "tutor", "screen-annotate", "level" }
+    private static string[] Both(SarvSettings settings) => [Instructions.For(settings, 1568, 980), Instructions.ForBoard(settings, 1568, 980)];
+
+    private static int Words(string text) => text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+
+    private static string ScreenSkills() => string.Join('\n', new[] { "tutor", "screen-annotate", "level" }
         .Select(name => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "skills", name, "SKILL.md"))));
 
     /// <summary>The names in the first column of one table of the format's description.</summary>

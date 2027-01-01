@@ -53,27 +53,31 @@ internal static class BlocksProof
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         PictureFile.Save(path, (int)Page.Width, (int)Page.Height * 2, context =>
         {
-            Draw(context, blocks, Chalk.Dark, 0);
-            Draw(context, blocks, Chalk.Light, Page.Height);
+            Draw(context, blocks, Chalk.Dark, Page);
+            Draw(context, blocks, Chalk.Light, Page, top: Page.Height);
         });
         return 0;
     }
 
-    private static void Draw(ID2D1DeviceContext context, IReadOnlyList<BoardBlock> blocks, Chalk chalk, double top)
+    /// <summary>Draws a board as the app shows it, with its columns in the middle. Gives the number of pages that it fills.</summary>
+    /// <param name="pages">How many of them to draw.</param>
+    internal static int Draw(
+        ID2D1DeviceContext context, IReadOnlyList<BoardBlock> blocks, Chalk chalk, SizeD page, int pages = 1, double top = 0)
     {
+        var (height, left) = (page.Height * pages, ((page.Width - BoardLayout.ColumnsWidth(page)) / 2) - BoardLayout.Margin);
         using var maker = new BlockMaker(context, chalk);
-        var inks = blocks.ToDictionary(b => b.Id, b => maker.Make(b, BoardLayout.Column, Page.Height - (2 * BoardLayout.Margin)));
-        var places = BoardLayout.Place(blocks, b => inks[b.Id].Size, Page);
+        var inks = blocks.ToDictionary(b => b.Id, b => maker.Make(b, BoardLayout.Column, page.Height - (2 * BoardLayout.Margin)));
+        var places = BoardLayout.Place(blocks, b => inks[b.Id].Size, page);
         using (var board = context.CreateSolidColorBrush(Colour(chalk.Board)))
         {
-            context.FillRectangle(new Rect(0, (float)top, (float)Page.Width, (float)Page.Height), board);
+            context.FillRectangle(new Rect(0, (float)top, (float)page.Width, (float)height), board);
         }
 
         using (var dot = context.CreateSolidColorBrush(Colour(chalk.Dot)))
         {
-            for (var y = DotsApart / 2; y < Page.Height; y += DotsApart)
+            for (var y = DotsApart / 2; y < height; y += DotsApart)
             {
-                for (var x = DotsApart / 2; x < Page.Width; x += DotsApart)
+                for (var x = DotsApart / 2; x < page.Width; x += DotsApart)
                 {
                     context.FillEllipse(new Ellipse(new((float)x, (float)(top + y)), 1.3f, 1.3f), dot);
                 }
@@ -82,9 +86,11 @@ internal static class BlocksProof
 
         foreach (var (id, ink) in inks)
         {
-            ink.Draw(context, new(places[id].X, places[id].Y + top), Later, 1);
+            ink.Draw(context, new(places[id].X + left, places[id].Y + top), Later, 1);
             ink.Dispose();
         }
+
+        return (int)Math.Ceiling(places.Values.Max(p => p.Bottom) / page.Height);
     }
 
     private static Color4 Colour(string text)

@@ -1,6 +1,9 @@
 namespace Sarv.AI.Tutoring;
 
-/// <summary>The last questions and what was said, for a conversation that does not know them. Pictures are not kept.</summary>
+/// <summary>
+/// The last questions and what was said, on the screen and on the board, for a conversation that does not know them.
+/// Pictures are not kept.
+/// </summary>
 internal sealed class Memory
 {
     private const int MostExchanges = 8;
@@ -11,7 +14,8 @@ internal sealed class Memory
     // The answer the student heard last, until we are told how much of it they heard.
     private Exchange? _newest;
 
-    public bool IsEmpty => _exchanges.Count == 0;
+    /// <summary>The number of the last exchange. They count from 1, also over the ones that are no longer here.</summary>
+    public int Newest { get; private set; }
 
     /// <summary>The last answer, when the student interrupted it, until another question is answered.</summary>
     public (string Question, IReadOnlyList<string> Heard)? Interrupted { get; private set; }
@@ -19,10 +23,11 @@ internal sealed class Memory
     /// <param name="goesOn">Whether it was the rest of the answer before it.</param>
     /// <param name="said">Empty when only drawings came.</param>
     /// <param name="isWhole">Whether the answer came to its end.</param>
-    public void Add(string question, bool goesOn, IReadOnlyList<string> said, bool isWhole)
+    /// <param name="board">The board it was given on, or null for the screen.</param>
+    public void Add(string question, bool goesOn, IReadOnlyList<string> said, bool isWhole, Guid? board)
     {
         Interrupted = null;
-        _newest = new(question, goesOn, said, isWhole);
+        _newest = new(++Newest, question, goesOn, said, isWhole, board);
         _exchanges.Add(_newest);
         if (_exchanges.Count > MostExchanges)
         {
@@ -76,14 +81,17 @@ internal sealed class Memory
         (_newest, Interrupted) = (null, null);
     }
 
-    public string Summary() => string.Join('\n', _exchanges.Select(e =>
+    public bool Knows(Guid board) => _exchanges.Any(e => e.Board == board);
+
+    /// <param name="after">Only what came after the exchange with this number. 0 for all.</param>
+    public string Summary(int after) => string.Join('\n', _exchanges.Where(e => e.Number > after).Select(e =>
         $"Student: {Short(e.Question)}\nYou: {(e.Said.Count > 0 ? Short(string.Join(' ', e.Said)) : "(no words were heard)")}"));
 
-    private static string Short(string text)
+    public static string Short(string text)
     {
         var line = text.ReplaceLineEndings(" ");
         return line.Length <= MostCharacters ? line : line[..(MostCharacters - 1)] + "…";
     }
 
-    private sealed record Exchange(string Question, bool GoesOn, IReadOnlyList<string> Said, bool IsWhole);
+    private sealed record Exchange(int Number, string Question, bool GoesOn, IReadOnlyList<string> Said, bool IsWhole, Guid? Board);
 }

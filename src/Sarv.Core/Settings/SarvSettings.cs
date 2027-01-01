@@ -52,6 +52,8 @@ public sealed record AiChoice(string ConnectionId, string Model);
 /// <summary>Everything the student can choose. Keys for APIs are not here, but in <see cref="ISecretStore"/>.</summary>
 public sealed record SarvSettings
 {
+    private readonly Preferences _preferences = new([]);
+
     public AgeBand Age { get; init; } = AgeBand.NotAsked;
 
     public Level Level { get; init; } = Level.Grade9;
@@ -60,6 +62,19 @@ public sealed record SarvSettings
 
     /// <summary>The AI for questions about the screen.</summary>
     public AiChoice Quick { get; init; } = new(ConnectionIds.ClaudeCode, "claude-sonnet-5-6");
+
+    /// <summary>The AI for the blackboard. Null for the same as <see cref="Quick"/>.</summary>
+    public AiChoice? Deep { get; init; }
+
+    /// <summary>
+    /// How the student wants every answer, in their own words and oldest first. Only the newest
+    /// <see cref="Settings.Preferences.Most"/> are kept, each as one short line.
+    /// </summary>
+    public IReadOnlyList<string> Preferences
+    {
+        get => _preferences;
+        init => _preferences = new(value);
+    }
 
     /// <summary>Where the student's own API is, see <see cref="ApiAccess"/>.</summary>
     public string ApiAddress { get; init; } = ApiAccess.Providers[0].Address!;
@@ -91,4 +106,7 @@ public sealed record SarvSettings
 
     /// <summary>Off until the first start has asked.</summary>
     public bool StartWithWindows { get; init; }
+
+    /// <summary>The AI for a question on the blackboard, or for one on the screen.</summary>
+    public AiChoice Ai(bool forBoard) => forBoard ? Deep ?? Quick : Quick;
 }

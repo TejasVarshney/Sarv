@@ -201,11 +201,25 @@ public sealed class FirstStartLogicTests : IDisposable
     {
         var log = new CallLog();
         await using var gate = new TutorGate(new FakeTutor(TimeProvider.System, log), _store);
-        await gate.PrepareAsync(TestContext.Current.CancellationToken);
+        await gate.PrepareAsync(false, TestContext.Current.CancellationToken);
         Assert.Empty(log.Calls);
         Settings.SetAge(AgeBand.Adult);
-        await gate.PrepareAsync(TestContext.Current.CancellationToken);
+        await gate.PrepareAsync(false, TestContext.Current.CancellationToken);
         Assert.NotEmpty(log.Calls);
+    }
+
+    /// <summary>The AI for the board may be another one, which this age does not allow, or the only one that it does.</summary>
+    [Theory]
+    [InlineData("codex", "claude-code", false)]
+    [InlineData("claude-code", "codex", true)]
+    [InlineData("codex", null, true)]
+    public async Task The_board_has_a_gate_of_its_own(string quick, string? deep, bool reaches)
+    {
+        _store.Save(new() { Age = AgeBand.From13To17, Quick = new(quick, "m"), Deep = deep is null ? null : new(deep, "m") });
+        var log = new CallLog();
+        await using var gate = new TutorGate(new FakeTutor(TimeProvider.System, log), _store);
+        await gate.PrepareAsync(true, TestContext.Current.CancellationToken);
+        Assert.Equal(reaches ? 1 : 0, log.Calls.Count);
     }
 
     /// <summary>A real teacher, so that this holds for the way questions really take.</summary>

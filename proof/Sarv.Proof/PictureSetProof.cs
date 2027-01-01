@@ -26,7 +26,7 @@ internal static class PictureSetProof
 
     private static readonly JsonSerializerOptions Plain = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    private static readonly TestCase[] Set = [.. Diagrams.All, .. MathsPictures.All, .. AppPictures.All, .. TextPictures.All, .. MapsAndCharts.All];
+    internal static readonly TestCase[] Set = [.. Diagrams.All, .. MathsPictures.All, .. AppPictures.All, .. TextPictures.All, .. MapsAndCharts.All];
 
     private static string Folder => Path.Combine(OurPicture.Tools, "scratch", "picture-set");
 
@@ -150,7 +150,7 @@ internal static class PictureSetProof
             var picture = PictureOf(Set[index], index);
             await using var tutor = new Tutor(
                 [Connection(connectionId)], new Fixed(new() { Age = AgeBand.Adult, Level = level, Quick = new(connectionId, model) }), Console.WriteLine);
-            await tutor.PrepareAsync(default);
+            await tutor.PrepareAsync(false, default);
             var clock = Stopwatch.StartNew();
             TimeSpan? first = null;
             var commands = new List<ScriptCommand>();
@@ -266,7 +266,7 @@ internal static class PictureSetProof
             var clock = Stopwatch.StartNew();
             try
             {
-                await tutor.PrepareAsync(ct);
+                await tutor.PrepareAsync(false, ct);
                 clock.Restart();
                 await foreach (var command in tutor.AskAsync(new(test.Asks[i].Text, false, picture, drawn, heard), ct))
                 {
@@ -287,15 +287,18 @@ internal static class PictureSetProof
         }
     }
 
-    private static ScreenPicture PictureOf(TestCase test, int index)
+    internal static ScreenPicture PictureOf(TestCase test, int index) => PictureOf(FileOf(test, index));
+
+    /// <param name="file">One of our own pictures, in the size of a test case.</param>
+    internal static ScreenPicture PictureOf(string file)
     {
         var monitor = new MonitorInfo("picture", new(0, 0, TestCase.Width, TestCase.Height), 1, true);
         var map = PixelMap.For(monitor);
-        var png = PictureFile.Load(FileOf(test, index)).ToPng(map.ImageWidth, map.ImageHeight);
+        var png = PictureFile.Load(file).ToPng(map.ImageWidth, map.ImageHeight);
         return new(new(png, map.ImageWidth, map.ImageHeight), map, monitor, new([], 0, 0), [], Task.FromResult(png));
     }
 
-    private static IAiConnection Connection(string id) => id switch
+    internal static IAiConnection Connection(string id) => id switch
     {
         ConnectionIds.ClaudeCode => new ClaudeCodeConnection(Path.Combine(Folder, "private")),
         ConnectionIds.Codex => new CodexConnection(Path.Combine(Folder, "private")),
@@ -303,7 +306,7 @@ internal static class PictureSetProof
     };
 
     /// <summary>Writes the picture, and gives the places of its parts.</summary>
-    private static List<Part> Make(TestCase test, int index)
+    internal static List<Part> Make(TestCase test, int index)
     {
         Directory.CreateDirectory(Folder);
         var parts = new Parts();
@@ -335,7 +338,7 @@ internal static class PictureSetProof
         string Picture, int Question, int Width, int Height, IReadOnlyList<string> Lines, IReadOnlyList<string> Skipped,
         double? FirstLine, double Seconds, string? Failure, string? Why);
 
-    private sealed class Fixed(SarvSettings settings) : ISettingsStore
+    internal sealed class Fixed(SarvSettings settings) : ISettingsStore
     {
         public event Action<SarvSettings>? Changed
         {

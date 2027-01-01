@@ -11,7 +11,7 @@ internal sealed class CannedTutor : ITutor
     /// <summary>Set to the page's position in the picture, where the parts then are higher up.</summary>
     public int Position { get; set; }
 
-    public Task PrepareAsync(CancellationToken ct) => Task.CompletedTask;
+    public Task PrepareAsync(bool forBoard, CancellationToken ct) => Task.CompletedTask;
 
     public async IAsyncEnumerable<ScriptCommand> AskAsync(TutorQuestion question, [EnumeratorCancellation] CancellationToken ct)
     {

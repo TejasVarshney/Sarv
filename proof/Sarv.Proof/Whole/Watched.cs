@@ -101,7 +101,7 @@ internal sealed class WatchedTutor(ITutor inner, Func<double> now) : ITutor
 
     public void Forget() => (Came, AskedAt, Question) = ([], null, null);
 
-    public Task PrepareAsync(CancellationToken ct) => inner.PrepareAsync(ct);
+    public Task PrepareAsync(bool forBoard, CancellationToken ct) => inner.PrepareAsync(forBoard, ct);
 
     public async IAsyncEnumerable<ScriptCommand> AskAsync(TutorQuestion question, [EnumeratorCancellation] CancellationToken ct)
     {

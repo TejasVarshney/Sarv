@@ -20,6 +20,9 @@ internal static class AiCommands
             typed => PictureSetProof.AskAll(typed[0], typed[1], typed[2])),
         new("lessons", "<connection> <model> <level> <name>", "Ask four questions that need explaining, and store the drawn answers as pictures (uses the plan)", false,
             typed => PictureSetProof.Lessons(typed[0], typed[1], Enum.Parse<Level>(typed[2]), typed[3])),
+        new("board-lessons --judge", "<name>", "Count and draw lessons that were stored before, without asking", false, ProofCommand.Now(typed => BoardLessonsProof.Judge(typed[0]))),
+        new("board-lessons", "<connection> <model> <level> <name>", "Ask for four lessons on the blackboard, count what is in them and draw them as pictures (uses the plan)", false,
+            typed => BoardLessonsProof.Run(typed[0], typed[1], Enum.Parse<Level>(typed[2]), typed[3])),
         new("levels", "<connection> <model>", "Ask one question at five levels and print the answers as text (uses the plan)", false,
             typed => PictureSetProof.Levels(typed[0], typed[1])),
     ];

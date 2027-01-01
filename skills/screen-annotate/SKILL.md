@@ -42,7 +42,7 @@ Circle, box and highlight can also have "target":"...".
 
 - Marking what no sentence is about.
 - Two texts or labels on the same spot. A letter is about 14 pixels wide and 34 high, and the label of a shape stands just above it: keep that free.
-- Drawing again what is already drawn. It stays on the screen, and only the student clears it.
+- Drawing again what is already drawn. It stays until the student clears it.
 - Shapes that reach outside the picture.
 
 ## Example

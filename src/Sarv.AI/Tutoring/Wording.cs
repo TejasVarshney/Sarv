@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Sarv.Core.Boards;
 using Sarv.Core.Script;
 using Sarv.Core.Teaching;
 
@@ -9,11 +10,14 @@ namespace Sarv.AI.Tutoring;
 internal static partial class Wording
 {
     private const int MostDrawn = 30;
+    private const int MostBlocks = 60;
+    private const int MostTalk = 40;
 
     /// <param name="size">The size of the picture, when it is not the one in the instructions.</param>
     /// <param name="summary">What was said earlier, for an AI that does not know it.</param>
+    /// <param name="talk">What was said on the board earlier, for an AI that does not know it.</param>
     /// <param name="memory">Already told what the student heard last.</param>
-    public static string Of(TutorQuestion question, (int Width, int Height)? size, string? summary, Memory memory)
+    public static string Of(TutorQuestion question, (int Width, int Height)? size, string? summary, IReadOnlyList<TalkLine> talk, Memory memory)
     {
         var notes = new List<string>();
         if (size is { } s)
@@ -21,12 +25,21 @@ internal static partial class Wording
             notes.Add($"This picture is {s.Width}x{s.Height} pixels.");
         }
 
+        if (talk.Count > 0)
+        {
+            notes.Add("Said on this board before:\n" + string.Join('\n', talk.TakeLast(MostTalk).Select(t => $"{(t.IsStudent ? "Student" : "You")}: {Memory.Short(t.Text)}")));
+        }
+
         if (!string.IsNullOrEmpty(summary))
         {
             notes.Add($"Earlier in this lesson:\n{summary}");
         }
 
-        if (question.AlreadyDrawn.Count > 0)
+        if (question.Board is { } board)
+        {
+            notes.Add(board.Blocks.Count > 0 ? "On the board now:\n" + string.Join('\n', board.Blocks.TakeLast(MostBlocks).Select(Line)) : "The board is empty.");
+        }
+        else if (question.AlreadyDrawn.Count > 0)
         {
             notes.Add("Already drawn:\n" + string.Join('\n', question.AlreadyDrawn.TakeLast(MostDrawn).Select(Line)));
         }
@@ -51,6 +64,9 @@ internal static partial class Wording
         notes.Add(notes.Count > 0 ? $"The student now asks: {question.Text}" : question.Text);
         return string.Join("\n\n", notes);
     }
+
+    private static string Line((string Id, Writer By, ScriptCommand Content) block) =>
+        $"{block.Id} {ScriptWriter.Line(block.Content)}{(block.By == Writer.Student ? " (by the student)" : "")}";
 
     /// <summary>The command in whole pixels: the screen's own places do not fall on the picture's.</summary>
     private static string Line(ScriptCommand command) => Fraction().Replace(

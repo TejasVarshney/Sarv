@@ -191,7 +191,7 @@ public sealed class Teacher : IAsyncDisposable
         }
 
         Forget(() => _parts.Recognizer.WarmUpAsync(default));
-        Forget(() => _parts.Tutor.PrepareAsync(default));
+        Forget(() => _parts.Tutor.PrepareAsync(false, default));
 
         static void Forget(Func<Task> start) => _ = Task.Run(async () =>
         {

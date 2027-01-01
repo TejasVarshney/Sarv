@@ -15,13 +15,11 @@ internal sealed class TutorGate(ITutor tutor, ISettingsStore settings) : ITutor
     /// <summary>While the first start lets the student try the keys, nothing goes to an AI.</summary>
     public bool IsTryingOut { get; set; }
 
-    private bool IsOpen => !IsTryingOut && settings.Current is var now && AgeRules.Allowed(now.Age).Contains(now.Quick.ConnectionId);
-
-    public Task PrepareAsync(CancellationToken ct) => IsOpen ? tutor.PrepareAsync(ct) : Task.CompletedTask;
+    public Task PrepareAsync(bool forBoard, CancellationToken ct) => IsOpen(forBoard) ? tutor.PrepareAsync(forBoard, ct) : Task.CompletedTask;
 
     public async IAsyncEnumerable<ScriptCommand> AskAsync(TutorQuestion question, [EnumeratorCancellation] CancellationToken ct)
     {
-        if (!IsOpen)
+        if (!IsOpen(question.Board is not null))
         {
             throw new AiException(AiFailure.NotInstalled, "No AI is chosen that this age allows.");
         }
@@ -33,4 +31,7 @@ internal sealed class TutorGate(ITutor tutor, ISettingsStore settings) : ITutor
     }
 
     public ValueTask DisposeAsync() => tutor.DisposeAsync();
+
+    private bool IsOpen(bool forBoard) =>
+        !IsTryingOut && settings.Current is var now && AgeRules.Allowed(now.Age).Contains(now.Ai(forBoard).ConnectionId);
 }

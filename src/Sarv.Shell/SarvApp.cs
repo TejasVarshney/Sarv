@@ -203,7 +203,7 @@ internal sealed class SarvApp
     {
         try
         {
-            await _gate.PrepareAsync(default);
+            await _gate.PrepareAsync(false, default);
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {

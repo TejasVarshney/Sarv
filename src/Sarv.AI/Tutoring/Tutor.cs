@@ -11,8 +11,8 @@ using Sarv.Core.Teaching;
 namespace Sarv.AI.Tutoring;
 
 /// <summary>
-/// Asks the AI the student chose. It keeps one conversation as long as it can, and tells a new one what was said
-/// before.
+/// Asks the AIs the student chose: Quick about the screen, and Deep on the blackboard. It keeps one conversation with
+/// each as long as it can, also when both are the same AI, and tells each what was said without it.
 /// </summary>
 /// <param name="connections">Closed by whoever made them.</param>
 /// <param name="log">Is told about lines of an answer that could not be read. The normal one is Windows' trace.</param>
@@ -30,8 +30,10 @@ public sealed class Tutor(IReadOnlyList<IAiConnection> connections, ISettingsSto
     private readonly SemaphoreSlim _oneAtATime = new(1, 1);
     private readonly CancellationTokenSource _closing = new();
     private readonly Memory _memory = new();
+
+    // By whether it is the one for the board.
+    private readonly Dictionary<bool, Talk> _talks = [];
     private (int Width, int Height) _size = (1568, 980);
-    private Talk? _talk;
     private CancellationTokenSource _gettingReady = new();
     private volatile bool _mustForget;
 
@@ -45,14 +47,14 @@ public sealed class Tutor(IReadOnlyList<IAiConnection> connections, ISettingsSto
 
     /// <remarks>During an answer it waits for its end, so that the conversation in use is never closed.</remarks>
     /// <exception cref="AiException">The AI cannot be used.</exception>
-    public async Task PrepareAsync(CancellationToken ct)
+    public async Task PrepareAsync(bool forBoard, CancellationToken ct)
     {
         using var either = CancellationTokenSource.CreateLinkedTokenSource(ct, _closing.Token, Volatile.Read(ref _gettingReady).Token);
         await _oneAtATime.WaitAsync(either.Token);
         try
         {
             await ForgetIfAskedAsync();
-            await ReadyAsync(either.Token);
+            await ReadyAsync(forBoard, either.Token);
         }
         finally
         {
@@ -71,14 +73,21 @@ public sealed class Tutor(IReadOnlyList<IAiConnection> connections, ISettingsSto
             await ForgetIfAskedAsync();
             var image = question.Picture.Image;
             _size = (image.Width, image.Height);
-            var talk = await ReadyAsync(either.Token);
+            var board = question.Board;
+            var talk = await ReadyAsync(board is not null, either.Token);
+            if (_memory.Interrupted is not null && _talks.TryGetValue(board is null, out var other))
+            {
+                // Only this one is told now how much was heard. The other may be the one that gave that answer.
+                other.KnowsUpTo = Math.Min(other.KnowsUpTo, _memory.Newest - 1);
+            }
 
-            var getsSummary = !talk.KnowsBefore;
-            var text = Wording.Of(question, talk.Size == _size ? null : _size, getsSummary ? _memory.Summary() : null, _memory);
+            var knewUpTo = talk.KnowsUpTo;
+            var earlier = board is not null && talk.Board != board.Id && !_memory.Knows(board.Id) ? board.Talk : [];
+            var text = Wording.Of(question, talk.Size == _size ? null : _size, _memory.Summary(knewUpTo), earlier, _memory);
 
             var parser = new ScriptParser();
             var said = new List<string>();
-            var (hasCommands, isWhole) = (false, false);
+            var (hasCommands, isHandedOver, isWhole) = (false, false, false);
             var starts = talk.Starts;
             talk.Pictures++;
             try
@@ -102,11 +111,13 @@ public sealed class Tutor(IReadOnlyList<IAiConnection> connections, ISettingsSto
             {
                 // Not every AI keeps a question whose answer was cut off. And a program that ended unnoticed was
                 // started again for this question, and knows nothing before it.
-                talk.KnowsBefore = isWhole && (getsSummary || talk.Starts == starts);
-                if (hasCommands)
+                var knowsAll = isWhole && (knewUpTo == 0 || talk.Starts == starts);
+                if (hasCommands && !isHandedOver)
                 {
-                    _memory.Add(question.Text, question.GoesOn, said, isWhole);
+                    _memory.Add(question.Text, question.GoesOn, said, isWhole, board?.Id);
                 }
+
+                (talk.KnowsUpTo, talk.Board) = knowsAll ? (_memory.Newest, board?.Id) : (0, null);
 
                 foreach (var line in parser.Skipped)
                 {
@@ -119,6 +130,7 @@ public sealed class Tutor(IReadOnlyList<IAiConnection> connections, ISettingsSto
                 foreach (var command in commands)
                 {
                     hasCommands = true;
+                    isHandedOver |= command is OpenBoard;
                     if (command is Say say)
                     {
                         said.Add(say.Text);
@@ -179,7 +191,7 @@ public sealed class Tutor(IReadOnlyList<IAiConnection> connections, ISettingsSto
     }
 
     /// <summary>
-    /// Ends the conversation and forgets what was asked and said. During an answer it waits for its end. If there is no
+    /// Ends both conversations and forgets what was asked and said. During an answer it waits for its end. If there is no
     /// time for that, all of it is still forgotten before anything else is sent.
     /// </summary>
     public async Task ForgetAsync(CancellationToken ct)
@@ -208,30 +220,32 @@ public sealed class Tutor(IReadOnlyList<IAiConnection> connections, ISettingsSto
     }
 
     /// <summary>The conversation for the next question: the one we have, or a new one if that will not do.</summary>
-    private async Task<Talk> ReadyAsync(CancellationToken ct)
+    private async Task<Talk> ReadyAsync(bool forBoard, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var now = settings.Current;
+        var choice = now.Ai(forBoard);
         IAiConnection connection;
         try
         {
-            connection = Allowed(now.Quick.ConnectionId);
+            connection = Allowed(choice.ConnectionId);
         }
         catch (AiException)
         {
+            // Nothing stays open with an AI that is no longer allowed.
             await CloseAsync();
             throw;
         }
 
-        var wanted = new Wanted(now.Quick, now.Quick.ConnectionId == ConnectionIds.Api ? now.ApiAddress : null, now.Level, now.Language);
-        if (_talk is { } talk && talk.Wanted == wanted && talk.Conversation.Remembers && talk.Pictures < MostPictures)
+        var wanted = new Wanted(choice, choice.ConnectionId == ConnectionIds.Api ? now.ApiAddress : null, now.Level, now.Language, now.Preferences);
+        if (_talks.TryGetValue(forBoard, out var talk) && talk.Wanted == wanted && talk.Conversation.Remembers && talk.Pictures < MostPictures)
         {
             return talk;
         }
 
-        await CloseAsync();
-        var options = new AiOptions(Instructions.For(now, _size.Width, _size.Height), now.Quick.Model);
-        return _talk = new(await connection.StartAsync(options, ct), wanted, _size) { KnowsBefore = _memory.IsEmpty };
+        await CloseAsync(forBoard);
+        var instructions = forBoard ? Instructions.ForBoard(now, _size.Width, _size.Height) : Instructions.For(now, _size.Width, _size.Height);
+        return _talks[forBoard] = new(await connection.StartAsync(new(instructions, choice.Model), ct), wanted, _size);
     }
 
     private async Task ForgetIfAskedAsync()
@@ -246,9 +260,14 @@ public sealed class Tutor(IReadOnlyList<IAiConnection> connections, ISettingsSto
 
     private async Task CloseAsync()
     {
-        if (_talk is { } old)
+        await CloseAsync(false);
+        await CloseAsync(true);
+    }
+
+    private async Task CloseAsync(bool forBoard)
+    {
+        if (_talks.Remove(forBoard, out var old))
         {
-            _talk = null;
             await old.Conversation.DisposeAsync();
         }
     }
@@ -272,7 +291,7 @@ public sealed class Tutor(IReadOnlyList<IAiConnection> connections, ISettingsSto
     }
 
     /// <summary>What a conversation is told once, at its start.</summary>
-    private sealed record Wanted(AiChoice Choice, string? Address, Level Level, AnswerLanguage Language);
+    private sealed record Wanted(AiChoice Choice, string? Address, Level Level, AnswerLanguage Language, IReadOnlyList<string> Preferences);
 
     private sealed class Talk(IAiConversation conversation, Wanted wanted, (int Width, int Height) size)
     {
@@ -285,8 +304,11 @@ public sealed class Tutor(IReadOnlyList<IAiConnection> connections, ISettingsSto
 
         public int Pictures { get; set; }
 
-        /// <summary>Whether it knows what was said before the next question.</summary>
-        public bool KnowsBefore { get; set; }
+        /// <summary>The number of the last exchange in the memory that it knows. 0 for a new one.</summary>
+        public int KnowsUpTo { get; set; }
+
+        /// <summary>The board of its last question. What was said there, it knows.</summary>
+        public Guid? Board { get; set; }
 
         public int Starts => (conversation as ICountsStarts)?.Starts ?? 0;
     }

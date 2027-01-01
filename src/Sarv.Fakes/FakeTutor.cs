@@ -22,9 +22,9 @@ public sealed class FakeTutor(TimeProvider time, CallLog? log = null) : ITutor
 
     private FakeAnswer _last = new([new Say("Hello.")]);
 
-    public Task PrepareAsync(CancellationToken ct)
+    public Task PrepareAsync(bool forBoard, CancellationToken ct)
     {
-        log?.Add("tutor prepare");
+        log?.Add(forBoard ? "tutor prepare for the board" : "tutor prepare");
         return Task.CompletedTask;
     }
 

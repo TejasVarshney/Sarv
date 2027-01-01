@@ -20,6 +20,8 @@ public sealed class SettingsFileTests : IDisposable
             Level = Level.PhD,
             Language = AnswerLanguage.Hindi,
             Quick = new(ConnectionIds.Codex, "some-model"),
+            Deep = new(ConnectionIds.ClaudeCode, "deep-model"),
+            Preferences = ["short notes", "उदाहरण क्रिकेट से"],
             ApiAddress = "https://api.example.com/v1",
             LightBoard = true,
             DrawingsFollow = true,
@@ -48,6 +50,32 @@ public sealed class SettingsFileTests : IDisposable
     }
 
     [Fact]
+    public void Preferences_are_compared_by_what_they_say()
+    {
+        var list = new List<string> { "short notes", "more sketches" };
+        var (one, other) = (new SarvSettings { Preferences = list }, new SarvSettings { Preferences = ["short notes", "more sketches"] });
+        Assert.Equal(one, other);
+        Assert.Equal(one.GetHashCode(), other.GetHashCode());
+        Assert.NotEqual(one, one with { Preferences = ["more sketches", "short notes"] });
+
+        // Settings never change after they were made.
+        list.Add("longer notes");
+        Assert.Equal(one, other);
+    }
+
+    /// <summary>They go into what the AI is told, one on each line.</summary>
+    [Fact]
+    public void Preferences_are_few_short_lines()
+    {
+        var settings = new SarvSettings { Preferences = [.. Enumerable.Range(1, 11).Select(i => $"wish {i}"), " ", new string('a', 199) + "😀", " two\nlines "] };
+        Assert.Equal(10, settings.Preferences.Count);
+        Assert.Equal(["wish 4", "two lines"], [settings.Preferences[0], settings.Preferences[^1]]);
+        Assert.Equal(new string('a', 199), settings.Preferences[^2]);
+        new SettingsFile(File).Save(settings);
+        Assert.Equal(settings, new SettingsFile(File).Current);
+    }
+
+    [Fact]
     public void A_missing_file_gives_defaults() => Assert.Equal(new SarvSettings(), new SettingsFile(File).Current);
 
     [Fact]
@@ -60,6 +88,8 @@ public sealed class SettingsFileTests : IDisposable
     [InlineData("""{"Muted":true,"Quick":null}""")]
     [InlineData("""{"Muted":true,"Quick":{"ConnectionId":null,"Model":"m"}}""")]
     [InlineData("""{"Muted":true,"Captions":"perhaps"}""")]
+    [InlineData("""{"Muted":true,"Preferences":null}""")]
+    [InlineData("""{"Muted":true,"Preferences":"short notes"}""")]
     public void An_unusable_value_gives_the_default_for_that_setting_only(string json) =>
         Assert.Equal(new SarvSettings { Muted = true }, Load(json));
 
