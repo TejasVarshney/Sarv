@@ -357,7 +357,7 @@ public sealed partial class BoardStage : IBoardStage
 
             if (_canDraw)
             {
-                (_showing, _from, _list) = (Showing.Closing, null, null);
+                (_showing, _from, _list, _asksHow) = (Showing.Closing, null, null, false);
                 EndOpening();
                 FinishWriting();
             }
@@ -422,7 +422,7 @@ public sealed partial class BoardStage : IBoardStage
     [SuppressMessage("Design", "CA1031", Justification = "A fault in a listener must not end the drawing thread.")]
     private void Tell()
     {
-        OnUi(OfferScreen);
+        OnUi(OfferButtons);
         try
         {
             Changed?.Invoke();
@@ -501,7 +501,7 @@ public sealed partial class BoardStage : IBoardStage
     /// <param name="why">What those who wait for the board get. Null when it was only closed again.</param>
     private void BeClosed(Exception? why = null)
     {
-        (_showing, _canDraw, _from, _list) = (Showing.Closed, false, null, null);
+        (_showing, _canDraw, _from, _list, _asksHow) = (Showing.Closed, false, null, null, false);
         EndOpening(why);
         FinishWriting();
     }
@@ -545,6 +545,7 @@ public sealed partial class BoardStage : IBoardStage
 
         _window?.Hide();
         ClearList();
+        ClearChoice();
     });
 
     // What follows runs on the thread of the windows.
@@ -613,6 +614,8 @@ public sealed partial class BoardStage : IBoardStage
         window.Chosen += chosen => Later(() => ChooseAsync(chosen));
         window.KeepScreenAsked += KeepScreen;
         window.NewAsked += () => Later(StartNewAsync);
+        window.ExportAsked += AskHow;
+        window.ExportChosen += Export;
         window.Surface.Lost += LoseGraphics;
         window.Chalk = _chalk;
         window.AsksForFront = AsksForFront;
@@ -638,7 +641,7 @@ public sealed partial class BoardStage : IBoardStage
         try
         {
             var window = Window();
-            OfferScreen();
+            OfferButtons();
             if (_board.State is { Blocks.Count: 0, Strokes.Count: 0, Talk.Count: 0 } empty && empty.Page != SizeOf(monitor))
             {
                 // Still the same board: an AI may be told of it already.
@@ -694,8 +697,8 @@ public sealed partial class BoardStage : IBoardStage
         Tell();
     }
 
-    /// <summary>The button goes with what it would keep. While the board fades out, it stays as it is.</summary>
-    private void OfferScreen()
+    /// <summary>A button goes with what it is for. While the board fades out, all stay as they are.</summary>
+    private void OfferButtons()
     {
         bool can;
         lock (_gate)
@@ -711,6 +714,7 @@ public sealed partial class BoardStage : IBoardStage
         if (_window is not null)
         {
             _window.CanKeepScreen = can;
+            _window.CanExport = Exports is not null && !IsEmpty(_board.State);
         }
     }
 

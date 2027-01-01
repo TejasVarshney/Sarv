@@ -24,6 +24,23 @@ public sealed record BoardWords
     /// <summary>The button for an empty board.</summary>
     public required string New { get; init; }
 
+    /// <summary>The button for writing the board as files, and the choice of how.</summary>
+    public required string Export { get; init; }
+
+    public required string ExportPicture { get; init; }
+
+    public required string ExportPictureHelp { get; init; }
+
+    public required string ExportPdf { get; init; }
+
+    public required string ExportPdfHelp { get; init; }
+
+    public required string Exported { get; init; }
+
+    public required string NotExported { get; init; }
+
+    public required string NotExportedDiskFull { get; init; }
+
     /// <summary>In an empty text box on the board, and its name for screen readers.</summary>
     public required string WriteHere { get; init; }
 

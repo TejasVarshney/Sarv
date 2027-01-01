@@ -69,7 +69,7 @@ public interface IBoardStage : IDisposable
 
     /// <summary>
     /// Takes away what lies over the board: an open text box, which then leaves everything as it was, or else the list of
-    /// boards. False when there is neither.
+    /// boards or the choice of how to export. False when there is none of them.
     /// </summary>
     bool Escape();
 

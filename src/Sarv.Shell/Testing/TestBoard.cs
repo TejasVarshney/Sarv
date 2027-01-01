@@ -29,6 +29,7 @@ internal sealed class TestBoard
     private readonly string? _folder;
     private readonly BoardKeeper? _keeper;
     private Apart? _apart;
+    private volatile Exported? _exported;
     private Guid _answer = Guid.NewGuid();
     private Task _going = Task.CompletedTask;
     private CancellationTokenSource _writing = new();
@@ -40,14 +41,17 @@ internal sealed class TestBoard
     public TestBoard(bool isApart, string? folder)
     {
         (_isApart, _folder) = (isApart, folder);
-        _keeper = folder is null ? null : KeptBoards.In(new(Path.Combine(folder, "private"), Path.Combine(folder, "saved")), _settings);
+        var folders = folder is null ? null : new SarvFolders(Path.Combine(folder, "private"), Path.Combine(folder, "saved"));
+        _keeper = folders is null ? null : KeptBoards.In(folders, _settings);
         _stage = new(_keep.DispatcherQueue, _settings, TimeProvider.System)
         {
             Words = KeptBoards.Words,
             Keeper = _keeper,
+            Exports = folders is null ? null : KeptBoards.ExportsTo(folders),
             AsksForFront = !isApart,
             PictureFinder = _pictures,
         };
+        _stage.Exported += exported => _exported = exported;
         _stage.Painted += () =>
         {
             var now = Stopwatch.GetTimestamp();
@@ -93,6 +97,19 @@ internal sealed class TestBoard
                 break;
             case "new":
                 _stage.StartNew();
+                break;
+            case "exported":
+                // What the last export said, and its first file. Each is told once.
+                var exported = _exported;
+                _exported = null;
+                return exported is null ? "" : $"{exported.Message}|{exported.Path}";
+            case "export":
+                _stage.Export(Enum.Parse<ExportKind>(rest));
+                break;
+            case "pin":
+                // A block, as the student would move it.
+                var to = rest.Split(' ');
+                _stage.Current.Pin(to[0], new(double.Parse(to[1], CultureInfo.InvariantCulture), double.Parse(to[2], CultureInfo.InvariantCulture)));
                 break;
             case "list-costs":
                 return Cost(() => _keeper!.List(51));

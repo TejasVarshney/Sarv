@@ -18,7 +18,7 @@ public sealed partial class BoardStage
         {
             if (_hand.Text is not { } text || text == _leaving)
             {
-                return HideList();
+                return HideChoice() || HideList();
             }
 
             _leaving = left = text;
@@ -75,6 +75,7 @@ public sealed partial class BoardStage
     private async Task StartNewAsync()
     {
         await (EndsAnswer?.Invoke() ?? Task.CompletedTask);
+        HideChoice();
         HideList();
         StartNew();
     }

@@ -1,3 +1,4 @@
+using Sarv.Core.Boards;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -271,6 +272,37 @@ public sealed class SettingsLogicTests : IDisposable
         Assert.Equal(!drawingsToo, File.Exists(Path.Combine(boards, "कोशिका (2).sarvboard")));
         Assert.False(File.Exists(Path.Combine(boards, "Atoms.sarvboard.part")));
         Assert.Equal(drawingsToo ? 0 : 3, Logic().SavedDrawings);
+    }
+
+    /// <summary>They can have any name, so they are known by what is inside.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Exported_boards_go_with_the_saved_drawings(bool drawingsToo)
+    {
+        string[] ours = ["Cells.pdf", "Cells-2.png", "renamed by the student.PNG"], others = ["holiday.png", "homework.pdf", "about Sarv.txt"];
+        Array.ForEach(ours, f => File.WriteAllText(Path.Combine(Saved, f), $"%PDF-1.7 {ExportMark.Words}"));
+        File.WriteAllText(Path.Combine(Saved, others[0]), "the student's own");
+        File.WriteAllText(Path.Combine(Saved, others[1]), "the student's own");
+        File.WriteAllText(Path.Combine(Saved, others[2]), ExportMark.Words);
+        var unfinished = Path.Combine(Saved, "0123" + ExportMark.Unfinished);
+        File.WriteAllText(unfinished, "x");
+        Assert.Equal(3, Logic().SavedDrawings);
+        Assert.Empty(Logic().DeleteEverything(drawingsToo));
+        Assert.All(ours, f => Assert.Equal(!drawingsToo, File.Exists(Path.Combine(Saved, f))));
+        Assert.All(others, f => Assert.True(File.Exists(Path.Combine(Saved, f)), f));
+        Assert.False(File.Exists(unfinished));
+    }
+
+    [Fact]
+    public void A_picture_that_another_program_holds_is_said_and_the_rest_still_goes()
+    {
+        var (held, other) = (Path.Combine(Saved, "a.pdf"), Path.Combine(Saved, "b.pdf"));
+        File.WriteAllText(other, ExportMark.Words);
+        using var hold = new FileStream(held, FileMode.Create, FileAccess.Write, FileShare.None);
+        Assert.Equal(1, Logic().SavedDrawings);
+        Assert.Equal([held], Logic().DeleteEverything(savedDrawingsToo: true));
+        Assert.False(File.Exists(other));
     }
 
     [Fact]

@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
-using System.Text.RegularExpressions;
 using Sarv.Core.Boards;
 using Sarv.Core.Geometry;
 using Sarv.Core.Scenes;
@@ -17,7 +16,7 @@ public sealed record KeptBoard(string Path, string Title, DateTimeOffset Changed
 /// Writes the boards to the disk by itself, each to a file of its own, and finds them again. Any thread may use it, but
 /// <see cref="List"/> and <see cref="Open"/> wait for the disk, so they are not for the thread of the windows.
 /// </summary>
-public sealed partial class BoardKeeper
+public sealed class BoardKeeper
 {
     private const string Unfinished = ".part";
 
@@ -440,7 +439,7 @@ public sealed partial class BoardKeeper
 
     private string FreePath(BoardState board)
     {
-        var name = NameFor(board.Title) is { Length: > 0 } given ? given : NameFor(Words.Untitled(board.Made));
+        var name = FileNames.Of(board, Words);
         HashSet<string> taken;
         lock (_gate)
         {
@@ -457,18 +456,6 @@ public sealed partial class BoardKeeper
 
         string PathFor(string name) => Path.Combine(_folder, name + BoardFile.Extension);
     }
-
-    /// <summary>Empty when nothing of it can be the name of a file.</summary>
-    private static string NameFor(string title)
-    {
-        var allowed = string.Concat(title.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? ' ' : c));
-        var name = string.Join(' ', allowed.Split(' ', StringSplitOptions.RemoveEmptyEntries)).Trim(' ', '.');
-        return Device().IsMatch(name) ? "" : name;
-    }
-
-    /// <summary>Names that Windows keeps for devices, whatever follows the dot.</summary>
-    [GeneratedRegex(@"^(con|prn|aux|nul|com[\d¹²³]|lpt[\d¹²³])\s*(\.|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex Device();
 
     /// <summary>
     /// Once in every run: removes what was being written when the PC went off. It can look whole and be broken, because a zip

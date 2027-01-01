@@ -56,7 +56,7 @@ internal sealed class TestWhole
         var keeper = KeptBoards.In(folders, settings);
         var stage = new BoardStage(DispatcherQueue.GetForCurrentThread(), settings, TimeProvider.System)
         {
-            Words = KeptBoards.Words, Keeper = keeper,
+            Words = KeptBoards.Words, Keeper = keeper, Exports = KeptBoards.ExportsTo(folders),
             AsksForFront = png is null,
             WindowMade = window =>
             {
@@ -76,6 +76,7 @@ internal sealed class TestWhole
             Screen = png is null ? made.Screen : new OnePicture(File.ReadAllBytes(png), beside),
         }, folders, Log(folders), new RealDesktop());
         keeper.Failed += _app.SayBoardIsNotKept;
+        stage.Exported += _app.SayExported;
         _app.Teacher.BoardOpened += (by, _) => _times.Note($"opened-{by}");
         Orders.Obey(DispatcherQueue.GetForCurrentThread(), Obey);
         Console.WriteLine("ready");

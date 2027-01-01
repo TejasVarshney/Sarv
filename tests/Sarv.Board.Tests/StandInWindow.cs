@@ -28,9 +28,17 @@ internal sealed class StandInWindow : IBoardWindow, IBoardSurface
 
     public event Action? NewAsked;
 
+    public event Action? ExportAsked;
+
+    public event Action<ExportKind>? ExportChosen;
+
     public event Action? Lost;
 
     public bool CanKeepScreen { get; set; }
+
+    public bool CanExport { get; set; }
+
+    public bool AsksHowToExport { get; set; }
 
     public BoardList? List { get; set; }
 
@@ -172,6 +180,10 @@ internal sealed class StandInWindow : IBoardWindow, IBoardSurface
     public void AskForMore() => MoreAsked?.Invoke();
 
     public void Choose(KeptBoard board) => Chosen?.Invoke(board);
+
+    public void AskToExport() => ExportAsked?.Invoke();
+
+    public void ChooseExport(ExportKind kind) => ExportChosen?.Invoke(kind);
 
     public void AskForNew() => NewAsked?.Invoke();
 

@@ -80,6 +80,7 @@ public partial class App : Application
             var board = new BoardStage(thread, settings, TimeProvider.System)
             {
                 Words = KeptBoards.Words, WindowMade = OutOfPictures.LetIn, PictureFinder = new WikipediaPictures(), Keeper = keeper,
+                Exports = KeptBoards.ExportsTo(folders),
             };
             var parts = Parts.Real(folders, settings, board) with
             {
@@ -87,6 +88,7 @@ public partial class App : Application
             };
             app = new(parts, folders, log, new RealDesktop());
             keeper.Failed += app.SayBoardIsNotKept;
+            board.Exported += app.SayExported;
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {

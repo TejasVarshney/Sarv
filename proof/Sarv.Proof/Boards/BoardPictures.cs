@@ -15,16 +15,16 @@ using Pictures = Sarv.Proof.Island.Pictures;
 /// </summary>
 internal static class BoardPictures
 {
-    /// <param name="onlyHand">Leaves out everything but <see cref="HandPictures"/>.</param>
-    public static int Run(bool onlyHand)
+    /// <param name="only">"hand" leaves out everything but <see cref="HandPictures"/>, "export" everything but <see cref="ExportPictures"/>.</param>
+    public static int Run(string? only)
     {
         var report = new Report();
         var monitor = Monitors.All().Single(m => m.IsPrimary);
         Report.Info("monitor", $"{monitor.Bounds.Width}x{monitor.Bounds.Height} at {monitor.Scale:P0}");
         var folder = Pictures.Folder("board");
-        if (onlyHand)
+        if (only is not null)
         {
-            HandPictures.Run(monitor, folder, report);
+            (only == "hand" ? (Action<MonitorInfo, string, Report>)HandPictures.Run : ExportPictures.Run)(monitor, folder, report);
             Report.Info("folder", folder);
             return report.ExitCode;
         }
@@ -48,6 +48,7 @@ internal static class BoardPictures
 
         KeptBoardsProof.Run(monitor, folder, report);
         HandPictures.Run(monitor, folder, report);
+        ExportPictures.Run(monitor, folder, report);
         Report.Info("folder", folder);
         return report.ExitCode;
     }

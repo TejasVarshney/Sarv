@@ -27,6 +27,11 @@ internal interface IBoardWindow : IDisposable
     /// <summary>The student wants an empty board.</summary>
     event Action? NewAsked;
 
+    /// <summary>The student pressed the button for exporting: the choice of how is to come, or to go again.</summary>
+    event Action? ExportAsked;
+
+    event Action<ExportKind>? ExportChosen;
+
     nint Handle { get; }
 
     MonitorInfo Monitor { get; }
@@ -49,6 +54,12 @@ internal interface IBoardWindow : IDisposable
 
     /// <summary>Whether there is something to keep, and so a button for it.</summary>
     bool CanKeepScreen { set; }
+
+    /// <summary>Whether there is something to export, and so a button for it.</summary>
+    bool CanExport { set; }
+
+    /// <summary>Whether the choice of how to export is over the board.</summary>
+    bool AsksHowToExport { set; }
 
     /// <summary>What the list over the board has. Null takes it away.</summary>
     BoardList? List { set; }

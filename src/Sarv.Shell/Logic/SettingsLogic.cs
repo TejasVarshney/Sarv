@@ -67,14 +67,14 @@ internal sealed partial class SettingsLogic(ISettingsStore store, ISecretStore s
         }
     }
 
-    /// <summary>With the boards, which go with them.</summary>
+    /// <summary>With the boards and what was exported of them, which go with them.</summary>
     public int SavedDrawings
     {
         get
         {
             try
             {
-                return SavedFiles().Count(f => Path.GetExtension(f) == SavedDrawingFile.Extension) + BoardFiles().Count;
+                return SavedFiles().Count(f => Path.GetExtension(f) == SavedDrawingFile.Extension) + BoardFiles().Count + Exports().Count;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
@@ -156,7 +156,7 @@ internal sealed partial class SettingsLogic(ISettingsStore store, ISecretStore s
     public string? RemoveKey() => KeyName is { } name ? WithKeys(() => secrets.Delete(name), Text.KeyNotRemoved) : null;
 
     /// <summary>Removes what Sarv has stored on this PC. After that it starts as on the first day.</summary>
-    /// <param name="savedDrawingsToo">Only drawings and boards that Sarv saved; anything else in those folders stays.</param>
+    /// <param name="savedDrawingsToo">Only drawings and boards that Sarv saved or exported; anything else in those folders stays.</param>
     /// <returns>What is still there: files another program holds, or the key.</returns>
     public IReadOnlyList<string> DeleteEverything(bool savedDrawingsToo)
     {
@@ -174,8 +174,8 @@ internal sealed partial class SettingsLogic(ISettingsStore store, ISecretStore s
         }
 
         foreach (var file in Listed(folders.Private, () => FilesIn(folders.Private))
-            .Concat(Listed(folders.Saved, UnfinishedFiles)).Concat(Listed(folders.Boards, UnfinishedBoards))
-            .Concat(savedDrawingsToo ? Listed(folders.Saved, SavedFiles).Concat(Listed(folders.Boards, BoardFiles)) : []))
+            .Concat(Listed(folders.Saved, UnfinishedFiles)).Concat(Listed(folders.Boards, UnfinishedBoards)).Concat(Listed(folders.Saved, UnfinishedExports))
+            .Concat(savedDrawingsToo ? Listed(folders.Saved, SavedFiles).Concat(Listed(folders.Boards, BoardFiles)).Concat(Listed(folders.Saved, () => Exports(left))) : []))
         {
             try
             {
@@ -254,6 +254,29 @@ internal sealed partial class SettingsLogic(ISettingsStore store, ISecretStore s
     private List<string> UnfinishedFiles() => Directory.Exists(folders.Saved)
         ? [.. Directory.GetFiles(folders.Saved, "*.part").Where(f => Unfinished().IsMatch(Path.GetFileName(f)))]
         : [];
+
+    private List<string> UnfinishedExports() =>
+        Directory.Exists(folders.Saved) ? [.. Directory.GetFiles(folders.Saved, "*" + ExportMark.Unfinished)] : [];
+
+    /// <summary>Exported boards, by the mark inside: the student may have given them other names, and keep other pictures beside them.</summary>
+    /// <param name="held">Gets those that cannot be read now, so nobody knows whose they are.</param>
+    private List<string> Exports(List<string>? held = null)
+    {
+        return Directory.Exists(folders.Saved) ? [.. Directory.EnumerateFiles(folders.Saved).Where(IsOurs)] : [];
+
+        bool IsOurs(string file)
+        {
+            try
+            {
+                return Path.GetExtension(file).ToLowerInvariant() is ".png" or ".pdf" && ExportMark.IsIn(file);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                held?.Add(file);
+                return false;
+            }
+        }
+    }
 
     private List<string> UnfinishedBoards() => BoardsFolder("*" + BoardFile.Extension + ".part");
 

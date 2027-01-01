@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Microsoft.UI.Xaml;
+using Sarv.Board;
 using Sarv.Core.Listening;
 using Sarv.Core.Scenes;
 using Sarv.Core.Settings;
@@ -274,6 +275,20 @@ internal sealed class SarvApp
 
     /// <summary>Comes on any thread.</summary>
     public void SayBoardIsNotKept(string why) => SayWhenQuiet(why);
+
+    /// <summary>Comes on any thread.</summary>
+    public void SayExported(Exported exported) => Island.Window.DispatcherQueue.Queue(() =>
+    {
+        if (exported.Path is { } path)
+        {
+            _lastSaved = path;
+        }
+
+        if (!_isQuitting)
+        {
+            Island.Say(new(exported.Message, CanShowFile: exported.Path is not null));
+        }
+    });
 
     /// <summary>For what comes mostly in the middle of a lesson. While the student types, it would not be seen.</summary>
     private void SayWhenQuiet(string text) => Island.Window.DispatcherQueue.Queue(async () =>

@@ -52,6 +52,7 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
     private readonly BoardToolbar _toolbar;
     private readonly ToolbarRest _rest = new(TimeProvider.System);
     private readonly BoardListPanel _list;
+    private readonly BoardExportPanel _export;
     private readonly Grid _everything;
     private readonly TaskCompletionSource _loaded = new();
     private readonly UISettings _windows = new();
@@ -89,8 +90,13 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
         _list.MoreAsked += () => MoreAsked?.Invoke();
         _list.Chosen += chosen => Chosen?.Invoke(chosen);
 
-        // The list lies over the writing, but both ways out of it stay in reach.
-        _everything = new() { Background = _brushes.Board, Children = { _panel, _paper, _list, CloseButton(words.Close), _toolbar } };
+        _toolbar.ExportAsked += () => ExportAsked?.Invoke();
+        _export = new(words, _brushes);
+        _export.LeaveAsked += () => ExportAsked?.Invoke();
+        _export.Chosen += kind => ExportChosen?.Invoke(kind);
+
+        // A panel lies over the writing, but both ways out of it stay in reach.
+        _everything = new() { Background = _brushes.Board, Children = { _panel, _paper, _list, _export, CloseButton(words.Close), _toolbar } };
         _sheet.Content = _everything;
         AutomationProperties.SetName(_sheet, words.Title);
         Content = _sheet;
@@ -130,6 +136,10 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
     public event Action? KeepScreenAsked;
 
     public event Action? NewAsked;
+
+    public event Action? ExportAsked;
+
+    public event Action<ExportKind>? ExportChosen;
 
     public nint Handle => _window;
 
@@ -179,6 +189,23 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
         set => _toolbar.CanKeepScreen = value;
     }
 
+    public bool CanExport
+    {
+        set => _toolbar.CanExport = value;
+    }
+
+    public bool AsksHowToExport
+    {
+        set
+        {
+            if (_export.IsThere != value)
+            {
+                _export.Show(value, HasMotion);
+                FollowPanels();
+            }
+        }
+    }
+
     public BoardList? List
     {
         set
@@ -187,8 +214,7 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
             _list.Show(value, HasMotion);
             if (_list.IsThere != wasThere)
             {
-                FollowUse(isOnToolbar: false);
-                TakeKeyboard();
+                FollowPanels();
             }
         }
     }
@@ -435,18 +461,27 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
     };
 
     /// <summary>
-    /// The keys are for the text box, else for the list, else for the board. With none of them the close button would have
+    /// The keys are for the text box, else for a panel, else for the board. With none of them the close button would have
     /// them, and the space bar would close the board.
     /// </summary>
     private void TakeKeyboard()
     {
         if (_asksForFront)
         {
-            (_paper.TextBox ?? (_list.IsThere ? _list.Entries : _sheet)).Focus(FocusState.Programmatic);
+            (_paper.TextBox ?? (Panel is { } panel ? panel.Entries : _sheet)).Focus(FocusState.Programmatic);
         }
     }
 
-    private void FollowUse(bool isOnToolbar) => _rest.IsUsed = isOnToolbar || _list.IsThere;
+    /// <summary>The one that lies over the board. There is never more than one.</summary>
+    private BoardPanel? Panel => _list.IsThere ? _list : _export.IsThere ? _export : null;
+
+    private void FollowUse(bool isOnToolbar) => _rest.IsUsed = isOnToolbar || Panel is not null;
+
+    private void FollowPanels()
+    {
+        FollowUse(isOnToolbar: false);
+        TakeKeyboard();
+    }
 
     private void FollowHand()
     {
@@ -494,9 +529,9 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
             return false;
         }
 
-        if (_list.IsThere)
+        if (Panel is { } panel)
         {
-            return e.Key == VirtualKey.B && with == 0 && _toolbar.Press(e.Key, false);
+            return e.Key == (panel == _list ? VirtualKey.B : VirtualKey.E) && with == 0 && _toolbar.Press(e.Key, false);
         }
 
         if (e.Key is VirtualKey.Tab or VirtualKey.Enter && !ReferenceEquals(e.OriginalSource, _sheet))

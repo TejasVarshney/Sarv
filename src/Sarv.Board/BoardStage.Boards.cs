@@ -33,7 +33,7 @@ public sealed partial class BoardStage
         }
     }
 
-    /// <summary>Everything that the student has is on the disk at its end, also pictures of the screen that are still being made.</summary>
+    /// <summary>Everything that the student has is on the disk at its end, also pictures of the screen and exports that are still being made.</summary>
     /// <param name="isQuitting">See <see cref="BoardKeeper.FlushAsync"/>.</param>
     public async Task SaveAsync(bool isQuitting)
     {
@@ -65,6 +65,7 @@ public sealed partial class BoardStage
             Trace.TraceWarning("A picture of the screen did not come in time for the board.");
         }
 
+        await ExportsEnd().ConfigureAwait(false);
         if (Keeper is { } keeper)
         {
             await keeper.FlushAsync(isQuitting).ConfigureAwait(false);
@@ -72,20 +73,22 @@ public sealed partial class BoardStage
     }
 
     /// <inheritdoc cref="BoardKeeper.ForgetAsync"/>
-    public Task ForgetAsync(Action delete)
+    public async Task ForgetAsync(Action delete)
     {
         lock (_gate)
         {
             _keeping.Clear();
         }
 
+        // Or its files would come after the others went.
+        await ExportsEnd();
         if (Keeper is { } keeper)
         {
-            return keeper.ForgetAsync(delete);
+            await keeper.ForgetAsync(delete);
+            return;
         }
 
         delete();
-        return Task.CompletedTask;
     }
 
     public bool HideList()
@@ -130,6 +133,7 @@ public sealed partial class BoardStage
             return;
         }
 
+        HideChoice();
         var wish = new object();
         lock (_gate)
         {

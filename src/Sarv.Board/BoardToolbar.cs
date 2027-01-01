@@ -44,12 +44,18 @@ internal sealed partial class BoardToolbar : UserControl
         "M 5,11.6 C 3.8,11.6 2.6,11.5 1.5,11.3 C 1.1,8.2 1.1,5 1.4,1.9 C 6.4,1.3 11.8,1.4 16.6,1.7 C 17,4.8 16.9,8.2 16.5,11.3 C 15.4,11.5 14.2,11.6 13,11.6 "
         + "M 9.1,7 C 8.9,10.2 9,13.4 9,16.4 M 5.9,13.6 C 7,14.5 8.1,15.5 9,16.6 C 9.9,15.5 11,14.4 12.1,13.5";
 
+    /// <summary>A sheet that leaves through the top of a box.</summary>
+    private const string Out =
+        "M 9,11.6 C 8.9,8.4 9,5.2 9.1,1.9 M 5.7,5 C 6.8,4 7.9,2.9 9,1.7 C 10.1,2.9 11.2,4 12.4,5.1 "
+        + "M 5,8.4 C 4,8.4 3.2,8.5 2.3,8.6 C 1.9,11 2,13.6 2.3,16.1 C 6.8,16.6 11.4,16.6 15.7,16.1 C 16.1,13.6 16.1,11 15.8,8.6 C 14.9,8.5 14,8.4 13.1,8.4";
+
     private readonly ChalkBrushes _brushes;
     private readonly Dictionary<(VirtualKey Key, bool WithControl), (ButtonBase Button, Action Press)> _keys = [];
     private (bool HasPen, bool CanUndo)? _shown;
     private readonly ToggleButton _pen = new();
     private readonly Button _undo = new();
     private readonly Button _keep = new() { Visibility = Visibility.Collapsed };
+    private readonly Button _export = new() { Visibility = Visibility.Collapsed };
 
     public BoardToolbar(BoardWords words, ChalkBrushes brushes)
     {
@@ -63,12 +69,13 @@ internal sealed partial class BoardToolbar : UserControl
         Dress(empty, words.New, Empty, VirtualKey.N, true, () => NewAsked?.Invoke());
         Dress(boards, words.Boards, Slates, VirtualKey.B, false, () => ListAsked?.Invoke());
         Dress(_keep, words.KeepScreen, Screen, VirtualKey.K, false, () => KeepScreenAsked?.Invoke());
+        Dress(_export, words.Export, Out, VirtualKey.E, false, () => ExportAsked?.Invoke());
         var between = ChalkBrushes.Drawn("M 1.2,0 C 0.6,7 1.6,14 1,21", brushes.Faint, 1.3);
         (between.Width, between.Height, between.Opacity, between.VerticalAlignment, between.Margin) = (2, 21, 0.6, VerticalAlignment.Center, new(6, 0, 6, 0));
         Content = new Border
         {
             Height = Tall, Padding = new(5), CornerRadius = new(Tall / 2), Background = brushes.Raised,
-            Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, Children = { _pen, _undo, between, empty, boards, _keep } },
+            Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, Children = { _pen, _undo, between, empty, boards, _export, _keep } },
         };
         Show(hasPen: false, canUndo: false);
     }
@@ -83,9 +90,16 @@ internal sealed partial class BoardToolbar : UserControl
 
     public event Action? KeepScreenAsked;
 
+    public event Action? ExportAsked;
+
     public bool CanKeepScreen
     {
         set => _keep.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    public bool CanExport
+    {
+        set => _export.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>Comes at every movement of the hand, so it does only what is new.</summary>
