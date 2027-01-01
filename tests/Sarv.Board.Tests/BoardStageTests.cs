@@ -1,6 +1,7 @@
 // The token given to WriteAsync finishes a block. It does not stop a test.
 #pragma warning disable xUnit1051
 using System.Diagnostics;
+using Sarv.Board.Pictures;
 using Sarv.Core.Ai;
 using Sarv.Core.Boards;
 using Sarv.Core.Geometry;
@@ -25,10 +26,11 @@ public sealed class BoardStageTests : IDisposable
     private readonly StandInWindow _window = new();
     private readonly BoardStage _stage;
     private readonly Guid _answer = Guid.NewGuid();
+    private readonly StandInPictures _pictures = new();
     private Exception? _noWindow;
 
     public BoardStageTests() =>
-        _stage = new(_ui.Queue, _settings, _time, _ => _noWindow is { } fault ? throw fault : _window) { Words = Words };
+        _stage = new(_ui.Queue, _settings, _time, _ => _noWindow is { } fault ? throw fault : _window) { Words = Words, PictureFinder = _pictures };
 
     [Fact]
     public async Task Opening_ends_when_it_is_on_the_screen()
@@ -253,11 +255,200 @@ public sealed class BoardStageTests : IDisposable
     }
 
     [Fact]
-    public async Task A_picture_is_a_note_for_now()
+    public async Task The_writing_goes_on_while_a_picture_loads()
     {
         await Open();
-        await Write(new Picture("Plant cell", "A plant cell"));
+        await Write(Cell);
+        await Write(Note("Next"));
+        Assert.Equal(("Plant cell", "A plant cell"), (_pictures[0].For, _pictures[0].Caption));
+        Assert.Equal([Cell, Note("Next")], _stage.Sight.Blocks.Select(b => b.Content));
+        Eventually(() => _window.Shown?.Blocks is [{ Since: null, Block.Picture: null }, { Since: null }]);
+    }
+
+    [Fact]
+    public async Task A_found_picture_fades_in_within_300_ms()
+    {
+        await Open();
+        await Write(Cell);
+        Advance(1);
+        _pictures[0].Answer.SetResult(Leaf);
+        Eventually(() => _window.Shown?.Blocks is [{ Block.Picture: not null, Found: 0, IsSettled: false }]);
+        Advance(0.1);
+        Eventually(() => _window.Shown?.Blocks is [{ Found: > 0 and < 1 }]);
+        Advance(0.19);
+        Eventually(() => _window.Shown?.Blocks is [{ Found: > 0.9 and < 1 }]);
+        Advance(0.02);
+        Eventually(() => _window.Shown?.Blocks is [{ Found: 1, IsSettled: true }]);
+        Assert.Equal(Leaf, _ui.Get(() => _stage.Current.State.Blocks[0].Picture));
+    }
+
+    [Fact]
+    public async Task A_picture_found_while_its_caption_is_written_fades_in_too()
+    {
+        await Open();
+        var writing = _stage.WriteAsync(_answer, Cell, default);
+        Eventually(() => _window.Shown?.Blocks is [{ Since: not null }]);
+        Advance(0.5);
+        _pictures[0].Answer.SetResult(Leaf);
+        Eventually(() => _window.Shown?.Blocks is [{ Block.Picture: not null, Since.TotalSeconds: > 0.49 and < 0.51, Found: 0 }]);
+        Assert.False(writing.IsCompleted);
+        Advance(0.31);
+        Eventually(() => _window.Shown?.Blocks is [{ Since: not null, Found: 1 }]);
+        Advance(0.3);
+        await writing.WaitAsync(Long);
+    }
+
+    [Fact]
+    public async Task Without_motion_a_found_picture_is_there_at_once()
+    {
+        _window.HasMotion = false;
+        await Open();
+        await Write(Cell);
+        var from = _window.Frames.Count;
+        _pictures[0].Answer.SetResult(Leaf);
+        Eventually(() => _window.Shown?.Blocks is [{ Block.Picture: not null }]);
+        Assert.All(_window.Frames.Skip(from), f => Assert.Equal(1, f.Blocks[0].Found));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_missing_picture_becomes_its_caption(bool isFault)
+    {
+        await Open();
+        await Write(Cell);
+        await Write(Note("Next"));
+        var from = _window.Frames.Count;
+        if (isFault)
+        {
+            _pictures[0].Answer.SetException(new InvalidOperationException("Something nobody thought of"));
+        }
+        else
+        {
+            _pictures[0].Answer.SetResult(null);
+        }
+
+        Eventually(() => _window.Shown?.Blocks is [{ Block.Content: BoardText }, _]);
+        Assert.Equal([Note("A plant cell"), Note("Next")], _stage.Sight.Blocks.Select(b => b.Content));
+
+        // It changes at once, and is neither gone nor written anew for a moment.
+        Assert.All(_window.Frames.Skip(from), f => Assert.Equal((2, null, null), (f.Blocks.Count, f.Blocks[0].Since, f.Blocks[1].Since)));
+        _stage.Undo();
+        Eventually(() => _stage.Sight.Blocks.Count == 1);
+        Assert.Equal(Note("A plant cell"), _stage.Sight.Blocks[0].Content);
+    }
+
+    /// <summary>The note needs less room, so what came after it goes back to the page before. An empty page would be left in sight.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_view_goes_along_when_a_missing_picture_makes_room(bool looksElsewhere)
+    {
+        await Open();
+        for (var i = 1; i < 12; i++)
+        {
+            await Write(Note($"{i}"));
+        }
+
+        await Write(Cell);
+        await Write(Note("On the next page"));
+        Eventually(() => Advanced(0.5) && _stage.View.ToBoard(default) == new Pt(-120, 960));
+        if (looksElsewhere)
+        {
+            _stage.View.Pan(0, -10);
+        }
+
+        _window.Heights["b12"] = 20;
+        _pictures[0].Answer.SetResult(null);
+        Eventually(() => _window.Shown?.Blocks is { Count: 13 } b && b[11].Block.Content is BoardText);
+        Eventually(() => Advanced(0.5) && _window.Shown!.Blocks[12] is { At.Y: < 900, IsMoving: false });
+        Assert.Equal(looksElsewhere ? 970 : 0, _stage.View.ToBoard(default).Y, 0.01);
+    }
+
+    [Fact]
+    public async Task Switched_off_asks_nobody()
+    {
+        await Open();
+        _settings.Save(_settings.Current with { Pictures = false });
+        await Write(Cell);
+        Assert.Equal(0, _pictures.Count);
         Assert.Equal([Note("A plant cell")], _stage.Sight.Blocks.Select(b => b.Content));
+    }
+
+    [Fact]
+    public async Task Without_anybody_to_find_it_a_picture_is_a_note()
+    {
+        using var stage = new BoardStage(_ui.Queue, _settings, _time, _ => _window) { Words = Words };
+        await stage.WriteAsync(_answer, Cell, default).WaitAsync(Long);
+        Eventually(() => stage.Sight.Blocks.Select(b => b.Content).SequenceEqual([Note("A plant cell")]));
+    }
+
+    /// <summary>The student stopped the answer, but the block stays, and so does its wish.</summary>
+    [Fact]
+    public async Task Cancelling_the_answer_does_not_cancel_its_picture()
+    {
+        await Open();
+        await _stage.WriteAsync(_answer, Cell, Soon());
+        _pictures[0].Answer.SetResult(Leaf);
+        Eventually(() => _window.Shown?.Blocks is [{ Block.Picture: not null }]);
+    }
+
+    [Fact]
+    public async Task A_picture_found_while_the_board_is_closed_is_there_next_time()
+    {
+        await Open();
+        await Write(Cell);
+        _stage.Close();
+        Eventually(() => Advanced(0.1) && !_window.IsShown);
+        _pictures[0].Answer.SetResult(Leaf);
+        Eventually(() => _ui.Get(() => _stage.Current.State.Blocks[0].Picture) is not null);
+        var from = _window.Frames.Count;
+        await Open();
+        Assert.All(_window.Frames.Skip(from), f => Assert.Equal(1, f.Blocks[0].Found));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_picture_that_comes_after_undo_changes_nothing(bool isFound)
+    {
+        await Open();
+        await Write(Cell);
+        _stage.Undo();
+        await Write(Note("Another"));
+        _pictures[0].Answer.SetResult(isFound ? Leaf : null);
+        await Task.Delay(50);
+        Assert.Equal([Note("Another")], _stage.Sight.Blocks.Select(b => b.Content));
+        Assert.Null(_ui.Get(() => _stage.Current.State.Blocks[0].Picture));
+    }
+
+    /// <summary>The names of blocks begin again there, and the same may be searched for.</summary>
+    [Fact]
+    public async Task A_picture_for_an_old_board_never_lands_on_a_new_one()
+    {
+        await Open();
+        await Write(Cell);
+        Assert.False(_pictures[0].Token.IsCancellationRequested);
+        _stage.StartNew();
+        await Write(Cell);
+        Assert.True(_pictures[0].Token.IsCancellationRequested);
+        Assert.False(_pictures[1].Token.IsCancellationRequested);
+        _pictures[0].Answer.SetResult(Leaf);
+        await Task.Delay(50);
+        Assert.Null(_ui.Get(() => _stage.Current.State.Blocks[0].Picture));
+        _pictures[1].Answer.SetResult(Leaf);
+        Eventually(() => _ui.Get(() => _stage.Current.State.Blocks[0].Picture) is not null);
+    }
+
+    [Fact]
+    public async Task Nothing_is_looked_for_any_more_when_it_is_disposed()
+    {
+        await Open();
+        await Write(Cell);
+        Assert.False(_pictures[0].Token.IsCancellationRequested);
+        _stage.Dispose();
+        Assert.True(_pictures[0].Token.IsCancellationRequested);
+        _pictures[0].Answer.SetResult(Leaf);
     }
 
     [Fact]
@@ -780,6 +971,10 @@ public sealed class BoardStageTests : IDisposable
         _ui.Dispose();
     }
 
+    private static Picture Cell { get; } = new("Plant cell", "A plant cell");
+
+    private static PictureData Leaf { get; } = new([1], 10, 4, "Name, CC0", null);
+
     private static BoardText Note(string text) => new(BoardTextKind.Note, text);
 
     private static ScreenPicture Seen() => new(
@@ -817,4 +1012,47 @@ public sealed class BoardStageTests : IDisposable
 
         Assert.Fail("It did not happen within 5 s.");
     }
+}
+
+/// <summary>Finds what the test says, when the test says it.</summary>
+internal sealed class StandInPictures : IPictureFinder
+{
+    private readonly List<Search> _searches = [];
+
+    public int Count
+    {
+        get
+        {
+            lock (_searches)
+            {
+                return _searches.Count;
+            }
+        }
+    }
+
+    /// <summary>Waits until somebody has asked so often.</summary>
+    public Search this[int index]
+    {
+        get
+        {
+            Assert.True(SpinWait.SpinUntil(() => Count > index, TimeSpan.FromSeconds(5)));
+            lock (_searches)
+            {
+                return _searches[index];
+            }
+        }
+    }
+
+    public Task<PictureData?> FindAsync(string search, string caption, CancellationToken ct)
+    {
+        var asked = new Search(search, caption, ct, new());
+        lock (_searches)
+        {
+            _searches.Add(asked);
+        }
+
+        return asked.Answer.Task;
+    }
+
+    public sealed record Search(string For, string Caption, CancellationToken Token, TaskCompletionSource<PictureData?> Answer);
 }

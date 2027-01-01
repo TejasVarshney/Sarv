@@ -270,6 +270,34 @@ public class BlackboardTests
 
     private BoardBlock Add(string note) => _board.Add(Answer, Writer.Teacher, Note(note));
 
+    [Fact]
+    public void A_picture_that_cannot_be_had_leaves_its_caption_as_a_note()
+    {
+        AddPicture("leaf");
+        _board.Pin("b1", new(5, 6));
+        Assert.True(_board.GiveUpPicture("b1", Wanted("leaf")));
+        Assert.Equal((Note("A caption"), new Pt(5, 6)), (Only.Content, Only.PinnedAt));
+
+        // Not a step: the empty frame never comes back.
+        _board.Undo();
+        Assert.Equal((Note("A caption"), null), (Only.Content, Only.PinnedAt));
+        _board.Undo();
+        Assert.Empty(_board.State.Blocks);
+    }
+
+    [Fact]
+    public void Only_the_picture_that_was_searched_for_is_given_up()
+    {
+        AddPicture("leaf");
+        Assert.False(_board.GiveUpPicture("b9", Wanted("leaf")));
+        Assert.False(_board.GiveUpPicture("b1", Wanted("root")));
+        Assert.Equal(Wanted("leaf"), Only.Content);
+
+        _board.SetPicture("b1", Wanted("leaf"), Leaf);
+        _board.GiveUpPicture("b1", Wanted("leaf"));
+        Assert.Equal((Wanted("leaf"), Leaf), (Only.Content, Only.Picture));
+    }
+
     private void AddPicture(string search) => _board.Add(Answer, Writer.Teacher, Wanted(search));
 
     private static Picture Wanted(string search) => new(search, "A caption");

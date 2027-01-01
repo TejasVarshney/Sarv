@@ -1,0 +1,211 @@
+{
+ "batchcomplete": true,
+ "query": {
+  "pages": [
+   {
+    "ns": 6,
+    "title": "File:Commons-logo.svg",
+    "missing": true,
+    "known": true,
+    "imagerepository": "shared",
+    "imageinfo": [
+     {
+      "size": 1000,
+      "width": 1024,
+      "height": 1376,
+      "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Commons-logo.svg/960px-Commons-logo.svg.png",
+      "thumbwidth": 900,
+      "thumbheight": 1209,
+      "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Commons-logo.svg",
+      "descriptionurl": "https://commons.wikimedia.org/wiki/File:Commons-logo.svg",
+      "mime": "image/svg+xml",
+      "extmetadata": {
+       "ImageDescription": {
+        "value": "The logo of Wikimedia Commons",
+        "source": "commons-desc-page"
+       },
+       "Artist": {
+        "value": "Reidab",
+        "source": "commons-desc-page"
+       },
+       "LicenseShortName": {
+        "value": "CC BY-SA 3.0",
+        "source": "commons-desc-page"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "ns": 6,
+    "title": "File:Crystal Clear app kedit.png",
+    "missing": true,
+    "known": true,
+    "imagerepository": "shared",
+    "imageinfo": [
+     {
+      "size": 1000,
+      "width": 30,
+      "height": 30,
+      "thumburl": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Crystal_Clear_app_kedit.png",
+      "thumbwidth": 900,
+      "thumbheight": 900,
+      "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Crystal_Clear_app_kedit.png",
+      "descriptionurl": "https://commons.wikimedia.org/wiki/File:Crystal_Clear_app_kedit.png",
+      "mime": "image/png",
+      "extmetadata": {
+       "ImageDescription": {
+        "value": "An icon",
+        "source": "commons-desc-page"
+       },
+       "Artist": {
+        "value": "Everaldo",
+        "source": "commons-desc-page"
+       },
+       "LicenseShortName": {
+        "value": "LGPL",
+        "source": "commons-desc-page"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "ns": 6,
+    "title": "File:Metabolic metro photosynthesis.svg",
+    "missing": true,
+    "known": true,
+    "imagerepository": "shared",
+    "imageinfo": [
+     {
+      "size": 1000,
+      "width": 800,
+      "height": 600,
+      "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Metabolic_metro_photosynthesis.svg/960px-Metabolic_metro_photosynthesis.svg.png",
+      "thumbwidth": 900,
+      "thumbheight": 675,
+      "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Metabolic_metro_photosynthesis.svg",
+      "descriptionurl": "https://commons.wikimedia.org/wiki/File:Metabolic_metro_photosynthesis.svg",
+      "mime": "image/svg+xml",
+      "extmetadata": {
+       "ImageDescription": {
+        "value": "Light reactions of photosynthesis in a map",
+        "source": "commons-desc-page"
+       },
+       "Artist": {
+        "value": "Evolution and evolvability",
+        "source": "commons-desc-page"
+       },
+       "LicenseShortName": {
+        "value": "CC BY-SA 4.0",
+        "source": "commons-desc-page"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "ns": 6,
+    "title": "File:Simple photosynthesis overview.svg",
+    "missing": true,
+    "known": true,
+    "imagerepository": "shared",
+    "imageinfo": [
+     {
+      "size": 1000,
+      "width": 512,
+      "height": 380,
+      "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Simple_photosynthesis_overview.svg/960px-Simple_photosynthesis_overview.svg.png",
+      "thumbwidth": 900,
+      "thumbheight": 668,
+      "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Simple_photosynthesis_overview.svg",
+      "descriptionurl": "https://commons.wikimedia.org/wiki/File:Simple_photosynthesis_overview.svg",
+      "mime": "image/svg+xml",
+      "extmetadata": {
+       "ImageDescription": {
+        "value": "Overview of photosynthesis: water and light in, oxygen out",
+        "source": "commons-desc-page"
+       },
+       "Artist": {
+        "value": "<a href=\"//commons.wikimedia.org/wiki/User:A\">Daniel Mayer</a>",
+        "source": "commons-desc-page"
+       },
+       "LicenseShortName": {
+        "value": "CC BY-SA 4.0",
+        "source": "commons-desc-page"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "ns": 6,
+    "title": "File:Thylakoid membrane 3.svg",
+    "missing": true,
+    "known": true,
+    "imagerepository": "shared",
+    "imageinfo": [
+     {
+      "size": 1000,
+      "width": 800,
+      "height": 450,
+      "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Thylakoid_membrane_3.svg/960px-Thylakoid_membrane_3.svg.png",
+      "thumbwidth": 900,
+      "thumbheight": 506,
+      "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Thylakoid_membrane_3.svg",
+      "descriptionurl": "https://commons.wikimedia.org/wiki/File:Thylakoid_membrane_3.svg",
+      "mime": "image/svg+xml",
+      "extmetadata": {
+       "ImageDescription": {
+        "value": "Light-dependent reactions of photosynthesis at the thylakoid membrane",
+        "source": "commons-desc-page"
+       },
+       "Artist": {
+        "value": "<a href=\"//commons.wikimedia.org/wiki/User:B\">Somepics</a>",
+        "source": "commons-desc-page"
+       },
+       "LicenseShortName": {
+        "value": "Public domain",
+        "source": "commons-desc-page"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "ns": 6,
+    "title": "File:Z-scheme.png",
+    "missing": true,
+    "known": true,
+    "imagerepository": "shared",
+    "imageinfo": [
+     {
+      "size": 1000,
+      "width": 1200,
+      "height": 800,
+      "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Z-scheme.png/960px-Z-scheme.png",
+      "thumbwidth": 900,
+      "thumbheight": 600,
+      "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Z-scheme.png",
+      "descriptionurl": "https://commons.wikimedia.org/wiki/File:Z-scheme.png",
+      "mime": "image/png",
+      "extmetadata": {
+       "ImageDescription": {
+        "value": "The light reactions as the Z scheme",
+        "source": "commons-desc-page"
+       },
+       "Artist": {
+        "value": "Bensaccount",
+        "source": "commons-desc-page"
+       },
+       "LicenseShortName": {
+        "value": "CC BY-SA 3.0",
+        "source": "commons-desc-page"
+       }
+      }
+     }
+    ]
+   }
+  ]
+ }
+}

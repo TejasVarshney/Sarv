@@ -167,6 +167,27 @@ public sealed class BlockTests : IDisposable
         Assert.InRange(after.Size.Height, 140, before.Size.Height - 200);
     }
 
+    /// <summary>By then the student has seen the frame and the caption, perhaps half written.</summary>
+    [Theory]
+    [InlineData(900, 600)]
+    [InlineData(1600, 400)]
+    public void A_found_picture_fades_in_from_what_is_there(int width, int height)
+    {
+        var block = Of(new Picture("Leaf", "The parts of a leaf"));
+        using var before = _maker.Make(block, Column, MostHeight);
+        using var after = _maker.Make(block with { Picture = Leaf(width, height) }, Column, MostHeight);
+        Assert.Equal(before.Duration, after.Duration);
+        Assert.Equal(Paint(before, Later), Paint(after, Later, 0));
+        Assert.Equal(Paint(before, before.Duration / 2), Paint(after, before.Duration / 2, 0));
+
+        int[] middles = [.. new[] { 0, 0.5, 1 }.Select(f => Strength(Paint(after, Later, f), 300, 60))];
+        Assert.Equal(0, middles[0]);
+        Assert.InRange(middles[1], 120, 135);
+        Assert.Equal(255, middles[2]);
+
+        int Strength(byte[] pixels, int x, int y) => pixels[(((y * _paper.Width) + x) * 4) + 3];
+    }
+
     [Fact]
     public void A_picture_that_cannot_be_read_is_refused_when_it_is_made()
     {
@@ -343,5 +364,6 @@ public sealed class BlockTests : IDisposable
 
     private BlockInk Make(ScriptCommand content) => _maker.Make(Of(content), Column, MostHeight);
 
-    private byte[] Paint(BlockInk ink, TimeSpan sinceStart) => _paper.Paint(() => ink.Draw(_paper.Context, Corner, sinceStart, 1));
+    private byte[] Paint(BlockInk ink, TimeSpan sinceStart, double found = 1) =>
+        _paper.Paint(() => ink.Draw(_paper.Context, Corner, sinceStart, 1, found));
 }

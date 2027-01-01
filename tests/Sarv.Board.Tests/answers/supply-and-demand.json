@@ -1,0 +1,659 @@
+{
+ "batchcomplete": true,
+ "query": {
+  "pages": [
+   {
+    "ns": 6,
+    "title": "File:Wiktionary-logo-en-v2.svg",
+    "missing": true,
+    "known": true,
+    "imagerepository": "shared",
+    "imageinfo": [
+     {
+      "width": 512,
+      "height": 512,
+      "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/99/Wiktionary-logo-en-v2.svg/960px-Wiktionary-logo-en-v2.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "thumbattribs": {
+       "src": "//thumb.wikimedia.org/wikipedia/commons/thumb/9/99/Wiktionary-logo-en-v2.svg/960px-Wiktionary-logo-en-v2.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+       "decoding": "async",
+       "loading": "lazy",
+       "width": 900,
+       "height": 900,
+       "srcset": "//thumb.wikimedia.org/wikipedia/commons/thumb/9/99/Wiktionary-logo-en-v2.svg/1920px-Wiktionary-logo-en-v2.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail 2x"
+      },
+      "url": "https://upload.wikimedia.org/wikipedia/commons/9/99/Wiktionary-logo-en-v2.svg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=original",
+      "descriptionurl": "https://commons.wikimedia.org/wiki/File:Wiktionary-logo-en-v2.svg",
+      "extmetadata": {
+       "ImageDescription": {
+        "value": "A logo derived from <a href=\"//commons.wikimedia.org/wiki/File:WiktionaryEn.svg\" title=\"File:WiktionaryEn.svg\">File:WiktionaryEn.svg</a>, a logo showing a 3 x 3 matrix of variously rotated tiles with a letter or character on each tile. The derivation consisted in removing the tiles that form the background of each of the shown characters. File:WiktionaryEn.svg is under Creative Commons Attribution-Share Alike, created by <a href=\"//commons.wikimedia.org/wiki/User:Smurrayinchester\" title=\"User:Smurrayinchester\">Smurrayinchester</a>, and attributed to Wikimedia Foundation. This is the version without the wordmark."
+       },
+       "Artist": {
+        "value": "<a href=\"//commons.wikimedia.org/wiki/User:Dan_Polansky\" title=\"User:Dan Polansky\">Dan Polansky</a> based on work currently attributed to Wikimedia Foundation but originally created by <a href=\"//commons.wikimedia.org/wiki/User:Smurrayinchester\" title=\"User:Smurrayinchester\">Smurrayinchester</a>"
+       },
+       "LicenseShortName": {
+        "value": "CC BY-SA 4.0",
+        "hidden": ""
+       }
+      },
+      "mime": "image/svg+xml"
+     }
+    ]
+   },
+   {
+    "ns": 6,
+    "title": "File:Wikibooks-logo.svg",
+    "missing": true,
+    "known": true,
+    "imagerepository": "shared",
+    "imageinfo": [
+     {
+      "width": 300,
+      "height": 300,
+      "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fa/Wikibooks-logo.svg/960px-Wikibooks-logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "thumbattribs": {
+       "src": "//thumb.wikimedia.org/wikipedia/commons/thumb/f/fa/Wikibooks-logo.svg/960px-Wikibooks-logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+       "decoding": "async",
+       "loading": "lazy",
+       "width": 900,
+       "height": 900,
+       "srcset": "//thumb.wikimedia.org/wikipedia/commons/thumb/f/fa/Wikibooks-logo.svg/1920px-Wikibooks-logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail 2x"
+      },
+      "url": "https://upload.wikimedia.org/wikipedia/commons/f/fa/Wikibooks-logo.svg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=original",
+      "descriptionurl": "https://commons.wikimedia.org/wiki/File:Wikibooks-logo.svg",
+      "extmetadata": {
+       "ImageDescription": {
+        "value": "<a href=\"//commons.wikimedia.org/wiki/Wikibooks\" title=\"Wikibooks\">Wikibooks</a> logo;  Favicon is <span typeof=\"mw:File\"><a href=\"//commons.wikimedia.org/wiki/File:Wikibooks-logo.svg\" class=\"mw-file-description\"><img src=\"https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fa/Wikibooks-logo.svg/20px-Wikibooks-logo.svg.png?utm_source=commons.wikimedia.org&amp;utm_campaign=parser&amp;utm_content=thumbnail\" decoding=\"async\" loading=\"lazy\" width=\"16\" height=\"16\" class=\"mw-file-element\" srcset=\"https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fa/Wikibooks-logo.svg/40px-Wikibooks-logo.svg.png?utm_source=commons.wikimedia.org&amp;utm_campaign=parser&amp;utm_content=thumbnail 2x\" data-file-width=\"300\" data-file-height=\"300\"></a></span>"
+       },
+       "Artist": {
+        "value": "<a href=\"//commons.wikimedia.org/wiki/User:Bastique\" title=\"User:Bastique\">Bastique</a>, <a href=\"//commons.wikimedia.org/wiki/User:Ramac\" title=\"User:Ramac\">Ramac</a> et al."
+       },
+       "LicenseShortName": {
+        "value": "Public domain",
+        "hidden": ""
+       }
+      },
+      "mime": "image/svg+xml"
+     }
+    ]
+   },
+   {
+    "ns": 6,
+    "title": "File:Supply and demand-stacked4.png",
+    "missing": true,
+    "known": true,
+    "imagerepository": "shared",
+    "imageinfo": [
+     {
+      "width": 859,
+      "height": 667,
+      "thumburl": "https://upload.wikimedia.org/wikipedia/commons/b/b5/Supply_and_demand-stacked4.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+      "thumbattribs": {
+       "src": "//upload.wikimedia.org/wikipedia/commons/b/b5/Supply_and_demand-stacked4.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+       "decoding": "async",
+       "loading": "lazy",
+       "width": 900,
+       "height": 699
+      },
+      "url": "https://upload.wikimedia.org/wikipedia/commons/b/b5/Supply_and_demand-stacked4.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=original",
+      "descriptionurl": "https://commons.wikimedia.org/wiki/File:Supply_and_demand-stacked4.png",
+      "extmetadata": {
+       "ImageDescription": {
+        "value": "<a class=\"external text\" href=\"https://en.wikipedia.org/wiki/Supply_and_demand\">Supply and demand</a>. The supplier and the demander come to an (implicit) agreement, on things like price, quality, delivery time, etc. In an efficient supply chain agreements are aligned. Agreements must comply to laws, rules and regulations. They can be different per country, industry, company, etc. Supplier 1, 2, 3, 4 and 5 can be different <a class=\"external text\" href=\"https://en.wikipedia.org/wiki/Company\">companies</a>. In larger companies the suppliers can be internal. Supply and demand can be stacked like in these similar images:<a href=\"//commons.wikimedia.org/wiki/File:Supply-and-demand.png\" title=\"File:Supply-and-demand.png\">1</a>, <a href=\"//commons.wikimedia.org/wiki/File:Supply_and_demand-stacked3.png\" title=\"File:Supply and demand-stacked3.png\">3</a>, <a class=\"mw-selflink selflink\">4</a>, <a href=\"//commons.wikimedia.org/wiki/File:Supply_and_demand-stacked5.png\" title=\"File:Supply and demand-stacked5.png\">5</a>, <a href=\"//commons.wikimedia.org/wiki/File:Supply_and_demand-stacked5-law.png\" title=\"File:Supply and demand-stacked5-law.png\">5-law</a>:\n<figure typeof=\"mw:File/Thumb\"><a href=\"//commons.wikimedia.org/wiki/File:Supply-and-demand.png\" class=\"mw-file-description\"><img src=\"https://thumb.wikimedia.org/wikipedia/commons/thumb/6/68/Supply-and-demand.png/250px-Supply-and-demand.png?utm_source=commons.wikimedia.org&amp;utm_campaign=parser&amp;utm_content=thumbnail\" decoding=\"async\" loading=\"lazy\" width=\"200\" height=\"113\" class=\"mw-file-element\" srcset=\"https://thumb.wikimedia.org/wikipedia/commons/thumb/6/68/Supply-and-demand.png/500px-Supply-and-demand.png?utm_source=commons.wikimedia.org&amp;utm_campaign=parser&amp;utm_content=thumbnail 2x\" data-file-width=\"960\" data-file-height=\"540\"></a><figcaption>1 supply and demand</figcaption></figure> \n<figure typeof=\"mw:File/Thumb\"><a href=\"//commons.wikimedia.org/wiki/File:Supply_and_demand-stacked3.png\" class=\"mw-file-description\"><img src=\"https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Supply_and_demand-stacked3.png/250px-Supply_and_demand-stacked3.png?utm_source=commons.wikimedia.org&amp;utm_campaign=parser&amp;utm_content=thumbnail\" decoding=\"async\" loading=\"lazy\" width=\"200\" height=\"107\" class=\"mw-file-element\" srcset=\"https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Supply_and_demand-stacked3.png/500px-Supply_and_demand-stacked3.png?utm_source=commons.wikimedia.org&amp;utm_campaign=parser&amp;utm_content=thumbnail 2x\" data-file-width=\"845\" data-file-height=\"453\"></a><figcaption>3 supply and demand stacked</figcaption></figure> \n<figure typeof=\"mw:File/Thumb\"><a href=\"//commons.wikimedia.org/wiki/File:Supply_and_demand-stacked4.png\" class=\"mw-file-description\"><img src=\"https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b5/Supply_and_demand-stacked4.png/250px-Supply_and_demand-stacked4.png?utm_source=commons.wikimedia.org&amp;utm_campaign=parser&amp;utm_content=thumbnail\" decoding=\"async\" loading=\"lazy\" width=\"200\" height=\"155\" class=\"mw-file-element\" srcset=\"https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b5/Supply_and_demand-stacked4.png/500px-Supply_and_demand-stacked4.png?utm_source=commons.wikimedia.org&amp;utm_campaign=parser&amp;utm_content=thumbnail 2x\" data-file-width=\"859\" data-file-height=\"667\"></a><figcaption>4 supply and demand stacked (this page)</figcaption></figure> \n<figure typeof=\"mw:File/Thumb\"><a href=\"//commons.wikimedia.org/wiki/File:Supply_and_demand-stacked5.png\" class=\"mw-file-description\"><img src=\"https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b5/Supply_and_demand-stacked5.png/250px-Supply_and_demand-stacked5.png?utm_source=commons.wikimedia.org&amp;utm_campaign=parser&amp;utm_content=thumbnail\" decoding=\"async\" loading=\"lazy\" width=\"200\" height=\"123\" class=\"mw-file-element\" srcset=\"https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b5/Supply_and_demand-stacked5.png/500px-Supply_and_demand-stacked5.png?utm_source=commons.wikimedia.org&amp;utm_campaign=parser&amp;utm_content=thumbnail 2x\" data-file-width=\"1193\" data-file-height=\"732\"></a><figcaption>5 supply and demand stacked</figcaption></figure> \n<figure typeof=\"mw:File/Thumb\"><a href=\"//commons.wikimedia.org/wiki/File:Supply_and_demand-stacked5-law.png\" class=\"mw-file-description\"><img src=\"https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1e/Supply_and_demand-stacked5-law.png/250px-Supply_and_demand-stacked5-law.png?utm_source=commons.wikimedia.org&amp;utm_campaign=parser&amp;utm_content=thumbnail\" decoding=\"async\" loading=\"lazy\" width=\"200\" height=\"107\" class=\"mw-file-element\" srcset=\"https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1e/Supply_and_demand-stacked5-law.png/500px-Supply_and_demand-stacked5-law.png?utm_source=commons.wikimedia.org&amp;utm_campaign=parser&amp;utm_content=thumbnail 2x\" data-file-width=\"1435\" data-file-height=\"765\"></a><figcaption>5 supply and demand stacked with regulations</figcaption></figure>"
+       },
+       "Artist": {
+        "value": "<a href=\"//commons.wikimedia.org/wiki/User:FlippyFlink\" title=\"User:FlippyFlink\">FlippyFlink</a>"
+       },
+       "LicenseShortName": {
+        "value": "CC BY-SA 4.0",
+        "hidden": ""
+       }
+      },
+      "mime": "image/png"
+     }
+    ]
+   },
+   {
+    "ns": 6,
+    "title": "File:Supply-demand-right-shift-supply.svg",
+    "missing": true,
+    "known": true,
+    "imagerepository": "shared",
+    "imageinfo": [
+     {
+      "width": 217,
+      "height": 217,
+      "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/79/Supply-demand-right-shift-supply.svg/960px-Supply-demand-right-shift-supply.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "thumbattribs": {
+       "src": "//thumb.wikimedia.org/wikipedia/commons/thumb/7/79/Supply-demand-right-shift-supply.svg/960px-Supply-demand-right-shift-supply.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+       "decoding": "async",
+       "loading": "lazy",
+       "width": 900,
+       "height": 900,
+       "srcset": "//thumb.wikimedia.org/wikipedia/commons/thumb/7/79/Supply-demand-right-shift-supply.svg/1920px-Supply-demand-right-shift-supply.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail 2x"
+      },
+      "url": "https://upload.wikimedia.org/wikipedia/commons/7/79/Supply-demand-right-shift-supply.svg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=original",
+      "descriptionurl": "https://commons.wikimedia.org/wiki/File:Supply-demand-right-shift-supply.svg",
+      "extmetadata": {
+       "ImageDescription": {
+        "value": "Illustrates the effect on equilibrium of leftward shift in supply."
+       },
+       "Artist": {
+        "value": "<a href=\"https://en.wikipedia.org/wiki/User:SilverStar\" class=\"extiw\" title=\"en:User:SilverStar\">en:User:SilverStar</a>"
+       },
+       "LicenseShortName": {
+        "value": "CC BY 2.5",
+        "hidden": ""
+       }
+      },
+      "mime": "image/svg+xml"
+     }
+    ]
+   },
+   {
+    "ns": 6,
+    "title": "File:Supply-demand-right-shift-demand.svg",
+    "missing": true,
+    "known": true,
+    "imagerepository": "shared",
+    "imageinfo": [
+     {
+      "width": 217,
+      "height": 217,
+      "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/eb/Supply-demand-right-shift-demand.svg/960px-Supply-demand-right-shift-demand.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "thumbattribs": {
+       "src": "//thumb.wikimedia.org/wikipedia/commons/thumb/e/eb/Supply-demand-right-shift-demand.svg/960px-Supply-demand-right-shift-demand.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+       "decoding": "async",
+       "loading": "lazy",
+       "width": 900,
+       "height": 900,
+       "srcset": "//thumb.wikimedia.org/wikipedia/commons/thumb/e/eb/Supply-demand-right-shift-demand.svg/1920px-Supply-demand-right-shift-demand.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail 2x"
+      },
+      "url": "https://upload.wikimedia.org/wikipedia/commons/e/eb/Supply-demand-right-shift-demand.svg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=original",
+      "descriptionurl": "https://commons.wikimedia.org/wiki/File:Supply-demand-right-shift-demand.svg",
+      "extmetadata": {
+       "ImageDescription": {
+        "value": "Illustrates a rightward shift in the <a href=\"https://en.wikipedia.org/wiki/demand_curve\" class=\"extiw\" title=\"en:demand curve\">demand curve</a>."
+       },
+       "Artist": {
+        "value": "<a href=\"https://en.wikipedia.org/wiki/User:SilverStar\" class=\"extiw\" title=\"wikipedia:User:SilverStar\">SilverStar</a> at <a href=\"https://en.wikipedia.org/wiki/\" class=\"extiw\" title=\"wikipedia:\">English Wikipedia</a>"
+       },
+       "LicenseShortName": {
+        "value": "CC BY 2.5",
+        "hidden": ""
+       }
+      },
+      "mime": "image/svg+xml"
+     }
+    ]
+   },
+   {
+    "ns": 6,
+    "title": "File:Supply-demand-equilibrium.svg",
+    "missing": true,
+    "known": true,
+    "imagerepository": "shared",
+    "imageinfo": [
+     {
+      "width": 217,
+      "height": 217,
+      "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8c/Supply-demand-equilibrium.svg/960px-Supply-demand-equilibrium.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "thumbattribs": {
+       "src": "//thumb.wikimedia.org/wikipedia/commons/thumb/8/8c/Supply-demand-equilibrium.svg/960px-Supply-demand-equilibrium.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+       "decoding": "async",
+       "loading": "lazy",
+       "width": 900,
+       "height": 900,
+       "srcset": "//thumb.wikimedia.org/wikipedia/commons/thumb/8/8c/Supply-demand-equilibrium.svg/1920px-Supply-demand-equilibrium.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail 2x"
+      },
+      "url": "https://upload.wikimedia.org/wikipedia/commons/8/8c/Supply-demand-equilibrium.svg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=original",
+      "descriptionurl": "https://commons.wikimedia.org/wiki/File:Supply-demand-equilibrium.svg",
+      "extmetadata": {
+       "ImageDescription": {
+        "value": "Illustrates the intersection of supply and demand curves as the free market equilibrium"
+       },
+       "Artist": {
+        "value": "<a href=\"https://en.wikipedia.org/wiki/User:SilverStar\" class=\"extiw\" title=\"wikipedia:User:SilverStar\">SilverStar</a> at <a href=\"https://en.wikipedia.org/wiki/\" class=\"extiw\" title=\"wikipedia:\">English Wikipedia</a>"
+       },
+       "LicenseShortName": {
+        "value": "Public domain",
+        "hidden": ""
+       }
+      },
+      "mime": "image/svg+xml"
+     }
+    ]
+   },
+   {
+    "ns": 6,
+    "title": "File:Marshalldemand.gif",
+    "missing": true,
+    "known": true,
+    "imagerepository": "shared",
+    "imageinfo": [
+     {
+      "width": 400,
+      "height": 400,
+      "thumburl": "https://upload.wikimedia.org/wikipedia/commons/5/54/Marshalldemand.gif?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+      "thumbattribs": {
+       "src": "//upload.wikimedia.org/wikipedia/commons/5/54/Marshalldemand.gif?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+       "decoding": "async",
+       "loading": "lazy",
+       "width": 900,
+       "height": 900
+      },
+      "url": "https://upload.wikimedia.org/wikipedia/commons/5/54/Marshalldemand.gif?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=original",
+      "descriptionurl": "https://commons.wikimedia.org/wiki/File:Marshalldemand.gif",
+      "extmetadata": {
+       "ImageDescription": {
+        "value": "“Let an inch measured along <i>Ox</i> represent 10lbs of tea, and an inch measured along <i>Oy</i> represent 10<i>d</i>.”"
+       },
+       "Artist": {
+        "value": "Unknown draftsman"
+       },
+       "LicenseShortName": {
+        "value": "Public domain",
+        "hidden": ""
+       }
+      },
+      "mime": "image/gif"
+     }
+    ]
+   },
+   {
+    "ns": 6,
+    "title": "File:Jenkincurves.gif",
+    "missing": true,
+    "known": true,
+    "imagerepository": "shared",
+    "imageinfo": [
+     {
+      "width": 2349,
+      "height": 1306,
+      "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/58/Jenkincurves.gif/960px-Jenkincurves.gif?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "thumbattribs": {
+       "src": "//thumb.wikimedia.org/wikipedia/commons/thumb/5/58/Jenkincurves.gif/960px-Jenkincurves.gif?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+       "decoding": "async",
+       "loading": "lazy",
+       "width": 900,
+       "height": 500,
+       "srcset": "//thumb.wikimedia.org/wikipedia/commons/thumb/5/58/Jenkincurves.gif/1920px-Jenkincurves.gif?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail 2x"
+      },
+      "url": "https://upload.wikimedia.org/wikipedia/commons/5/58/Jenkincurves.gif?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=original",
+      "descriptionurl": "https://commons.wikimedia.org/wiki/File:Jenkincurves.gif",
+      "extmetadata": {
+       "ImageDescription": {
+        "value": "The graphical representation of the laws of supply and demand..."
+       },
+       "Artist": {
+        "value": "Unknown draftsman"
+       },
+       "LicenseShortName": {
+        "value": "Public domain",
+        "hidden": ""
+       }
+      },
+      "mime": "image/gif"
+     }
+    ]
+   },
+   {
+    "ns": 6,
+    "title": "File:Human hours worked per week.webp",
+    "missing": true,
+    "known": true,
+    "imagerepository": "shared",
+    "imageinfo": [
+     {
+      "width": 4428,
+      "height": 1497,
+      "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e5/Human_hours_worked_per_week.webp/960px-Human_hours_worked_per_week.webp?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "thumbattribs": {
+       "src": "//thumb.wikimedia.org/wikipedia/commons/thumb/e/e5/Human_hours_worked_per_week.webp/960px-Human_hours_worked_per_week.webp?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+       "decoding": "async",
+       "loading": "lazy",
+       "width": 900,
+       "height": 304,
+       "srcset": "//thumb.wikimedia.org/wikipedia/commons/thumb/e/e5/Human_hours_worked_per_week.webp/1920px-Human_hours_worked_per_week.webp?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail 2x"
+      },
+      "url": "https://upload.wikimedia.org/wikipedia/commons/e/e5/Human_hours_worked_per_week.webp?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=original",
+      "descriptionurl": "https://commons.wikimedia.org/wiki/File:Human_hours_worked_per_week.webp",
+      "extmetadata": {
+       "ImageDescription": {
+        "value": "Human hours worked per week in the United States"
+       },
+       "Artist": {
+        "value": "<a href=\"//commons.wikimedia.org/wiki/User:Wikideas1\" title=\"User:Wikideas1\">Wikideas1</a>"
+       },
+       "LicenseShortName": {
+        "value": "CC0",
+        "hidden": ""
+       }
+      },
+      "mime": "image/webp"
+     }
+    ]
+   },
+   {
+    "ns": 6,
+    "title": "File:Emblem-money.svg",
+    "missing": true,
+    "known": true,
+    "imagerepository": "shared",
+    "imageinfo": [
+     {
+      "width": 48,
+      "height": 48,
+      "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f3/Emblem-money.svg/960px-Emblem-money.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "thumbattribs": {
+       "src": "//thumb.wikimedia.org/wikipedia/commons/thumb/f/f3/Emblem-money.svg/960px-Emblem-money.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+       "decoding": "async",
+       "loading": "lazy",
+       "width": 900,
+       "height": 900,
+       "srcset": "//thumb.wikimedia.org/wikipedia/commons/thumb/f/f3/Emblem-money.svg/1920px-Emblem-money.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail 2x"
+      },
+      "url": "https://upload.wikimedia.org/wikipedia/commons/f/f3/Emblem-money.svg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=original",
+      "descriptionurl": "https://commons.wikimedia.org/wiki/File:Emblem-money.svg",
+      "extmetadata": {
+       "ImageDescription": {
+        "value": "An icon from the <a rel=\"nofollow\" class=\"external text\" data-mw-original-href=\"http://code.google.com/p/gnome-colors/\" href=\"https://code.google.com/p/gnome-colors/\">GNOME-colors</a> 2.5 icon theme."
+       },
+       "Artist": {
+        "value": "<a rel=\"nofollow\" class=\"external text\" href=\"http://www.gnome-look.org/usermanager/search.php?username=perfectska04\">perfectska04</a>"
+       },
+       "LicenseShortName": {
+        "value": "GPL",
+        "hidden": ""
+       }
+      },
+      "mime": "image/svg+xml"
+     }
+    ]
+   },
+   {
+    "ns": 6,
+    "title": "File:Cournotdemand.gif",
+    "missing": true,
+    "known": true,
+    "imagerepository": "shared",
+    "imageinfo": [
+     {
+      "width": 200,
+      "height": 200,
+      "thumburl": "https://upload.wikimedia.org/wikipedia/commons/2/20/Cournotdemand.gif?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+      "thumbattribs": {
+       "src": "//upload.wikimedia.org/wikipedia/commons/2/20/Cournotdemand.gif?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+       "decoding": "async",
+       "loading": "lazy",
+       "width": 900,
+       "height": 900
+      },
+      "url": "https://upload.wikimedia.org/wikipedia/commons/2/20/Cournotdemand.gif?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=original",
+      "descriptionurl": "https://commons.wikimedia.org/wiki/File:Cournotdemand.gif",
+      "extmetadata": {
+       "ImageDescription": {
+        "value": "Shows demand against price"
+       },
+       "Artist": {
+        "value": "Unknown draftsman"
+       },
+       "LicenseShortName": {
+        "value": "Public domain",
+        "hidden": ""
+       }
+      },
+      "mime": "image/gif"
+     }
+    ]
+   },
+   {
+    "ns": 6,
+    "title": "File:Capitalismlogo.svg",
+    "missing": true,
+    "known": true,
+    "imagerepository": "shared",
+    "imageinfo": [
+     {
+      "width": 959,
+      "height": 912,
+      "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2f/Capitalismlogo.svg/960px-Capitalismlogo.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "thumbattribs": {
+       "src": "//thumb.wikimedia.org/wikipedia/commons/thumb/2/2f/Capitalismlogo.svg/960px-Capitalismlogo.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+       "decoding": "async",
+       "loading": "lazy",
+       "width": 900,
+       "height": 856,
+       "srcset": "//thumb.wikimedia.org/wikipedia/commons/thumb/2/2f/Capitalismlogo.svg/1920px-Capitalismlogo.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail 2x"
+      },
+      "url": "https://upload.wikimedia.org/wikipedia/commons/2/2f/Capitalismlogo.svg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=original",
+      "descriptionurl": "https://commons.wikimedia.org/wiki/File:Capitalismlogo.svg",
+      "extmetadata": {
+       "ImageDescription": {
+        "value": "A vector image of <a href=\"//commons.wikimedia.org/wiki/File:Capitalismlogo.JPG\" title=\"File:Capitalismlogo.JPG\">Image:Capitalismlogo.JPG</a>"
+       },
+       "Artist": {
+        "value": "<a href=\"//commons.wikimedia.org/wiki/User:Oren_neu_dag\" title=\"User:Oren neu dag\">Oren neu dag</a>"
+       },
+       "LicenseShortName": {
+        "value": "Attribution",
+        "hidden": ""
+       }
+      },
+      "mime": "image/svg+xml"
+     }
+    ]
+   },
+   {
+    "ns": 6,
+    "title": "File:Alfred Marshall 1891.jpg",
+    "missing": true,
+    "known": true,
+    "imagerepository": "shared",
+    "imageinfo": [
+     {
+      "width": 755,
+      "height": 1112,
+      "thumburl": "https://upload.wikimedia.org/wikipedia/commons/0/09/Alfred_Marshall_1891.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+      "thumbattribs": {
+       "src": "//upload.wikimedia.org/wikipedia/commons/0/09/Alfred_Marshall_1891.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+       "decoding": "async",
+       "loading": "lazy",
+       "width": 900,
+       "height": 1326
+      },
+      "url": "https://upload.wikimedia.org/wikipedia/commons/0/09/Alfred_Marshall_1891.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=original",
+      "descriptionurl": "https://commons.wikimedia.org/wiki/File:Alfred_Marshall_1891.jpg",
+      "extmetadata": {
+       "ImageDescription": {
+        "value": "Marshall standing in his Cambridge home, Balliol Croft, probably in his study, leaning one elbow on the mantlepiece."
+       },
+       "Artist": {
+        "value": "Elliott and Fry (London W., 55 Baker Street)"
+       },
+       "LicenseShortName": {
+        "value": "Public domain",
+        "hidden": ""
+       }
+      },
+      "mime": "image/jpeg"
+     }
+    ]
+   },
+   {
+    "ns": 6,
+    "title": "File:AdamSmith.jpg",
+    "missing": true,
+    "known": true,
+    "imagerepository": "shared",
+    "imageinfo": [
+     {
+      "width": 1456,
+      "height": 2173,
+      "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0a/AdamSmith.jpg/960px-AdamSmith.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "thumbattribs": {
+       "src": "//thumb.wikimedia.org/wikipedia/commons/thumb/0/0a/AdamSmith.jpg/960px-AdamSmith.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+       "decoding": "async",
+       "loading": "lazy",
+       "width": 900,
+       "height": 1343,
+       "srcset": "//upload.wikimedia.org/wikipedia/commons/0/0a/AdamSmith.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled 2x"
+      },
+      "url": "https://upload.wikimedia.org/wikipedia/commons/0/0a/AdamSmith.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=original",
+      "descriptionurl": "https://commons.wikimedia.org/wiki/File:AdamSmith.jpg",
+      "extmetadata": {
+       "ImageDescription": {
+        "value": "Profile of Adam Smith. The original depiction of Smith was created in 1787 by <a href=\"https://en.wikipedia.org/wiki/James_Tassie\" class=\"extiw\" title=\"w:James Tassie\">James Tassie</a> in the form of an enamel paste <a href=\"https://en.wikipedia.org/wiki/File:Smith_medallion_portrait.jpg\" class=\"extiw\" title=\"w:File:Smith medallion portrait.jpg\">medallion</a>.  Smith did not usually sit for his portrait, so a considerable number of engravings and busts of Smith were made not from observation but from the same enamel medallion produced by Tassie, an artist who <i>could</i> convince Smith to sit."
+       },
+       "Artist": {
+        "value": "Etching created by Cadell and Davies (1811), John Horsburgh (1828) or R.C. Bell (1872)."
+       },
+       "LicenseShortName": {
+        "value": "Public domain",
+        "hidden": ""
+       }
+      },
+      "mime": "image/jpeg"
+     }
+    ]
+   },
+   {
+    "pageid": 22263385,
+    "ns": 6,
+    "title": "File:Question book-new.svg",
+    "imagerepository": "local",
+    "imageinfo": [
+     {
+      "width": 512,
+      "height": 399,
+      "thumburl": "https://thumb.wikimedia.org/wikipedia/en/thumb/9/99/Question_book-new.svg/960px-Question_book-new.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "thumbattribs": {
+       "src": "//thumb.wikimedia.org/wikipedia/en/thumb/9/99/Question_book-new.svg/960px-Question_book-new.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+       "decoding": "async",
+       "loading": "lazy",
+       "width": 900,
+       "height": 701,
+       "srcset": "//thumb.wikimedia.org/wikipedia/en/thumb/9/99/Question_book-new.svg/1920px-Question_book-new.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail 2x"
+      },
+      "url": "https://upload.wikimedia.org/wikipedia/en/9/99/Question_book-new.svg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=original",
+      "descriptionurl": "https://en.wikipedia.org/wiki/File:Question_book-new.svg",
+      "extmetadata": {
+       "ImageDescription": {
+        "value": "<p>English: <span lang=\"en\">A new incarnation of <a href=\"//en.wikipedia.org/wiki/File:Question_book-3.svg\" title=\"File:Question book-3.svg\">Image:Question_book-3.svg</a>, which was uploaded by user <a href=\"//en.wikipedia.org/wiki/User:AzaToth\" title=\"User:AzaToth\">AzaToth</a></span>\n</p>"
+       },
+       "Artist": {
+        "value": "<p><a href=\"//en.wikipedia.org/wiki/User:Tkgd2007\" title=\"User:Tkgd2007\">Tkgd2007</a>\n</p>"
+       },
+       "LicenseShortName": {
+        "value": "Cc-by-sa-3.0",
+        "hidden": ""
+       }
+      },
+      "mime": "image/svg+xml"
+     }
+    ]
+   },
+   {
+    "pageid": 33285577,
+    "ns": 6,
+    "title": "File:Commons-logo.svg",
+    "imagerepository": "local",
+    "imageinfo": [
+     {
+      "width": 1024,
+      "height": 1376,
+      "thumburl": "https://thumb.wikimedia.org/wikipedia/en/thumb/4/4a/Commons-logo.svg/960px-Commons-logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "thumbattribs": {
+       "src": "//thumb.wikimedia.org/wikipedia/en/thumb/4/4a/Commons-logo.svg/960px-Commons-logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+       "decoding": "async",
+       "loading": "lazy",
+       "width": 900,
+       "height": 1209,
+       "srcset": "//thumb.wikimedia.org/wikipedia/en/thumb/4/4a/Commons-logo.svg/1920px-Commons-logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail 2x"
+      },
+      "url": "https://upload.wikimedia.org/wikipedia/en/4/4a/Commons-logo.svg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=original",
+      "descriptionurl": "https://en.wikipedia.org/wiki/File:Commons-logo.svg",
+      "extmetadata": {
+       "LicenseShortName": {
+        "value": "CC-BY-SA-3.0",
+        "hidden": ""
+       }
+      },
+      "mime": "image/svg+xml"
+     }
+    ]
+   },
+   {
+    "pageid": 61571911,
+    "ns": 6,
+    "title": "File:OOjs UI icon edit-ltr-progressive.svg",
+    "imagerepository": "local",
+    "imageinfo": [
+     {
+      "width": 20,
+      "height": 20,
+      "thumburl": "https://thumb.wikimedia.org/wikipedia/en/thumb/8/8a/OOjs_UI_icon_edit-ltr-progressive.svg/960px-OOjs_UI_icon_edit-ltr-progressive.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "thumbattribs": {
+       "src": "//thumb.wikimedia.org/wikipedia/en/thumb/8/8a/OOjs_UI_icon_edit-ltr-progressive.svg/960px-OOjs_UI_icon_edit-ltr-progressive.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+       "decoding": "async",
+       "loading": "lazy",
+       "width": 900,
+       "height": 900,
+       "srcset": "//thumb.wikimedia.org/wikipedia/en/thumb/8/8a/OOjs_UI_icon_edit-ltr-progressive.svg/1920px-OOjs_UI_icon_edit-ltr-progressive.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail 2x"
+      },
+      "url": "https://upload.wikimedia.org/wikipedia/en/8/8a/OOjs_UI_icon_edit-ltr-progressive.svg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=original",
+      "descriptionurl": "https://en.wikipedia.org/wiki/File:OOjs_UI_icon_edit-ltr-progressive.svg",
+      "extmetadata": {
+       "ImageDescription": {
+        "value": "<p>English: <span lang=\"en\">An icon from the OOjs UI MediaWiki lib.</span>\n</p>"
+       },
+       "Artist": {
+        "value": "<p><a class=\"external free\" href=\"https://phabricator.wikimedia.org/diffusion/GOJU/browse/master/AUTHORS.txt\">https://phabricator.wikimedia.org/diffusion/GOJU/browse/master/AUTHORS.txt</a>\n</p>"
+       },
+       "LicenseShortName": {
+        "value": "PD",
+        "hidden": ""
+       }
+      },
+      "mime": "image/svg+xml"
+     }
+    ]
+   },
+   {
+    "pageid": 66657667,
+    "ns": 6,
+    "title": "File:Symbol category class.svg",
+    "imagerepository": "local",
+    "imageinfo": [
+     {
+      "width": 180,
+      "height": 185,
+      "thumburl": "https://thumb.wikimedia.org/wikipedia/en/thumb/9/96/Symbol_category_class.svg/960px-Symbol_category_class.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "thumbattribs": {
+       "src": "//thumb.wikimedia.org/wikipedia/en/thumb/9/96/Symbol_category_class.svg/960px-Symbol_category_class.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+       "decoding": "async",
+       "loading": "lazy",
+       "width": 900,
+       "height": 925,
+       "srcset": "//thumb.wikimedia.org/wikipedia/en/thumb/9/96/Symbol_category_class.svg/1920px-Symbol_category_class.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail 2x"
+      },
+      "url": "https://upload.wikimedia.org/wikipedia/en/9/96/Symbol_category_class.svg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=original",
+      "descriptionurl": "https://en.wikipedia.org/wiki/File:Symbol_category_class.svg",
+      "extmetadata": {
+       "ImageDescription": {
+        "value": "<p>Symbol for Category-Class on the English Wikipedia\n</p>"
+       },
+       "Artist": {
+        "value": "<p><a href=\"//en.wikipedia.org/wiki/User:PC78\" title=\"User:PC78\">PC78</a>, based on work by <a href=\"//en.wikipedia.org/wiki/User:Julian_Herzog\" title=\"User:Julian Herzog\">Julian Herzog</a>, <a href=\"//en.wikipedia.org/wiki/User:Zscout370\" title=\"User:Zscout370\">Zscout370</a>, <a href=\"//en.wikipedia.org/wiki/User:Ed_g2s\" title=\"User:Ed g2s\">Ed g2s</a> and <a href=\"//en.wikipedia.org/w/index.php?title=User:Erin_Silversmith&amp;action=edit&amp;redlink=1\" class=\"new\" title=\"User:Erin Silversmith (page does not exist)\">Erin Silversmith</a>\n</p>"
+       },
+       "LicenseShortName": {
+        "value": "PD",
+        "hidden": ""
+       }
+      },
+      "mime": "image/svg+xml"
+     }
+    ]
+   }
+  ]
+ }
+}

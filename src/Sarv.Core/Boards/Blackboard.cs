@@ -84,25 +84,14 @@ public sealed class Blackboard(BoardState state)
     /// picture too, because nobody would bring it a second time. False when the block is gone by now or wants another.
     /// </summary>
     /// <param name="wanted">What was searched for. By now the block may want another picture, which this must not become.</param>
-    public bool SetPicture(string id, Picture wanted, PictureData picture)
-    {
-        for (var i = 0; i < _before.Count; i++)
-        {
-            _before[i] = WithPicture(_before[i]);
-        }
+    public bool SetPicture(string id, Picture wanted, PictureData picture) => EndSearch(id, wanted, b => b with { Picture = picture });
 
-        if (!State.Blocks.Any(IsMeant))
-        {
-            return false;
-        }
-
-        Show(WithPicture(State));
-        return true;
-
-        bool IsMeant(BoardBlock b) => b.Id == id && SearchOf(b.Content) == wanted.Search;
-
-        BoardState WithPicture(BoardState s) => s with { Blocks = [.. s.Blocks.Select(b => IsMeant(b) ? b with { Picture = picture } : b)] };
-    }
+    /// <summary>
+    /// The picture that a block asked for cannot be had, so its caption becomes a note. As with <see cref="SetPicture"/>,
+    /// this is not a step, or Undo would bring back an empty frame that nobody fills.
+    /// </summary>
+    public bool GiveUpPicture(string id, Picture wanted) =>
+        EndSearch(id, wanted, b => b is { Picture: null, Content: Picture p } ? b with { Content = new BoardText(BoardTextKind.Note, p.Caption) } : b);
 
     /// <summary>Keeps a block at this place, with its top left corner there.</summary>
     public bool Pin(string id, Pt at) => Step(id, b => b with { PinnedAt = at });
@@ -167,6 +156,27 @@ public sealed class Blackboard(BoardState state)
         return parser.Skipped is [var skipped, ..]
             ? throw new ArgumentException($"This block could not be read again: {skipped.Reason}.", nameof(content))
             : content;
+    }
+
+    /// <summary>Changes a block now and in the states before, if it still wants the picture that was searched for.</summary>
+    private bool EndSearch(string id, Picture wanted, Func<BoardBlock, BoardBlock> change)
+    {
+        for (var i = 0; i < _before.Count; i++)
+        {
+            _before[i] = WithChange(_before[i]);
+        }
+
+        if (!State.Blocks.Any(IsMeant))
+        {
+            return false;
+        }
+
+        Show(WithChange(State));
+        return true;
+
+        bool IsMeant(BoardBlock b) => b.Id == id && SearchOf(b.Content) == wanted.Search;
+
+        BoardState WithChange(BoardState s) => s with { Blocks = [.. s.Blocks.Select(b => IsMeant(b) ? change(b) : b)] };
     }
 
     private bool Step(string id, Func<BoardBlock, BoardBlock> change)

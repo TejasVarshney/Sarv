@@ -343,16 +343,19 @@ public sealed class BlockMaker(ID2D1DeviceContext context, Chalk chalk) : IDispo
         const double shape = 3 / 4.0;
         const double mostEmpty = 0.15;
         const double mostLarger = 2;
+        const float faint = 0.7f;
         var below = page.Text(picture.Caption, chalk.Text, captionSize, page.Inner);
-        var credit = page.Text(found?.Credit, chalk.Text, creditSize, page.Inner, 0.7f);
-        var creditHeight = credit?.Area.Height ?? Page.Measure("A", creditSize).Height;
+        var creditHeight = string.IsNullOrWhiteSpace(found?.Credit)
+            ? Page.Measure("A", creditSize).Height
+            : Page.Measure(found.Credit.Trim(), page.Style(chalk.Text, Pen) with { TextSize = creditSize, LineWidth = page.Inner }).Y;
         var width = page.Inner - (2 * line);
         var height = Math.Min(width * shape, Math.Max(60, mostHeight - (below?.Area.Height ?? 0) - creditHeight - 20));
         var place = new RectD(Edge + line, Edge + line, width, height);
-        PicturePart? part = null;
+        var (whole, empty) = (height, page.Ink(Frame(place), page.Style(chalk.Text, FinePen), faint, isStandIn: found is not null));
+        page.Put(empty, 0, 0);
         if (found is not null)
         {
-            part = page.Own(new PicturePart(_context, found.Png, (w, h) =>
+            var part = page.Own(new PicturePart(_context, found.Png, (w, h) =>
             {
                 var scale = Math.Min(mostLarger, Math.Min(width / w, height / h));
                 var (fitWidth, fitHeight) = (w * scale, h * scale);
@@ -363,27 +366,26 @@ public sealed class BlockMaker(ID2D1DeviceContext context, Chalk chalk) : IDispo
 
                 return place = new(Edge + line + ((width - fitWidth) / 2), Edge + line + ((height - fitHeight) / 2), fitWidth, fitHeight);
             }));
-        }
-
-        page.Shape(new Box(place.Inflate(line / 2), false, null, null), chalk.Text, FinePen, 0.7f);
-        if (part is not null)
-        {
             page.Put(part, 0, 0);
+            page.Put(page.Ink(Frame(place), page.Style(chalk.Text, FinePen), faint, isFound: true), 0, 0);
         }
 
         var bottom = Edge + line + height + line + 4;
         if (below is not null)
         {
             page.PutInMiddle(below, bottom);
+            below.Before = new(below.At.X, (float)(bottom + whole - height));
             bottom += below.Area.Height;
         }
 
-        if (credit is not null)
+        if (page.Text(found?.Credit, chalk.Text, creditSize, page.Inner, faint, isFound: true) is { } credit)
         {
             page.PutInMiddle(credit, bottom);
         }
 
         page.Frame(new(Edge, 0, page.Inner, bottom + creditHeight), null);
+
+        static Box Frame(RectD place) => new(place.Inflate(line / 2), false, null, null);
     }
 
     private static double Middle(double textSize) => textSize * Handwriting.Shared.MiddleOfLine;
@@ -444,12 +446,16 @@ public sealed class BlockMaker(ID2D1DeviceContext context, Chalk chalk) : IDispo
         }
 
         /// <summary>Null when there is nothing to write.</summary>
-        public InkPart? Text(string? text, string colour, double size, double lineWidth, float strength = 1) => string.IsNullOrWhiteSpace(text)
+        public InkPart? Text(string? text, string colour, double size, double lineWidth, float strength = 1, bool isFound = false) => string.IsNullOrWhiteSpace(text)
             ? null
-            : Ink(new WrittenText(text.Trim(), default), Style(colour, Pen) with { TextSize = size, LineWidth = Math.Max(1, lineWidth) }, strength);
+            : Ink(new WrittenText(text.Trim(), default), Style(colour, Pen) with { TextSize = size, LineWidth = Math.Max(1, lineWidth) }, strength, isFound: isFound);
 
-        public InkPart Ink(ScriptCommand command, InkStyle style, float strength = 1, Func<Vector2, Vector2>? labelAt = null) =>
-            Own(new InkPart(maker.PenOf(style.Colour), command, unchecked(_seed + (_made.Count * 7919)), style, labelAt) { Strength = strength });
+        public InkPart Ink(
+            ScriptCommand command, InkStyle style, float strength = 1, Func<Vector2, Vector2>? labelAt = null, bool isFound = false, bool isStandIn = false) =>
+            Own(new InkPart(maker.PenOf(style.Colour), command, unchecked(_seed + (_made.Count * 7919)), style, labelAt)
+            {
+                Strength = strength, IsFound = isFound, IsStandIn = isStandIn,
+            });
 
         public void Shape(ScriptCommand command, string colour, double pen, float strength = 1) => Put(Ink(command, Style(colour, pen), strength), 0, 0);
 
@@ -475,7 +481,7 @@ public sealed class BlockMaker(ID2D1DeviceContext context, Chalk chalk) : IDispo
         {
             part.At = new((float)x, (float)y);
             part.Start = _clock;
-            _clock += part.Duration;
+            _clock += part.IsFound ? default : part.Duration;
             Parts.Add(part);
             _right = Math.Max(_right, x + part.Area.Right);
             Bottom = Math.Max(Bottom, y + part.Area.Bottom);
@@ -486,7 +492,7 @@ public sealed class BlockMaker(ID2D1DeviceContext context, Chalk chalk) : IDispo
         public void Frame(RectD area, RectD? most)
         {
             var (left, top, right, bottom) = (area.X, area.Y, area.Right, area.Bottom);
-            foreach (var part in Parts)
+            foreach (var part in Parts.Where(p => !p.IsStandIn))
             {
                 left = Math.Min(left, part.At.X + part.Area.X);
                 top = Math.Min(top, part.At.Y + part.Area.Y);

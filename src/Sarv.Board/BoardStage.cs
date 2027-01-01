@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.UI.Dispatching;
+using Sarv.Board.Pictures;
 using Sarv.Core.Boards;
 using Sarv.Core.Geometry;
 using Sarv.Core.Script;
@@ -32,6 +33,9 @@ public sealed partial class BoardStage : IBoardStage
     private volatile Blackboard _board;
     private volatile IBoardWindow? _window;
     private bool _isInSteps;
+
+    /// <summary>Ends the search for pictures of this board when another takes its place.</summary>
+    private volatile CancellationTokenSource _searching = new();
 
     private readonly object _gate = new();
     private readonly List<Writing> _writing = [];
@@ -101,6 +105,9 @@ public sealed partial class BoardStage : IBoardStage
     public event Action? Painted;
 
     public required BoardWords Words { get; init; }
+
+    /// <summary>Without one, a picture is only said in words.</summary>
+    public IPictureFinder? PictureFinder { get; init; }
 
     /// <summary>Gets the handle of the window before anybody can see it. Comes on the thread of the windows.</summary>
     public Action<nint>? WindowMade { get; init; }
@@ -241,8 +248,10 @@ public sealed partial class BoardStage : IBoardStage
 
     public Task WriteAsync(Guid answer, ScriptCommand command, CancellationToken ct)
     {
-        // Until pictures can be found, what they would show is said in words.
-        var content = command is Picture picture ? new BoardText(BoardTextKind.Note, picture.Caption) : command;
+        // What nobody will look for is said in words.
+        var content = command is Picture picture && (PictureFinder is null || !_settings.Current.Pictures)
+            ? new BoardText(BoardTextKind.Note, picture.Caption)
+            : command;
         if (ct.IsCancellationRequested)
         {
             return Task.CompletedTask;
@@ -314,6 +323,8 @@ public sealed partial class BoardStage : IBoardStage
         OnUi(() =>
         {
             var left = _board.State;
+            _searching.Cancel();
+            _searching = new();
             Show(Fresh(WindowSize() ?? left.Page));
             Left?.Invoke(left);
         });
@@ -360,6 +371,7 @@ public sealed partial class BoardStage : IBoardStage
         }
 
         _settings.Changed -= OnSettingsChanged;
+        _searching.Cancel();
         Wake();
         if (Thread.CurrentThread != _thread)
         {
@@ -696,6 +708,10 @@ public sealed partial class BoardStage : IBoardStage
             // Without its writing, the block would be shown whole first.
             BoardBlock? block = null;
             InOne(() => block = _board.Add(answer, Writer.Teacher, content), () => (writing.Id, writing.After) = (block?.Id, _board.State));
+            if (content is Picture picture)
+            {
+                _ = FindAsync(block!.Id, picture, _searching.Token);
+            }
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -707,6 +723,44 @@ public sealed partial class BoardStage : IBoardStage
 
             writing.Done.TrySetResult();
         }
+    }
+
+    /// <summary>
+    /// Nobody waits for it. Whoever stops the answer, closes the board or takes the block back need not think of it: the
+    /// picture comes only to a block that still wants it.
+    /// </summary>
+    [SuppressMessage("Design", "CA1031", Justification = "Whatever went wrong, the caption says what the picture would show.")]
+    private async Task FindAsync(string id, Picture wanted, CancellationToken ct)
+    {
+        PictureData? found = null;
+        try
+        {
+            found = await Task.Run(() => PictureFinder!.FindAsync(wanted.Search, wanted.Caption, ct), ct).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            if (!ct.IsCancellationRequested)
+            {
+                Trace.TraceError($"Looking for a picture failed: {e}");
+            }
+        }
+
+        OnUi(() =>
+        {
+            if (ct.IsCancellationRequested)
+            {
+                return;
+            }
+
+            if (found is null)
+            {
+                _board.GiveUpPicture(id, wanted);
+            }
+            else
+            {
+                _board.SetPicture(id, wanted, found);
+            }
+        });
     }
 
     /// <summary>The AI must not be told of a block that nobody sees.</summary>

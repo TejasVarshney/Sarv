@@ -91,13 +91,15 @@ internal sealed record BoardFrame(
 /// <param name="At">Its top left corner on the board.</param>
 /// <param name="Since">How long the hand has been writing it. Null when it is finished.</param>
 /// <param name="IsMoving">It is on its way to another place.</param>
-internal readonly record struct ShownBlock(BoardBlock Block, Pt At, TimeSpan? Since, bool IsMoving)
+/// <param name="Found">How far a picture that was found has come in place of its empty frame, from 0 to 1.</param>
+internal readonly record struct ShownBlock(BoardBlock Block, Pt At, TimeSpan? Since, bool IsMoving, double Found)
 {
     /// <summary>It looks the same in the next frame, if nobody touches it.</summary>
-    public bool IsSettled => Since is null && !IsMoving;
+    public bool IsSettled => Since is null && !IsMoving && Found >= 1;
 
     public bool Equals(ShownBlock other) =>
-        ReferenceEquals(Block, other.Block) && At == other.At && Since == other.Since && IsMoving == other.IsMoving;
+        ReferenceEquals(Block, other.Block) && At == other.At && Since == other.Since && IsMoving == other.IsMoving
+        && Found.Equals(other.Found);
 
-    public override int GetHashCode() => HashCode.Combine(Block.Id, At, Since, IsMoving);
+    public override int GetHashCode() => HashCode.Combine(Block.Id, At, Since, IsMoving, Found);
 }

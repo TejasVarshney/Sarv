@@ -98,6 +98,9 @@ public sealed record SarvSettings
     /// <summary>A light blackboard with dark chalk, in place of the dark one.</summary>
     public bool LightBoard { get; init; }
 
+    /// <summary>Whether pictures for the blackboard are looked for on Wikipedia, which then gets the words of the search.</summary>
+    public bool Pictures { get; init; } = true;
+
     /// <summary>
     /// Whether drawings go along with the window and the page they are on, and fade when it is covered. Otherwise they stay
     /// on their spot of the screen until they are cleared. Not offered in the settings while it does not work well enough.

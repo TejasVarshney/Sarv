@@ -458,7 +458,7 @@ internal sealed class BoardSurface(IPanel panel) : IBoardSurface
                 }
 
                 _context.Transform = transform;
-                ink.Draw(_context, shown.At, shown.Since ?? Later, 1);
+                ink.Draw(_context, shown.At, shown.Since ?? Later, 1, shown.Found);
                 _context.Transform = Matrix3x2.CreateTranslation((float)shown.At.X, (float)shown.At.Y) * transform;
                 DrawStrokes(shown.Block.Strokes, frame.Look.Chalk);
             }

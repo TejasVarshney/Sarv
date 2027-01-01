@@ -16,4 +16,8 @@ before Sarv is given to a student.
 - [ ] **Kokoro's voices.** Only `tools/models.ps1` gets them (330 MB). The app has to offer the download as it does for understanding speech, and
       name the licences: Kokoro and MisakiSharp are Apache 2.0, ONNX Runtime is MIT.
 - [ ] **Drawings that follow the page.** Off at the owner's wish until it works better (`SarvSettings.DrawingsFollow`). Decide whether it comes back.
+- [ ] **Pictures and students under 18.** Pictures for the blackboard come from Wikipedia's articles, which are not made for children. Under 18,
+      each has to be checked before it is shown: does it fit the lesson and the age (`WikipediaPictures`).
+- [ ] **A contact address for Wikimedia.** Its rules want programs to say how their makers can be reached. Ours only says `teaching-app/1.0`
+      (`WikipediaPictures.Program`). Put an address of the product there, never one of the owner's own.
 - [ ] Everything else that the design names for stage 5: PIN, installer, rules of the AI providers.

@@ -60,6 +60,7 @@ internal static class BoardPictures
         app.Ask("page 1");
         Save("dark-page-1");
         ComesBack();
+        PicturesArrive();
         app.Ask("light on");
         Save("light-page-1");
         app.Ask("zoom 2");
@@ -143,6 +144,24 @@ internal static class BoardPictures
 
             after?.Save(Path.Combine(folder, "dark-after-reset.png"));
             report.Check("reset", same <= 2000, $"drawn again after {drawn} ms; the same picture, pixel by pixel, after {(same is null ? "more than 3000" : same)} ms, goal 2000");
+        }
+
+        void PicturesArrive()
+        {
+            app.Ask("ask");
+            app.Ask($"write {ScriptWriter.Line(new Picture("Nowhere", "What this would show is only said in words"))}");
+            app.Ask($"write {ScriptWriter.Line(new Picture("Plant cell", "A plant cell"))}");
+            app.Ask($"write {ScriptWriter.Line(new BoardText(BoardTextKind.Note, "The writing goes on meanwhile"))}");
+            var clock = Stopwatch.StartNew();
+            app.WaitUntilStill(25);
+            Report.Info("writing", $"two frames with captions and a note in {clock.Elapsed.TotalSeconds:F1} s, while nothing was found");
+            Save("dark-picture-wanted");
+            app.Ask("found");
+            Save("dark-picture-missing");
+            app.Ask($"found {PlantCell.File}");
+            Thread.Sleep(120);
+            SaveNow("dark-picture-comes");
+            Save("dark-picture-there");
         }
 
         void HoldsMany()

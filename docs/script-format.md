@@ -63,7 +63,7 @@ name there, the shape snaps to its exact edges.
 | `{"table":{"columns":["..."],"rows":[["..."]]}}` | Table. Every row has one text per column | `Table` |
 | `{"steps":["...","..."]}` | Numbered steps | `Steps` |
 | `{"sketch":{"size":[w,h],"commands":[...]}}` | A drawing on the board. Commands that are not screen commands are dropped, the rest stay | `Sketch` |
-| `{"picture":{"search":"...","caption":"..."}}` | A picture found by these search words | `Picture` |
+| `{"picture":{"search":"...","caption":"..."}}` | A picture from the Wikipedia article with this English title. When there is none, its caption as a note | `Picture` |
 | `{"change":"b3","to":{"note":"..."}}` | Write block `b3` anew. `to` is one block: any command of this table from `heading` to `picture` | `Change` |
 | `{"prefer":"short notes"}` | How the student wants all answers from now on | `Prefer` |
 

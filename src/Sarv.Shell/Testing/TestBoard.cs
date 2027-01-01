@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using Microsoft.UI.Xaml;
 using Sarv.Board;
+using Sarv.Board.Pictures;
 using Sarv.Core.Boards;
 using Sarv.Core.Geometry;
 using Sarv.Core.Script;
@@ -21,6 +22,7 @@ internal sealed class TestBoard
     private readonly Window _keep = new() { Title = "Sarv test" };
     private readonly FakeSettings _settings = new();
     private readonly BoardStage _stage;
+    private readonly PicturesOnOrder _pictures = new();
     private readonly List<double> _gaps = [];
     private readonly bool _isApart;
     private Apart? _apart;
@@ -38,6 +40,7 @@ internal sealed class TestBoard
         {
             Words = new(Texts.Get(Text.BoardTitle), Texts.Get(Text.BoardClose), Texts.Get(Text.BoardScreen)),
             AsksForFront = !isApart,
+            PictureFinder = _pictures,
         };
         _stage.Painted += () =>
         {
@@ -108,6 +111,10 @@ internal sealed class TestBoard
             case "keep":
                 _stage.KeepScreen();
                 break;
+            case "found":
+                // A picture from a file, or nothing, for the block that has waited longest.
+                _pictures.End(rest.Length > 0 ? new(File.ReadAllBytes(rest), 0, 0, "Sarv, CC0 1.0, a picture of ours", null) : null);
+                break;
             case "light":
                 _settings.Save(_settings.Current with { LightBoard = rest == "on" });
                 break;
@@ -161,5 +168,28 @@ internal sealed class TestBoard
     {
         await before;
         await _stage.WriteAsync(_answer, command, _writing.Token);
+    }
+
+    /// <summary>Nobody is asked: what is found is what the proof says, when it says so.</summary>
+    private sealed class PicturesOnOrder : IPictureFinder
+    {
+        private readonly System.Collections.Concurrent.ConcurrentQueue<TaskCompletionSource<PictureData?>> _waiting = new();
+
+        public Task<PictureData?> FindAsync(string search, string caption, CancellationToken ct)
+        {
+            var waiting = new TaskCompletionSource<PictureData?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _waiting.Enqueue(waiting);
+            return waiting.Task;
+        }
+
+        public void End(PictureData? found)
+        {
+            if (!_waiting.TryDequeue(out var waiting))
+            {
+                throw new InvalidOperationException("No picture is looked for.");
+            }
+
+            waiting.SetResult(found);
+        }
     }
 }

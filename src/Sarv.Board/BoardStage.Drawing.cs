@@ -15,12 +15,19 @@ public sealed partial class BoardStage
     private static readonly TimeSpan Appearing = TimeSpan.FromMilliseconds(400);
     private static readonly TimeSpan Leaving = TimeSpan.FromMilliseconds(200);
     private static readonly TimeSpan Shifting = TimeSpan.FromMilliseconds(200);
+    private static readonly TimeSpan PictureComing = TimeSpan.FromMilliseconds(300);
     private static readonly TimeSpan NextLook = TimeSpan.FromMilliseconds(15);
     private static readonly TimeSpan BeforeTryingAgain = TimeSpan.FromSeconds(1);
 
     private readonly Dictionary<string, (BoardBlock Block, SizeD Most, Made? Made)> _made = [];
     private readonly Dictionary<string, Spot> _spots = [];
+
+    /// <summary>Of pictures that were found while their block could be seen.</summary>
+    private readonly Dictionary<string, Glide> _coming = [];
     private BoardState? _placed;
+
+    /// <summary>The block that the view went to last.</summary>
+    private string? _followed;
     private BoardFrame? _last;
 
     /// <summary>The opening that the frame being drawn is for. A newer one can come meanwhile, for another place.</summary>
@@ -152,10 +159,10 @@ public sealed partial class BoardStage
             (_curtainFor, _curtain, _opacityFrom, _opacityTo) = (Showing.Closed, default, 0, 0);
         }
 
-        Place(state, look, surface, writing, hasMotion, now);
+        Place(state, look, surface, writing, hasMotion, isFresh, now);
         var written = Write(writing, showing, state.Page, now);
         var frame = Frame(state, look, showing, written, hasMotion, now);
-        if (written.Count > 0 || frame.IsMoving || _curtain.IsRunning(now) || frame.Blocks.Any(b => b.IsMoving))
+        if (written.Count > 0 || frame.IsMoving || _curtain.IsRunning(now) || frame.Blocks.Any(b => !b.IsSettled))
         {
             next = now + NextLook;
         }
@@ -173,12 +180,14 @@ public sealed partial class BoardStage
     }
 
     /// <summary>Makes the ink of new blocks, and finds the place of all.</summary>
-    private void Place(BoardState state, BoardLook look, IBoardSurface surface, List<Writing> writing, bool hasMotion, TimeSpan now)
+    private void Place(BoardState state, BoardLook look, IBoardSurface surface, List<Writing> writing, bool hasMotion, bool isFresh, TimeSpan now)
     {
         if (_placed?.Id != state.Id)
         {
             _made.Clear();
             _spots.Clear();
+            _coming.Clear();
+            _followed = null;
         }
 
         if (ReferenceEquals(_placed, state))
@@ -186,6 +195,7 @@ public sealed partial class BoardStage
             return;
         }
 
+        var saysOther = false;
         foreach (var block in state.Blocks)
         {
             if (_made.TryGetValue(block.Id, out var known) && ReferenceEquals(known.Block, block) && known.Most == look.Most)
@@ -195,6 +205,13 @@ public sealed partial class BoardStage
 
             var made = surface.Make(block, look);
             _made[block.Id] = (block, look.Most, made);
+            saysOther |= known.Block is { } before && !(ReferenceEquals(before.Content, block.Content) && ReferenceEquals(before.Picture, block.Picture));
+            if (hasMotion && !isFresh && known.Made is not null && known.Block.Picture is null && block.Picture is not null)
+            {
+                // Reading a picture takes time, and none of its coming should be lost to that.
+                _coming[block.Id] = new(Now, PictureComing);
+            }
+
             if (made is null)
             {
                 Trace.TraceWarning($"Left out on the blackboard: a {block.Content.GetType().Name} that cannot be drawn");
@@ -231,10 +248,16 @@ public sealed partial class BoardStage
         {
             _made.Remove(gone);
             _spots.Remove(gone);
+            _coming.Remove(gone);
         }
 
         View.Blocks = [.. drawn.Select(b => (b.Id, areas[b.Id]))];
         _placed = state;
+        if (saysOther && _followed is { } last && areas.TryGetValue(last, out var place))
+        {
+            // It may need less room now, and then what came after it goes back to the page before.
+            View.Follow(place, ColumnOf(place, state.Page));
+        }
     }
 
     /// <summary>Moves the pen. Gives how long it has been at each block that is not finished.</summary>
@@ -256,6 +279,7 @@ public sealed partial class BoardStage
                 block.Started = now;
                 if (area != default)
                 {
+                    _followed = block.Id;
                     View.Follow(area, ColumnOf(area, page));
                 }
             }
@@ -306,7 +330,8 @@ public sealed partial class BoardStage
         return new(
             look, View.Camera, _curtain.Between(_opacityFrom, _opacityTo, now), settling, View.IsMoving || settling < 1,
             [.. state.Blocks.Where(b => _spots.ContainsKey(b.Id)).Select(b => new ShownBlock(
-                b, _spots[b.Id].At(now), since.TryGetValue(b.Id, out var spent) ? spent : null, _spots[b.Id].Glide.IsRunning(now)))],
+                b, _spots[b.Id].At(now), since.TryGetValue(b.Id, out var spent) ? spent : null, _spots[b.Id].Glide.IsRunning(now),
+                _coming.GetValueOrDefault(b.Id).Share(now)))],
             state.Strokes);
     }
 

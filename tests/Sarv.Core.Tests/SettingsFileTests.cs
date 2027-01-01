@@ -24,6 +24,7 @@ public sealed class SettingsFileTests : IDisposable
             Preferences = ["short notes", "उदाहरण क्रिकेट से"],
             ApiAddress = "https://api.example.com/v1",
             LightBoard = true,
+            Pictures = false,
             DrawingsFollow = true,
             MicrophoneId = "mic",
             SpeechModel = SpeechModel.Fast,

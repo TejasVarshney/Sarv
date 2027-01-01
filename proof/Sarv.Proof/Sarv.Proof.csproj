@@ -24,6 +24,8 @@
     <!-- How the app makes and closes its parts, for measuring them together. It needs no WinUI. -->
     <Compile Include="..\..\src\Sarv.Shell\Parts.cs" Link="Shell\Parts.cs" />
     <Compile Include="..\..\src\Sarv.Shell\Logic\**\*.cs" LinkBase="Shell\Logic" />
+    <!-- Finding pictures needs no WinUI either, but the board beside it does. -->
+    <Compile Include="..\..\src\Sarv.Board\Pictures\*.cs" LinkBase="Board\Pictures" />
   </ItemGroup>
   <ItemGroup>
     <!-- The app itself, as students get it and with stand-ins. The proof starts both as programs of their own. -->

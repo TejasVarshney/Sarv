@@ -2,7 +2,12 @@
   <PropertyGroup>
     <TargetFramework>$(WindowsTargetFramework)</TargetFramework>
     <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- In the form of Wikipedia's answers. -->
+    <None Include="answers\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Sarv.Board\Sarv.Board.csproj" />
     <ProjectReference Include="..\..\src\Sarv.Fakes\Sarv.Fakes.csproj" />

@@ -30,15 +30,15 @@ public sealed class BlockInk : IDisposable
     {
         (_parts, Size, _scale) = (parts, size, scale);
         _clip = clip is { } c ? new((float)c.X, (float)c.Y, (float)c.Right, (float)c.Bottom) : null;
-        var seconds = parts.Max(p => p.Start + p.Duration).TotalSeconds;
+        var seconds = parts.Where(p => !p.IsFound).Max(p => p.Start + p.Duration).TotalSeconds;
         _speed = Math.Max(1, seconds / Longest);
         Duration = TimeSpan.FromSeconds(seconds / _speed);
     }
 
-    /// <summary>All of its ink lies within this.</summary>
+    /// <summary>All of its ink lies within this. Only an empty frame that is going away for a flatter picture can reach out.</summary>
     public SizeD Size { get; }
 
-    /// <summary>How long it takes to be written in full. Nothing changes after that.</summary>
+    /// <summary>How long it takes to be written in full. Nothing changes after that. A picture that was found adds nothing.</summary>
     public TimeSpan Duration { get; }
 
     /// <summary>As they are seen, after shrinking.</summary>
@@ -48,7 +48,8 @@ public sealed class BlockInk : IDisposable
     /// <summary>Draws the block as far as the hand has got. The transform of the context counts too.</summary>
     /// <param name="context">The one the block was made with, or another of the same graphics device.</param>
     /// <param name="at">Its top left corner.</param>
-    public void Draw(ID2D1DeviceContext context, Pt at, TimeSpan sinceStart, float opacity)
+    /// <param name="found">How far a picture that was found has come in place of its empty frame, from 0 to 1.</param>
+    public void Draw(ID2D1DeviceContext context, Pt at, TimeSpan sinceStart, float opacity, double found = 1)
     {
         if (sinceStart <= TimeSpan.Zero || opacity <= 0)
         {
@@ -67,10 +68,11 @@ public sealed class BlockInk : IDisposable
 
         foreach (var part in _parts)
         {
-            if (now > part.Start)
+            var share = (float)(part.IsFound ? found : part.IsStandIn ? 1 - found : 1);
+            if (share > 0 && (part.IsFound || now > part.Start))
             {
-                on.Transform = Matrix3x2.CreateTranslation(part.At) * block;
-                part.Draw(on, now - part.Start, opacity * part.Strength);
+                on.Transform = Matrix3x2.CreateTranslation(Vector2.Lerp(part.Before ?? part.At, part.At, (float)found)) * block;
+                part.Draw(on, part.IsFound ? Finished : now - part.Start, opacity * part.Strength * share);
             }
         }
 
@@ -97,8 +99,17 @@ internal abstract class BlockPart : IDisposable
     /// <summary>Its place in the block.</summary>
     public Vector2 At { get; set; }
 
+    /// <summary>Its place while the picture of the block was still missing, if that was another.</summary>
+    public Vector2? Before { get; set; }
+
     /// <summary>When the hand comes to it.</summary>
     public TimeSpan Start { get; set; }
+
+    /// <summary>It comes with the picture that was found, and not from the hand.</summary>
+    public bool IsFound { get; init; }
+
+    /// <summary>It goes when the picture comes.</summary>
+    public bool IsStandIn { get; init; }
 
     /// <summary>Less than 1 for what should stay in the background.</summary>
     public float Strength { get; init; } = 1;
@@ -206,7 +217,7 @@ internal sealed class FormulaPart : BlockPart
     }
 }
 
-/// <summary>A found picture, which fades in.</summary>
+/// <summary>A found picture.</summary>
 internal sealed class PicturePart : BlockPart
 {
     private readonly ID2D1Bitmap1 _bitmap;
@@ -216,6 +227,7 @@ internal sealed class PicturePart : BlockPart
     {
         // Enough to look at it more closely, without keeping a photo of many megapixels.
         const double sharpness = 2;
+        IsFound = true;
         using var pictures = new IWICImagingFactory();
         using var file = new MemoryStream(png);
         using var decoder = pictures.CreateDecoderFromStream(file, DecodeOptions.CacheOnDemand);
@@ -234,13 +246,13 @@ internal sealed class PicturePart : BlockPart
         _bitmap = context.CreateBitmapFromWicBitmap(smaller, null);
     }
 
-    public override TimeSpan Duration => TimeSpan.FromSeconds(0.5);
+    public override TimeSpan Duration => TimeSpan.Zero;
 
     public override RectD Area { get; }
 
     public override void Draw(ID2D1DeviceContext1 on, TimeSpan sinceStart, float opacity) => on.DrawBitmap(
         _bitmap, new((float)Area.X, (float)Area.Y, (float)Area.Right, (float)Area.Bottom),
-        opacity * (float)Math.Min(1, sinceStart / Duration), InterpolationMode.MultiSampleLinear, null, null);
+        opacity, InterpolationMode.MultiSampleLinear, null, null);
 
     public override void Dispose() => _bitmap.Dispose();
 }
