@@ -13,8 +13,9 @@ measured, failures included. **The owner's round has not taken place yet**: nobo
 - Boards save themselves. A list opens old ones.
 - **Export** as one picture for each page, or as a PDF, into `Documents\Sarv`. In the board's colours of that moment, twice as fine as the screen.
   An older export is never overwritten. "Delete everything" with the saved drawings removes the exports too.
-- What a page of the export is: as the board shows it. A block that was moved over the edge makes its page larger; one below or above all pages gets a
-  page more; empty pages are left out. A picture that is still looked for is left as its caption.
+- What a page of the export is: as the board shows it. What reaches over the edge makes the page larger, to each side by half a page at most. What is further away, or below or
+  above all pages, gets a page of its own. Empty pages are left out. No page has more than 16 million points (an ordinary one has 6); a larger one is drawn a little coarser.
+  A picture that is still looked for is left as its caption.
 
 ## The goals
 
@@ -36,18 +37,22 @@ measured, failures included. **The owner's round has not taken place yet**: nobo
 | First sentence, live | 8 words | 7, 7, 8 in the three answers that explain; **9 and 12** in the two that carry out a wish | **Fail** in 2 of 5 |
 | Pictures from Wikipedia that fit, 10 topics | 8 | 9, slowest 1.0 s (goal 3). **The two runs at the end got 5 and 7 of 10**, see below | Pass, then **fail** |
 | Export: PDF / pictures, 3 pages | (none) | 0.3 / 0.4 s; 1.2 MB | |
-| Export of 60 blocks while the board writes on | 17.5 ms between frames | 0.5 s, 3.8 MB; gaps 6.6 to 12.1 ms at 95%; 96 to 113 MB more for that half second | Pass |
+| Export of 60 blocks while the board writes on | 17.5 ms between frames | 0.6 s, 4.2 MB with its pictures; gaps 6.8 to 12.3 ms at 95% | Pass |
+| Memory during that export, above the empty app | 250 MB (the goal of a board at rest) | **369 to 371 MB at the most**, for about half a second; 190 to 195 right before it. At first it was 485 to 608 | **Fail** |
+| What 10 more exports leave behind | (none) | 2 to 8 MB. At first every export left up to 50 MB for good | |
 | 15 questions on one board: memory after the 5th and the 15th | 50 MB more | 237 and 210 MB, 239 at most | Pass |
 | The file of a board | (none) | 3 KB for the live board of 37 blocks without pictures; 15 MB for 60 blocks with 5 large pictures, written in 14 ms | |
 
-All 1,989 tests pass: Core 427, AI 296, Board 390, Ink 278, Overlay 114, Shell 209, Windows 275.
+All 2,000 tests pass, all run on the final code: Core 427, AI 296, Board 400, Ink 278, Overlay 114, Shell 210, Windows 275.
 
-**Checks that cover the screen**, run while nobody used the PC: `board`, `whole --board` and `island --start` pass. `whole` fails in one line, `first-sound`. Beside the screen:
-`board --pictures`, `whole --board --apart`, `island --windows`, `whole --long` pass; `pictures` fails, see "Wikipedia refused".
+**Checks that cover the screen**, run while nobody used the PC: `board`, `whole --board` and `island --start` pass (somebody touched the PC in the last seconds of `island --start`). `whole` fails in one line, `first-sound`. Beside the screen:
+`whole --board --apart`, `island --windows`, `whole --long` pass; `board --pictures` fails in one line, the memory during an export; `pictures` fails, see "Wikipedia refused".
 
 **The way students get it** (`board --app`): their program, a folder of its own, a board opened from the list, exported, quit, started again, opened again and exported again. **The first run
 failed:** after the new start both formulas in the PDF were written by hand instead of typeset. The board and the export had typeset them at the same moment, which the formulas' package
 does not bear. That is fixed, and the second run gives the same PDF as before the restart, byte for byte.
+
+After the review's fixes `board --pictures`, `whole --board --apart` (spoken-first 490 ms, by the AI 401) and `board --app` were run again, the others not.
 
 ## Why the voice came late
 
@@ -57,13 +62,15 @@ Every part was measured by itself, without a sound being heard. For "This is the
 |---|---|---|
 | Kokoro makes the sentence | 285 ms (265 to 312) | the same |
 | The loudspeaker is set up | 115 ms, **after** the voice was made | at the same time |
-| The loudspeaker wakes up | **450 ms more**, when nothing was heard for about 5 s. That is before almost every answer | 0: it stays awake from the moment the keys go down until 20 s after the last sentence |
+| The loudspeaker wakes up | **450 ms more**, when nothing was heard for about 5 s. That is before almost every answer | 0: it stays awake from the moment the keys go down until 20 s after the last sentence **began** |
 | From "play" to the first sound | 125 ms, or 565 to 600 after a rest | 2 to 11 ms |
 
 1. **The loudspeaker fell asleep.** Sarv held it open, but without playing. That was not enough: after 3 s of quiet it was still awake, after 6 s it was not.
    This is also why the numbers jumped from run to run. Now silence is played into it.
 2. **Two things were done in order that can be done at once:** making the sentence and setting up the loudspeaker.
-3. **Getting ready made the first sentence wait.** It tried the voice in English and in Hindi; a real sentence now goes before the second language.
+
+An earlier version of this page named a third cause: that getting the second language ready made the first sentence wait. **That was wrong.** A test shows that a sentence that was waiting already
+came first before. What is true: when the second language is being made ready at that very moment, a sentence waits for it, up to 0.4 s, and it still does. That happens only in the first three seconds or so.
 
 **What is left is Kokoro itself.** The shortest sentence costs it 285 ms on this processor, so 300 ms from line to sound leaves 15 ms for everything else. Two
 to sixteen threads and five settings of its runtime were tried: none is faster than the 8 threads it has. The goal was set when Windows' own voices spoke.
@@ -99,7 +106,7 @@ topics within a few seconds, which no lesson does. Still, Sarv does not say who 
 
 ## Not run, and what only a hand can prove
 
-`tools/owner-check-stage-2.ps1` leads through most of this in about 12 minutes.
+`tools/owner-check-stage-2.ps1` leads through most of this in about 12 minutes. **Its questions and steps were never run**, only its checks at the start.
 
 - A real mouse, wheel, pen with pressure, fingers, and the ball of the hand.
 - The keys through the real keyboard: Esc over a full-screen video, Enter and Delete, Ctrl+Z, Ctrl+Alt inside a text box.
@@ -116,4 +123,5 @@ topics within a few seconds, which no lesson does. Still, Sarv does not say who 
 - A wrong picture can stand under a right caption: a painted quasar for "the first image of a black hole".
 - The words on the buttons are English only.
 - `Teacher.cs` has about 1,130 lines and `BoardStage.cs` about 1,050. They should be split before more is added.
-- A question from another window while the board is open behind it is written on the hidden board.
+- A question from another window while the board is open behind it: the picture of that window is taken first, and then the board comes to the front with the first block of the answer, with the
+  keyboard. Whoever types on in the other window by then types into the board.
