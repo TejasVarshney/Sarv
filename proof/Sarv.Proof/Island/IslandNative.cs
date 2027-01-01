@@ -109,19 +109,25 @@ internal static class IslandNative
         return found;
     }
 
-    public static string Describe(nint window)
+    [DllImport("user32.dll")]
+    private static extern bool GetLayeredWindowAttributes(nint window, out uint key, out byte opacity, out uint what);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    private static extern nint GetWindowLongPtr(nint window, int index);
+
+    /// <summary>Whether it has a button in the taskbar. Only for windows that belong to no other.</summary>
+    public static bool IsInTaskbar(nint window)
     {
-        var name = new System.Text.StringBuilder(256);
-        _ = GetClassName(window, name, name.Capacity);
-        GetWindowThreadProcessId(window, out var process);
-        try
-        {
-            return $"{System.Diagnostics.Process.GetProcessById((int)process).ProcessName}'s {name}";
-        }
-        catch (ArgumentException)
-        {
-            return $"an ended program's {name}";
-        }
+        const int moreStyle = -20;
+        const nint toolWindow = 0x80;
+        return (GetWindowLongPtr(window, moreStyle) & toolWindow) == 0;
+    }
+
+    /// <summary>Getting ready, the blackboard's window counts as visible, but is as clear as air.</summary>
+    public static bool IsSeeThrough(nint window)
+    {
+        const uint byOpacity = 2;
+        return GetLayeredWindowAttributes(window, out _, out var opacity, out var what) && (what & byOpacity) != 0 && opacity == 0;
     }
 
     [DllImport("dwmapi.dll")]

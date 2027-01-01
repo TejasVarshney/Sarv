@@ -79,3 +79,8 @@ WINEVENT_OUTOFCONTEXT
 OBJECT_IDENTIFIER
 GetAncestor
 GetCurrentThreadId
+EnumThreadWindows
+GetWindowText
+WM_WINDOWPOSCHANGING
+WINDOWPOS
+VirtualProtect

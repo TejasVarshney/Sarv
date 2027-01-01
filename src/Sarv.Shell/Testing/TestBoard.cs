@@ -17,20 +17,28 @@ namespace Sarv.Shell.Testing;
 /// <summary>The blackboard for the proof app, which cannot show WinUI itself. It obeys lines as <see cref="TestIsland"/> does.</summary>
 internal sealed class TestBoard
 {
-    private static readonly Guid Answer = Guid.NewGuid();
-
     // Keeps the program alive while the board is closed.
     private readonly Window _keep = new() { Title = "Sarv test" };
     private readonly FakeSettings _settings = new();
     private readonly BoardStage _stage;
     private readonly List<double> _gaps = [];
+    private readonly bool _isApart;
+    private Apart? _apart;
+    private Guid _answer = Guid.NewGuid();
     private Task _going = Task.CompletedTask;
     private CancellationTokenSource _writing = new();
     private long _last;
     private int _painted;
 
-    public TestBoard()
+    /// <param name="isApart">Whether the board is to open where nobody can see it.</param>
+    public TestBoard(bool isApart)
     {
+        _isApart = isApart;
+        if (isApart)
+        {
+            Apart.NeverTakeTheFront();
+        }
+
         _stage = new(_keep.DispatcherQueue, _settings, TimeProvider.System)
         {
             Words = new(Texts.Get(Text.BoardTitle), Texts.Get(Text.BoardClose), Texts.Get(Text.BoardScreen)),
@@ -66,10 +74,20 @@ internal sealed class TestBoard
                 break;
             case "open":
                 var monitor = Monitors.All().Single(m => m.IsPrimary);
+                if (_isApart)
+                {
+                    monitor = Apart.Beside(monitor);
+                    _apart ??= new(Texts.Get(Text.BoardTitle), monitor);
+                }
+
                 _going = _stage.OpenAsync(monitor, rest.Length > 0 ? Seen(monitor, rest) : null, default);
                 break;
             case "write":
                 _going = WriteAfter(_going, Read(rest));
+                break;
+            case "ask":
+                // The view follows a new answer again.
+                _answer = Guid.NewGuid();
                 break;
             case "finish":
                 _writing.Cancel();
@@ -83,7 +101,7 @@ internal sealed class TestBoard
 
                 return _going.IsCompleted ? "no" : "yes";
             case "add":
-                _stage.Current.Add(Answer, rest.Contains("Why", StringComparison.Ordinal) ? Writer.Student : Writer.Teacher, Read(rest));
+                _stage.Current.Add(_answer, rest.Contains("Why", StringComparison.Ordinal) ? Writer.Student : Writer.Teacher, Read(rest));
                 break;
             case "draw":
                 // As the student's pen will: on the first block, and beside all of them.
@@ -102,6 +120,11 @@ internal sealed class TestBoard
                 break;
             case "down":
                 _stage.View.Pan(0, -double.Parse(rest, CultureInfo.InvariantCulture));
+                break;
+            case "page":
+                // The first is 1.
+                var top = _stage.View.ToWindow(new(0, (int.Parse(rest, CultureInfo.InvariantCulture) - 1) * _stage.Current.State.Page.Height));
+                _stage.View.Pan(-top.X, -top.Y);
                 break;
             case "zoom":
                 _stage.View.Zoom(double.Parse(rest, CultureInfo.InvariantCulture), default);
@@ -132,6 +155,6 @@ internal sealed class TestBoard
     private async Task WriteAfter(Task before, ScriptCommand command)
     {
         await before;
-        await _stage.WriteAsync(Answer, command, _writing.Token);
+        await _stage.WriteAsync(_answer, command, _writing.Token);
     }
 }

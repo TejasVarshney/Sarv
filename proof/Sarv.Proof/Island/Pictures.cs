@@ -75,24 +75,6 @@ internal static class Pictures
         return IsOurs(place, back, island) ? crop : null;
     }
 
-    /// <summary>The program and the kind of window that covers ours here. Not its title, which can say what the owner is doing.</summary>
-    public static string InTheWay(RectD place, nint ours)
-    {
-        for (var y = place.Y; y < place.Bottom; y += 6)
-        {
-            for (var x = place.X; x < place.Right; x += 6)
-            {
-                var root = (nint)PInvoke.GetAncestor(PInvoke.WindowFromPoint(new Point((int)x, (int)y)), GET_ANCESTOR_FLAGS.GA_ROOT);
-                if (root != ours)
-                {
-                    return $"{IslandNative.Describe(root)} at {x:F0}, {y:F0}";
-                }
-            }
-        }
-
-        return "nothing any more";
-    }
-
     public static bool IsOurs(RectD place, nint back, nint island)
     {
         for (var y = place.Y; y < place.Bottom; y += 6)

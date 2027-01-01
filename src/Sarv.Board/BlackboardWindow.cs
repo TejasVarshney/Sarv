@@ -44,6 +44,7 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
 
     private readonly SolidColorBrush _board = new();
     private readonly SolidColorBrush _chalk = new();
+    private readonly SolidColorBrush _button = new();
     private readonly SolidColorBrush _hover = new();
     private readonly SolidColorBrush _pressed = new();
     private readonly TaskCompletionSource _loaded = new();
@@ -97,7 +98,8 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
         {
             _board.Color = Colour(value.Board, 1);
             _chalk.Color = Colour(value.Text, 0.8);
-            _hover.Color = Mixed(value, 0.14);
+            _button.Color = Mixed(value, 0.08);
+            _hover.Color = Mixed(value, 0.16);
             _pressed.Color = Mixed(value, 0.26);
         }
     }
@@ -251,8 +253,8 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
             },
         };
 
-        // Never see-through: in a closer view, writing can lie below it.
-        foreach (var (state, brush) in new[] { ("", _board), ("PointerOver", _hover), ("Pressed", _pressed) })
+        // In a closer view, writing can lie below it. Without a ground of its own, the cross would look like one of the letters.
+        foreach (var (state, brush) in new[] { ("", _button), ("PointerOver", _hover), ("Pressed", _pressed) })
         {
             button.Resources[$"ButtonBackground{state}"] = brush;
         }

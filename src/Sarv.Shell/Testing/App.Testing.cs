@@ -18,7 +18,7 @@ public partial class App
                 _running.Add(new TestIsland(new(Monitors.All().Single(m => m.IsPrimary))));
                 break;
             case ["--test-board", ..]:
-                _running.Add(new TestBoard());
+                _running.Add(new TestBoard(words.Contains("--apart")));
                 break;
             case ["--test-windows", ..]:
                 _running.Add(new TestWindows());
