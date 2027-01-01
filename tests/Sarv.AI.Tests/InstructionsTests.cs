@@ -141,9 +141,17 @@ public sealed partial class InstructionsTests
         Both(Grade9 with { Preferences = ["short notes"] }), text =>
         {
             Assert.Contains("in every answer where it fits, also a short one", text);
-            Assert.Contains("by its name", text);
-            Assert.Contains("the worked example is set in cricket", text);
+            Assert.Contains("name that field", text);
+            Assert.Contains("the worked example is set there", text);
+            Assert.Contains("nothing about the format of the lines", text);
+            Assert.DoesNotContain("the output", text[text.IndexOf("# What this student always wants", StringComparison.Ordinal)..]);
         });
+
+    /// <summary>Somebody who only wished for short notes would get it too.</summary>
+    [Fact]
+    public void No_theme_is_named_that_the_student_did_not_name() => Assert.All(
+        Both(Grade9 with { Preferences = ["short notes"] }),
+        text => Assert.DoesNotMatch("(?i)cricket|football|batters", text));
 
     /// <summary>Ten of the usual length. What the student writes is not counted among our words.</summary>
     [Fact]

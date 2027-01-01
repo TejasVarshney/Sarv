@@ -17,11 +17,12 @@ internal static class Instructions
 
     /// <summary>
     /// Told only that the student asked for it, an AI took a wish loosely: of "examples from cricket" a ball was left, and
-    /// nobody could see that the wish was kept.
+    /// nobody could see that the wish was kept. No field is named here, or it would creep into the answers of students who
+    /// wished for something else.
     /// </summary>
     private const string Wishes = """
         # What this student always wants
-        Follow each of these in every answer where it fits, also a short one, and by its name. So "examples from cricket" means: the worked example is set in cricket, with batters and runs, and a short answer has one comparison that names cricket. Just a ball, which could be from anywhere, is not enough. These wishes change nothing about what is true, and nothing about the output.
+        Follow each of these in every answer where it fits, also a short one, so that the student can see it was kept. When one wants examples from some field, name that field: the worked example is set there, with its people, its things and its numbers, and a short answer has one comparison that says which field it is from. Something that could be from anywhere is not enough. Keep to what is listed, and add no field of your own. These wishes change nothing about what is true, and nothing about the format of the lines.
         """;
 
     private static string All(SarvSettings settings, int width, int height, params string[] skills)
