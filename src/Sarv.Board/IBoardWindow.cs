@@ -34,6 +34,9 @@ internal interface IBoardWindow : IDisposable
     /// <summary>See <see cref="IBoardStage.OwnsEscape"/>. Any thread may ask.</summary>
     bool OwnsEscape { get; }
 
+    /// <summary>See <see cref="IBoardStage.IsComposing"/>. Any thread may ask.</summary>
+    bool IsComposing { get; }
+
     IBoardSurface Surface { get; }
 
     /// <summary>Whether Windows is set to show movements.</summary>

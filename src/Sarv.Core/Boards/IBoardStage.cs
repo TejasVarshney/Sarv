@@ -32,6 +32,12 @@ public interface IBoardStage : IDisposable
     bool OwnsEscape { get; }
 
     /// <summary>
+    /// Whether the student is putting a word together in a text box on the board, as when Hindi is typed in Latin letters.
+    /// Esc takes back only that word then, so it is not for the board, nor for an answer.
+    /// </summary>
+    bool IsComposing { get; }
+
+    /// <summary>
     /// The teacher's: ends an answer that is still coming, and says when it is over. The stage waits for it before it puts
     /// another board in the place of this one, or the answer would go on there.
     /// </summary>
@@ -68,8 +74,8 @@ public interface IBoardStage : IDisposable
     bool Escape();
 
     /// <summary>
-    /// The student wants to see the open board, which may be behind another window by now. By itself it never comes above
-    /// one, also when an answer is written.
+    /// The student wants to see the open board, which may be behind another window by now, or has an answer on it that they
+    /// asked for. By itself it never comes above one.
     /// </summary>
     void ComeToFront();
 

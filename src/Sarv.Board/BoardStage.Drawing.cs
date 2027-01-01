@@ -353,7 +353,7 @@ public sealed partial class BoardStage
             look, View.Camera, _curtain.Between(_opacityFrom, _opacityTo, now), settling, View.IsMoving || settling < 1,
             [.. state.Blocks.Where(b => _spots.ContainsKey(b.Id)).Select(Shown)],
             state.Strokes, hand.Text is null ? hand.Chosen : null,
-            hand.Trail is { } trail ? new(trail, hand.Points, trail.Home is { } home && _spots.TryGetValue(home, out var spot) ? spot.To : default) : null);
+            hand.Trail is { } trail ? new(trail, hand.Points, trail.Home is { } home && _spots.TryGetValue(home, out var spot) ? spot.To : trail.Origin) : null);
 
         ShownBlock Shown(BoardBlock block)
         {

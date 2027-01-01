@@ -22,6 +22,8 @@ internal sealed class ScriptedKey : ITalkKey
 
     public Func<bool>? KeepsEscape { get; set; }
 
+    public Func<bool>? LeavesEscape { get; set; }
+
     public TalkShortcut Shortcut { get; set; }
 
     public bool Paused { get; set; }

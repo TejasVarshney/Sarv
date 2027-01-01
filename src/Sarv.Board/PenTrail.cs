@@ -7,15 +7,24 @@ namespace Sarv.Board;
 /// A stroke while the student draws it. The thread of the windows adds to it and the drawing thread reads on, so that a
 /// long one costs no more than a short one.
 /// </summary>
-/// <param name="home">The block it is drawn on, or null for the empty board. Points count from its corner.</param>
-internal sealed class PenTrail(string? home, string colour, double width)
+/// <param name="home">The block it is drawn on, or null for the empty board.</param>
+/// <param name="origin">The corner of that block when the stroke began. Points count from there.</param>
+internal sealed class PenTrail(string? home, Pt origin, string colour, double width)
 {
+    /// <summary>How far a point goes towards the pointer. The rest takes the steps of the mouse out of the line.</summary>
+    private const double Steadiness = 0.65;
+
+    /// <summary>In the window.</summary>
+    private const double LeastStep = 1.2;
+
     private readonly object _gate = new();
     private readonly List<Pt> _points = [];
     private readonly List<double> _pressures = [];
     private volatile PenStroke? _result;
 
     public string? Home => home;
+
+    public Pt Origin => origin;
 
     public string Colour => colour;
 
@@ -35,7 +44,7 @@ internal sealed class PenTrail(string? home, string colour, double width)
     /// <summary>What it has become, with the same points, once it is over.</summary>
     public PenStroke? Result => _result;
 
-    public Pt? Last
+    private Pt? Last
     {
         get
         {
@@ -46,8 +55,26 @@ internal sealed class PenTrail(string? home, string colour, double width)
         }
     }
 
+    /// <param name="place">Where the pen is, on the board.</param>
     /// <param name="pressure">Null when it cannot be told. Then it is as it was before.</param>
-    public void Add(Pt point, double? pressure)
+    /// <param name="isLast">The line ends exactly there.</param>
+    public void Draw(Pt place, double zoom, double? pressure, bool isLast)
+    {
+        var to = new Pt(place.X - origin.X, place.Y - origin.Y);
+        if (Last is { } last)
+        {
+            if (to.DistanceTo(last) * zoom < (isLast ? 0.1 : LeastStep))
+            {
+                return;
+            }
+
+            to = isLast ? to : new(last.X + ((to.X - last.X) * Steadiness), last.Y + ((to.Y - last.Y) * Steadiness));
+        }
+
+        Add(to.Rounded(), pressure);
+    }
+
+    private void Add(Pt point, double? pressure)
     {
         lock (_gate)
         {
@@ -74,11 +101,18 @@ internal sealed class PenTrail(string? home, string colour, double width)
         }
     }
 
-    public PenStroke End()
+    /// <param name="hasHome">When its block is gone, the stroke stays where it was drawn, on the board itself.</param>
+    public PenStroke End(bool hasHome)
     {
         lock (_gate)
         {
-            return _result = new([.. _points], colour, width) { Pressures = _pressures.Count > 0 ? [.. _pressures] : null };
+            var stroke = new PenStroke([.. _points], colour, width) { Pressures = _pressures.Count > 0 ? [.. _pressures] : null };
+            if (hasHome || home is null)
+            {
+                return _result = stroke;
+            }
+
+            return stroke with { Points = [.. _points.Select(p => new Pt(p.X + origin.X, p.Y + origin.Y).Rounded())] };
         }
     }
 }

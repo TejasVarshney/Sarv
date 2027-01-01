@@ -165,6 +165,139 @@ public sealed class BoardHandTests : IDisposable
         Assert.Equal(inks, _window.Inks);
     }
 
+    /// <summary>
+    /// The drawing thread may look at any moment. A slow listener gives it time to do so between the end of what the hand
+    /// does and the change of the board.
+    /// </summary>
+    [Theory]
+    [InlineData("move")]
+    [InlineData("stroke")]
+    [InlineData("text")]
+    public async Task What_the_hand_has_done_is_never_gone_for_a_moment(string what)
+    {
+        await Open("one");
+        _ui.Do(() => _window.Tools.Changed += () => Thread.Sleep(20));
+        var on = On("b1");
+        for (var i = 0; i < 5; i++)
+        {
+            var (at, strokes) = (new Pt(on.X + 100 + (i * 50), on.Y), i);
+            var corner = _stage.View.ToBoard(at).X - 10;
+            switch (what)
+            {
+                case "move":
+                    _ui.Do(() =>
+                    {
+                        _window.Tools.Down(On("b1"));
+                        _window.Tools.Move(at);
+                    });
+                    Eventually(() => _window.Shown!.Blocks[0] is { IsMoving: true } moving && Math.Abs(moving.At.X - corner) < 0.01);
+                    break;
+                case "stroke":
+                    _ui.Do(() =>
+                    {
+                        _window.Tools.Tool = BoardTool.Pen;
+                        _window.Tools.Down(on);
+                        _window.Tools.Move(at);
+                    });
+                    Eventually(() => _window.Shown!.Trail is { Count: 2 });
+                    break;
+                default:
+                    Type(on, $"two {i}");
+                    Eventually(() => _window.Shown!.Blocks[0].IsOpen);
+                    break;
+            }
+
+            var from = _window.Frames.Count;
+            _ui.Do(() =>
+            {
+                _window.Tools.Up(at);
+                _window.Tools.KeepText();
+            });
+            Eventually(() => _window.Frames.Count > from && _window.Shown is { Trail: null, Blocks: [{ IsMoving: false, IsOpen: false }] });
+            Assert.All(_window.Frames.Skip(from), frame =>
+            {
+                var block = frame.Blocks[0];
+                Assert.True(what switch
+                {
+                    "move" => Math.Abs(block.At.X - corner) < 0.01,
+                    "stroke" => block.Block.Strokes.Count == strokes + (frame.Trail is null ? 1 : 0),
+                    _ => block.IsOpen || block.Block.Content is BoardText { Text: var text } && text == $"two {strokes}",
+                });
+            });
+        }
+    }
+
+    /// <summary>The block is gone, and with it the place that the stroke is drawn from.</summary>
+    [Fact]
+    public async Task A_stroke_stays_in_its_place_when_its_block_is_undone_by_voice()
+    {
+        await Open("one");
+        _ui.Do(() =>
+        {
+            _window.Tools.Tool = BoardTool.Pen;
+            _window.Tools.Down(On("b1"));
+            _window.Tools.Move(Empty);
+        });
+        Eventually(() => _window.Shown?.Trail is { At: { X: 64, Y: 64 } });
+        _stage.Undo();
+        Eventually(() => _window.Shown?.Blocks.Count == 0);
+        Assert.Equal(new Pt(64, 64), _window.Shown!.Trail?.At);
+    }
+
+    [Fact]
+    public async Task Undo_by_voice_also_brings_back_the_words_that_Escape_threw_away()
+    {
+        await Open("one");
+        Type(On("b1"), "two");
+        Assert.True(_stage.Escape());
+        _stage.Undo();
+        Assert.Equal("two", _ui.Get(() => _window.Tools.Text?.Typed));
+
+        // And Esc leaves that one too.
+        Eventually(() => _window.Shown!.Blocks is [{ IsOpen: true }]);
+        Assert.True(_stage.Escape());
+        Assert.Null(_ui.Get(() => _window.Tools.Text));
+    }
+
+    [Fact]
+    public async Task A_picture_that_comes_late_to_the_board_before_does_not_disturb_this_one()
+    {
+        await Open("one");
+        var left = _stage.Current;
+        _stage.StartNew();
+        Eventually(() => _stage.Current != left);
+        Type(Empty, "mine");
+        _ui.Do(() => left.Add(default, Writer.Student, Note("late")));
+        _ui.Do(() => _stage.View.FollowAgain());
+        _ui.Do(() => _stage.View.Follow(new(64, 3000, 560, 100)));
+        Assert.Equal(0, _stage.View.ToBoard(default).Y);
+    }
+
+    [Fact]
+    public async Task A_board_that_cannot_be_shown_again_keeps_what_was_typed()
+    {
+        await Open("one");
+        Type(On("b1"), "two");
+        _window.FailToShow = new InvalidOperationException("No place");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _stage.OpenAsync(Screen, null, default).WaitAsync(Long));
+        Assert.Null(_ui.Get(() => _window.Tools.Text));
+        Assert.Equal([Note("two")], _stage.Sight.Blocks.Select(b => b.Content));
+        await _keeper.FlushAsync();
+        Assert.Contains("two", Texts(_keeper.PathOf(_stage.Sight.Id)!));
+    }
+
+    [Fact]
+    public async Task While_a_word_is_put_together_Escape_is_not_for_the_board()
+    {
+        await Open("one");
+        Type(On("b1"), "two");
+        Assert.Equal((true, false), (_stage.OwnsEscape, _stage.IsComposing));
+        _window.IsComposing = true;
+        Assert.Equal((false, true), (_stage.OwnsEscape, _stage.IsComposing));
+        _stage.Close();
+        Assert.False(_stage.IsComposing);
+    }
+
     [Theory]
     [InlineData("close")]
     [InlineData("new")]

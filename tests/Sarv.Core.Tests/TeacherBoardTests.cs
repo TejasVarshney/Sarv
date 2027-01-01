@@ -632,18 +632,59 @@ public class TeacherBoardTests
         Assert.Equal(opened, lesson.Log.Count("board open"));
     }
 
-    /// <summary>They may have gone to another window, and an answer alone must not cover that.</summary>
+    /// <summary>
+    /// They may have gone to another window and ask about that. So it is in the picture, and the board comes with the first
+    /// thing there is to see on it, but not again when they go away once more.
+    /// </summary>
     [Theory]
-    [InlineData("What is this?", 0)]
-    [InlineData("Explain this in detail", 1)]
-    public async Task An_open_board_comes_to_the_front_only_for_who_wants_it(string question, int times)
+    [InlineData("What is this?")]
+    [InlineData("Explain this in detail")]
+    public async Task An_open_board_comes_to_the_front_with_the_first_block_of_the_answer(string question)
     {
         await using var lesson = new Lesson();
         await lesson.OpenBoardAsync();
-        lesson.Tutor.Answers.Enqueue(new([Small]));
+        var (pictures, blocks) = (lesson.Log.Count("picture"), lesson.Board.Sight.Blocks.Count);
+        lesson.Tutor.Answers.Enqueue(new([new Say("One."), Small, Cells]) { BeforeFirst = TimeSpan.FromSeconds(3) });
         lesson.Teacher.Ask(question);
-        await lesson.RunAsync(() => lesson.Board.Sight.Blocks.Count == 2 && lesson.Teacher.View.State == TeacherState.Idle);
-        Assert.Equal(times, lesson.Log.Count("board to front"));
+        await lesson.UntilAsync(() => lesson.Tutor.Questions.Count == 2);
+        Assert.Equal((pictures + 1, 0), (lesson.Log.Count("picture"), lesson.Log.Count("board to front")));
+        await lesson.RunAsync(() => lesson.Board.Sight.Blocks.Count == blocks + 2 && lesson.Teacher.View.State == TeacherState.Idle);
+        Assert.Equal(1, lesson.Log.Count("board to front"));
+        var calls = lesson.Log.Calls.ToList();
+        Assert.InRange(calls.IndexOf("board to front"), calls.LastIndexOf("picture"), calls.FindLastIndex(c => c.StartsWith("write ", StringComparison.Ordinal)) - 2);
+    }
+
+    [Fact]
+    public async Task An_answer_without_a_block_leaves_the_board_where_it_is()
+    {
+        await using var lesson = new Lesson();
+        await lesson.OpenBoardAsync();
+        lesson.Tutor.Answers.Enqueue(new([new Say("Yes.")]));
+        lesson.Teacher.Ask("Is it?");
+        await lesson.UntilAsync(() => lesson.Tutor.Questions.Count == 2);
+        await lesson.RunUntilIdleAsync();
+        Assert.Equal(0, lesson.Log.Count("board to front"));
+    }
+
+    /// <summary>Esc takes back only the word then, and neither the text, nor the answer, nor the board.</summary>
+    [Fact]
+    public async Task Escape_for_a_word_that_is_put_together_is_not_for_the_teacher()
+    {
+        await using var lesson = new Lesson();
+        lesson.Board.Length = TimeSpan.FromSeconds(30);
+        lesson.Tutor.Answers.Enqueue(new([Cells, Small]));
+        lesson.Teacher.Ask(Deep);
+        await lesson.UntilAsync(() => lesson.Log.IndexOf("write") >= 0);
+        (lesson.Board.HasTextBox, lesson.Board.IsComposing) = (true, true);
+        lesson.Key.Escape();
+        await Lesson.SettleAsync();
+        Assert.Equal((true, true, 0), (lesson.Board.HasTextBox, lesson.Board.IsOpen, lesson.Key.KeptEscapes));
+        Assert.NotEqual(TeacherState.Idle, lesson.Teacher.View.State);
+
+        lesson.Board.IsComposing = false;
+        lesson.Key.Escape();
+        await lesson.UntilAsync(() => !lesson.Board.HasTextBox);
+        Assert.Equal(1, lesson.Key.KeptEscapes);
     }
 
     [Fact]

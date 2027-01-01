@@ -63,6 +63,7 @@ public sealed class Teacher : IAsyncDisposable
         parts.Key.Happened += OnKey;
         parts.Key.EscapePressed += OnEscape;
         parts.Key.KeepsEscape = () => parts.Board.OwnsEscape;
+        parts.Key.LeavesEscape = () => parts.Board.IsComposing;
         parts.Board.EndsAnswer = () => PostAsync(EndTurn);
         parts.Board.Changed += OnBoard;
         _loop = Task.Run(async () =>
@@ -636,10 +637,9 @@ public sealed class Teacher : IAsyncDisposable
 
             Guarded(() => BoardOpened?.Invoke(turn.Wish!.Value, _parts.Time.GetElapsedTime(from)));
         }
-        else if (turn.Question is { } question && DepthWish.IsIn(question))
+        else
         {
-            // Who asks for it by name wants to see it. Any other answer must not cover the window they went to.
-            board.ComeToFront();
+            turn.FoundBoardOpen = true;
         }
     }
 
@@ -789,6 +789,13 @@ public sealed class Teacher : IAsyncDisposable
         await turn.Opening!.WaitAsync(turn.OverToken);
         await MakeAsync(turn, () =>
         {
+            if (turn.FoundBoardOpen && !turn.HasWritten)
+            {
+                // They may have asked about another window, which is in the picture by now. An answer that nobody sees helps
+                // nobody. Only once: whoever goes away after that wants to be there.
+                _parts.Board.ComeToFront();
+            }
+
             turn.HasWritten = true;
             return _parts.Board.WriteAsync(answer, command, turn.OverToken);
         });

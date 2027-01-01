@@ -53,6 +53,8 @@ internal sealed class StandInWindow : IBoardWindow, IBoardSurface
 
     public bool OwnsEscape { get; set; } = true;
 
+    public bool IsComposing { get; set; }
+
     public int TimesInFront { get; private set; }
 
     public void ComeToFront() => TimesInFront++;

@@ -100,6 +100,7 @@ internal static class HandPictures
         }
 
         StepsBack();
+        TallText();
         Times();
         app.Ask("close");
 
@@ -157,6 +158,25 @@ internal static class HandPictures
             Thread.Sleep(2600);
             SaveNow("dark-toolbar-away");
             app.WaitUntilStill(10);
+        }
+
+        // Taller than the window: its last line with the cursor is in sight, and then its first again.
+        void TallText()
+        {
+            app.Ask("light off");
+            chalkNow = "dark";
+            reader.Press("New");
+            report.Check("new", Settles(() => app.Ask("blocks") == "0"), "a board without a block");
+            Click((200, 300), "double");
+            reader.Write(Box, string.Join('\r', Enumerable.Range(1, 40).Select(i => $"This is line {i} of a long text")) + "\r");
+            report.Check("cursor", reader.PutCursor(Box, atEnd: true), "goes to the end of the text, as a screen reader puts it there");
+            Save("text-tall-end");
+            reader.PutCursor(Box, atEnd: false);
+            Save("text-tall-beginning");
+            app.Ask("hand leave");
+            app.Ask("undo");
+            report.Check("after-escape", app.Ask("typed").StartsWith("This is line 1 of", StringComparison.Ordinal), "an undo right after leaving the text box brings its words back");
+            app.Ask("hand leave");
         }
 
         void Times()

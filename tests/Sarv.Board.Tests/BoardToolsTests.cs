@@ -191,6 +191,72 @@ public class BoardToolsTests
         Assert.Equal((Note("one"), null), (Only.Content, _tools.Text));
     }
 
+    /// <summary>Esc is pressed by mistake too, and the words are on no step of the board.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Undo_right_after_Escape_brings_the_words_back(bool isNew)
+    {
+        Add(Note("one"));
+        var changes = _changes;
+        DoubleClick(isNew ? Empty : On("b1"));
+        var at = _tools.Text!.At;
+        _tools.Text.Typed = "two";
+        _tools.LeaveText();
+        Assert.True(_tools.CanUndo);
+        Assert.True(_tools.Key(VirtualKey.Z, VirtualKeyModifiers.Control));
+        Assert.Equal(("two", isNew ? null : "b1"), (_tools.Text?.Typed, _tools.Text?.Block));
+        Near(at, _tools.Text!.At);
+        Assert.Equal(changes, _changes);
+
+        // The same once more, and then they are kept.
+        _tools.LeaveText();
+        _tools.Undo();
+        _tools.KeepText();
+        Assert.Equal(Note("two"), _board.State.Blocks[^1].Content);
+        _tools.Undo();
+        Assert.Equal((Note("one"), null), (Only.Content, _tools.Text));
+    }
+
+    [Fact]
+    public void After_another_step_Undo_takes_back_that_and_not_Escape()
+    {
+        Add(Note("one"));
+        DoubleClick(Empty);
+        _tools.Text!.Typed = "two";
+        _tools.LeaveText();
+        Drag(On("b1"), Empty);
+        _tools.Undo();
+        Assert.Equal((null, null), (_tools.Text, Only.PinnedAt));
+
+        // Nothing was typed, so there is nothing to bring back.
+        DoubleClick(Empty);
+        _tools.LeaveText();
+        _tools.Undo();
+        Assert.Empty(_board.State.Blocks);
+        Assert.Null(_tools.Text);
+        Assert.False(_tools.CanUndo);
+    }
+
+    /// <summary>Taken back at once, the words would be gone, for there is no way forward again.</summary>
+    [Fact]
+    public void Undo_with_an_open_text_box_keeps_the_words()
+    {
+        Add(Note("one"));
+        DoubleClick(On("b1"));
+        _tools.Text!.Typed = "two";
+        _tools.Undo();
+        Assert.Equal((Note("two"), null), (Only.Content, _tools.Text));
+        _tools.Undo();
+        Assert.Equal(Note("one"), Only.Content);
+
+        // Without a new word it is a step back as always.
+        DoubleClick(On("b1"));
+        _tools.Undo();
+        Assert.Empty(_board.State.Blocks);
+        Assert.Null(_tools.Text);
+    }
+
     [Fact]
     public void A_double_click_on_the_empty_board_begins_a_note_of_their_own()
     {
@@ -520,6 +586,23 @@ public class BoardToolsTests
         Assert.Null(Only.PinnedAt);
     }
 
+    /// <summary>Another window hears of the release then.</summary>
+    [Fact]
+    public void A_movement_with_the_arrows_ends_when_the_keyboard_goes_elsewhere()
+    {
+        Add(Note("one"));
+        Click(On("b1"));
+        _tools.Key(VirtualKey.Right);
+        _tools.LetGoOfKeys();
+        Assert.Equal((new Pt(78, 64), null), (Only.PinnedAt, _tools.Hand.Moving));
+
+        // The mouse has not been let go by that.
+        _tools.Down(On("b1"));
+        _tools.Move(Empty);
+        _tools.LetGoOfKeys();
+        Assert.NotNull(_tools.Hand.Moving);
+    }
+
     [Fact]
     public void Without_a_chosen_block_arrows_scroll()
     {
@@ -569,6 +652,102 @@ public class BoardToolsTests
         Assert.Null(_tools.Chosen);
     }
 
+    /// <summary>The ball of the hand touches the screen while the pen writes.</summary>
+    [Fact]
+    public void A_hand_that_lies_down_does_not_disturb_the_pen()
+    {
+        _tools.Tool = BoardTool.Pen;
+        var camera = _view.Camera;
+        _tools.Down(Empty, PointerKind.Pen, 7, 0.5);
+        _tools.Down(new(1100, 800), PointerKind.Finger, 1);
+        _tools.Move(new(1040, 700), PointerKind.Pen, 7, 0.5);
+        _tools.Move(new(1150, 850), PointerKind.Finger, 1);
+        _tools.DoubleClick(new(1150, 850), PointerKind.Finger);
+        _tools.Up(new(1150, 850), 1);
+        _tools.Move(new(1080, 700), PointerKind.Pen, 7, 0.5);
+        _tools.Up(new(1100, 700), 7);
+        Near(_view.ToBoard(new(1100, 700)), Assert.Single(_board.State.Strokes).Points[^1]);
+        Assert.Equal((camera, null), (_view.Camera, _tools.Hand.Trail));
+
+        // And the next one is a stroke of its own.
+        Draw(Empty, new(1100, 720));
+        Assert.Equal(2, _board.State.Strokes.Count);
+    }
+
+    [Fact]
+    public void A_pen_takes_over_from_a_hand_that_lay_there_first()
+    {
+        _tools.Tool = BoardTool.Pen;
+        _tools.Down(new(1100, 800), PointerKind.Finger, 1);
+        _tools.Move(new(1130, 800), PointerKind.Finger, 1);
+        var camera = _view.Camera;
+        _tools.Down(Empty, PointerKind.Pen, 7, 0.5);
+        _tools.Move(new(1200, 800), PointerKind.Finger, 1);
+        _tools.Move(new(1080, 700), PointerKind.Pen, 7, 0.5);
+        _tools.Up(new(1200, 800), 1);
+        _tools.Up(new(1100, 700), 7);
+        Assert.Single(_board.State.Strokes);
+        Assert.Equal((camera, null), (_view.Camera, _tools.Hand.Trail));
+
+        // A new touch pans again.
+        _tools.Down(Empty, PointerKind.Finger, 2);
+        _tools.Move(new(900, 700), PointerKind.Finger, 2);
+        Assert.NotEqual(camera, _view.Camera);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_finger_does_not_take_a_block_from_the_hand_that_drags_it(bool isFingerFirst)
+    {
+        Add(Note("one"));
+        var from = On("b1");
+        if (isFingerFirst)
+        {
+            _tools.Down(new(1100, 800), PointerKind.Finger, 1);
+        }
+
+        _tools.Down(from, PointerKind.Pen, 7);
+        _tools.Move(new(from.X + 50, from.Y), PointerKind.Pen, 7);
+        if (!isFingerFirst)
+        {
+            _tools.Down(new(1100, 800), PointerKind.Finger, 1);
+        }
+
+        _tools.Move(new(1200, 850), PointerKind.Finger, 1);
+        _tools.DoubleClick(new(1200, 850), PointerKind.Finger);
+        _tools.Up(new(1200, 850), 1);
+        Assert.Equal("b1", _tools.Hand.Moving?.Id);
+        _tools.Move(new(from.X + 100, from.Y), PointerKind.Pen, 7);
+        _tools.Up(new(from.X + 100, from.Y), 7);
+        Assert.Equal((new Pt(164, 64), null, "b1"), (Only.PinnedAt, _tools.Hand.Moving, _tools.Chosen));
+    }
+
+    /// <summary>What Windows says of its place then may be anything.</summary>
+    [Fact]
+    public void A_pointer_that_is_lost_ends_where_it_was_last()
+    {
+        Add(Note("one"));
+        _tools.Tool = BoardTool.Pen;
+        _tools.Down(Empty, PointerKind.Pen, 7, 0.5);
+        _tools.Move(new(1100, 700), PointerKind.Pen, 7, 0.5);
+        _tools.Lose(7);
+        Near(_view.ToBoard(new(1100, 700)), Assert.Single(_board.State.Strokes).Points[^1]);
+
+        _tools.Tool = BoardTool.Select;
+        var from = On("b1");
+        _tools.Down(from);
+        _tools.Move(new(from.X + 100, from.Y));
+        _tools.Lose(0);
+        Assert.Equal(new Pt(164, 64), Only.PinnedAt);
+
+        // A finger that is lost did not tap.
+        Click(Empty);
+        _tools.Down(On("b1"), PointerKind.Finger, 1);
+        _tools.Lose(1);
+        Assert.Null(_tools.Chosen);
+    }
+
     [Fact]
     public void A_pen_moves_blocks_while_the_pen_is_not_chosen()
     {
@@ -606,11 +785,62 @@ public class BoardToolsTests
     public void A_text_that_grows_over_the_edge_stays_in_sight()
     {
         DoubleClick(new(1500, 300));
-        _tools.Uncover(new(1490, 290, 300, 50));
+        _tools.Uncover(new(1490, 290, 300, 50), new(1490, 290, 1, 50));
         Assert.InRange(_view.ToWindow(_tools.Text!.At).X, 1100, 1300);
         var place = _view.ToWindow(_tools.Text.At);
-        _tools.Uncover(new(place.X, place.Y, 200, 50));
+        _tools.Uncover(new(place.X, place.Y, 200, 50), new(place.X, place.Y, 1, 50));
         Assert.Equal(place, _view.ToWindow(_tools.Text.At));
+    }
+
+    [Theory]
+    [InlineData(-200, 300, 300, 50)]
+    [InlineData(300, -80, 300, 50)]
+    [InlineData(1400, 930, 300, 50)]
+    public void A_text_box_that_is_partly_outside_comes_in_on_every_side(double x, double y, double width, double height)
+    {
+        DoubleClick(Empty);
+        var before = _view.ToWindow(default);
+        _tools.Uncover(new(x, y, width, height), new(700, 400, 1, 40));
+        var after = _view.ToWindow(default);
+        Assert.InRange(x + after.X - before.X, 1, Page.Width - width - 1);
+        Assert.InRange(y + after.Y - before.Y, 1, Page.Height - height - 50);
+    }
+
+    [Fact]
+    public void In_a_text_box_taller_than_the_window_the_cursor_stays_in_sight()
+    {
+        DoubleClick(Empty);
+        var before = _view.ToWindow(default);
+        _tools.Uncover(new(300, 20, 400, 1500), new(310, 1400, 1, 40));
+        var moved = _view.ToWindow(default).Y - before.Y;
+        Assert.InRange(1400 + moved, 1, Page.Height - 90);
+
+        // Up again to its first line, and then it stays as long as the cursor is in sight.
+        _tools.Uncover(new(300, 20 + moved, 400, 1500), new(310, 30 + moved, 1, 40));
+        Assert.InRange(30 + _view.ToWindow(default).Y - before.Y, 1, 200);
+        before = _view.ToWindow(default);
+        _tools.Uncover(new(300, -300, 400, 1500), new(310, 400, 1, 40));
+        Assert.Equal(before, _view.ToWindow(default));
+    }
+
+    /// <summary>A picture of the screen can still come to a board that was left.</summary>
+    [Fact]
+    public void Who_is_detached_hears_nothing_of_its_board_any_more()
+    {
+        Add(Note("one"));
+        DoubleClick(On("b1"));
+        _tools.Text!.Typed = "two";
+        _tools.Detach();
+        Assert.Equal(Note("two"), Only.Content);
+
+        var told = 0;
+        _tools.Changed += () => told++;
+        _view.IsHeld = true;
+        Add(Note("late"));
+        Assert.Equal(0, told);
+        _view.Follow(new(64, 3000, 560, 100));
+        _time.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal(0, _view.ToBoard(default).Y);
     }
 
     private double Zoom => _view.ToWindow(new(1, 0)).X - _view.ToWindow(default).X;

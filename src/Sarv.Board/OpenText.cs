@@ -65,6 +65,10 @@ public sealed class OpenText
         }
     }
 
+    /// <summary>The same words in a box of their own, as they were left.</summary>
+    /// <param name="corner">Where the block is by now.</param>
+    internal OpenText Again(Pt corner) => new(Block, corner, _content, Place) { Typed = Typed };
+
     /// <summary>Those on which something can be seen. A text box ends its lines in another way than the board.</summary>
     private static List<string> Lines(string text) =>
         [.. text.Split(LineEnds, StringSplitOptions.TrimEntries).Where(line => line.EnumerateRunes().Any(r => System.Text.Rune.GetUnicodeCategory(r) is not

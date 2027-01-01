@@ -52,11 +52,20 @@ public sealed partial class BoardStage
         return tools;
     }
 
+    /// <summary>
+    /// The hand hears of a change of the board before <see cref="OnBoardChanged"/> does. What it has let go of then is on the
+    /// board already, so the two go together. Else a frame between them would show neither.
+    /// </summary>
     private void OnHandChanged()
     {
+        if (_isInSteps)
+        {
+            return;
+        }
+
         lock (_gate)
         {
-            _hand = _tools.Hand;
+            (_state, _hand) = (_board.State, _tools.Hand);
         }
 
         Wake();

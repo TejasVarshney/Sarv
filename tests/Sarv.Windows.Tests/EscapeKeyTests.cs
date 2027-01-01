@@ -129,6 +129,27 @@ public sealed class EscapeKeyTests : IDisposable
         Assert.False(Up());
     }
 
+    /// <summary>As when one Hindi word is taken back, and the text before it is to stay.</summary>
+    [Fact]
+    public void A_press_for_a_word_that_is_put_together_goes_on_and_nobody_hears_of_it()
+    {
+        var composes = true;
+        _key.LeavesEscape = () => composes;
+        Assert.False(Down());
+
+        // That ends the word, while the key is still held.
+        composes = false;
+        _time.Advance(TimeSpan.FromSeconds(1));
+        Assert.False(Down());
+        Assert.False(Up());
+        Assert.Equal(0, _asked);
+        NoMore();
+
+        Assert.True(Down());
+        Assert.True(Next());
+        Assert.True(Up());
+    }
+
     [Fact]
     public void When_nobody_can_say_whose_it_is_the_press_goes_on()
     {

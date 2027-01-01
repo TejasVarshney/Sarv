@@ -20,7 +20,7 @@ internal sealed class EscapeKey(TimeProvider time, Func<ushort, bool> isReallyDo
     private long? _downAt;
     private bool _isKept;
 
-    /// <summary>Raised once for each press, however long it is held. Says whether the press is kept.</summary>
+    /// <summary>Raised once for each press that is not left alone, however long it is held. Says whether it is kept.</summary>
     public event Action<bool>? Pressed;
 
     public bool IsWatched { get; set; }
@@ -29,6 +29,9 @@ internal sealed class EscapeKey(TimeProvider time, Func<ushort, bool> isReallyDo
 
     /// <inheritdoc cref="Core.Listening.ITalkKey.KeepsEscape"/>
     public Func<bool>? Keeps { get; set; }
+
+    /// <inheritdoc cref="Core.Listening.ITalkKey.LeavesEscape"/>
+    public Func<bool>? Leaves { get; set; }
 
     /// <returns>Whether Windows is to pass it on to nobody.</returns>
     public bool Change(bool down)
@@ -44,8 +47,8 @@ internal sealed class EscapeKey(TimeProvider time, Func<ushort, bool> isReallyDo
         _downAt = time.GetTimestamp();
         if (!isHeld)
         {
-            var isForUs = IsWatched && !Paused;
-            _isKept = isForUs && !Others.Any(isReallyDown) && IsToBeKept();
+            var isForUs = IsWatched && !Paused && !Says(Leaves);
+            _isKept = isForUs && !Others.Any(isReallyDown) && Says(Keeps);
             if (isForUs)
             {
                 Pressed?.Invoke(_isKept);
@@ -56,11 +59,11 @@ internal sealed class EscapeKey(TimeProvider time, Func<ushort, bool> isReallyDo
     }
 
     /// <summary>A fault here would end the whole program, because Windows is the one who calls.</summary>
-    private bool IsToBeKept()
+    private static bool Says(Func<bool>? who)
     {
         try
         {
-            return Keeps?.Invoke() ?? false;
+            return who?.Invoke() ?? false;
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {

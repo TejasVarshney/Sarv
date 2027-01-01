@@ -31,7 +31,9 @@ internal sealed partial class BoardPaper : Canvas
     private readonly InputCursor _arrow = InputSystemCursor.Create(InputSystemCursorShape.Arrow), _cross = InputSystemCursor.Create(InputSystemCursorShape.Cross);
     private BoardTools? _tools;
     private OpenText? _shown;
-    private bool _composes;
+
+    /// <summary>The thread that watches the keyboard reads it.</summary>
+    private volatile bool _composes;
 
     public BoardPaper(BoardWords words, ChalkBrushes brushes)
     {
@@ -58,6 +60,8 @@ internal sealed partial class BoardPaper : Canvas
         _box.TextChanging += (_, _) => _shown?.Typed = _box.Text;
         _box.TextCompositionStarted += (_, _) => _composes = true;
         _box.TextCompositionEnded += (_, _) => _composes = false;
+        _box.LostFocus += (_, _) => _composes = false;
+        _box.SelectionChanged += (_, _) => Uncover();
         _box.PreviewKeyDown += OnKeyInBox;
 
         var frame = ChalkBrushes.Drawn(Frame, brushes.Student, 1.5);
@@ -73,14 +77,14 @@ internal sealed partial class BoardPaper : Canvas
         PointerPressed += OnPressed;
         PointerMoved += OnMoved;
         PointerReleased += OnReleased;
-        PointerCanceled += OnReleased;
-        PointerCaptureLost += OnReleased;
+        PointerCanceled += OnLost;
+        PointerCaptureLost += OnLost;
         PointerWheelChanged += OnWheel;
         DoubleTapped += (_, e) =>
         {
             if (ReferenceEquals(e.OriginalSource, this))
             {
-                _tools?.DoubleClick(At(e.GetPosition(this)));
+                _tools?.DoubleClick(At(e.GetPosition(this)), KindOf(e.PointerDeviceType));
                 e.Handled = true;
             }
         };
@@ -94,6 +98,9 @@ internal sealed partial class BoardPaper : Canvas
 
     /// <summary>What has the keyboard while the student types. Null when no text box is open.</summary>
     public Control? TextBox => _shown is null ? null : _box;
+
+    /// <summary>A word is being put together in the text box, as when Hindi is typed in Latin letters. Any thread may ask.</summary>
+    public bool IsComposing => _composes;
 
     public BoardTools Tools
     {
@@ -114,7 +121,7 @@ internal sealed partial class BoardPaper : Canvas
 
     private static Pt At(global::Windows.Foundation.Point point) => new(point.X, point.Y);
 
-    private static PointerKind KindOf(PointerRoutedEventArgs e) => e.Pointer.PointerDeviceType switch
+    private static PointerKind KindOf(PointerDeviceType device) => device switch
     {
         PointerDeviceType.Touch => PointerKind.Finger,
         PointerDeviceType.Pen => PointerKind.Pen,
@@ -134,7 +141,7 @@ internal sealed partial class BoardPaper : Canvas
         }
 
         CapturePointer(e.Pointer);
-        _tools?.Down(At(point.Position), KindOf(e), e.Pointer.PointerId, PressureOf(point));
+        _tools?.Down(At(point.Position), KindOf(point.PointerDeviceType), e.Pointer.PointerId, PressureOf(point));
         Pressed?.Invoke();
         e.Handled = true;
     }
@@ -146,19 +153,22 @@ internal sealed partial class BoardPaper : Canvas
             return;
         }
 
-        // Windows tells of a movement once for each frame. A quick curve needs the places between, which come backwards.
-        IEnumerable<PointerPoint> points = tools.Tool == BoardTool.Pen ? e.GetIntermediatePoints(this).Reverse() : [e.GetCurrentPoint(this)];
+        // Windows tells of a movement once for each frame. A quick curve needs the places between. In which order they come
+        // is told in more than one way, so their time decides.
+        IEnumerable<PointerPoint> points = tools.Tool == BoardTool.Pen ? e.GetIntermediatePoints(this).OrderBy(p => p.Timestamp) : [e.GetCurrentPoint(this)];
         foreach (var point in points)
         {
-            tools.Move(At(point.Position), KindOf(e), e.Pointer.PointerId, PressureOf(point));
+            tools.Move(At(point.Position), KindOf(point.PointerDeviceType), e.Pointer.PointerId, PressureOf(point));
         }
 
         e.Handled = true;
     }
 
-    /// <summary>Also when the pointer was taken away. After an orderly end that is told too, and means nothing any more.</summary>
     private void OnReleased(object sender, PointerRoutedEventArgs e) =>
         _tools?.Up(At(e.GetCurrentPoint(this).Position), e.Pointer.PointerId);
+
+    /// <summary>After an orderly end this is told too, and means nothing any more.</summary>
+    private void OnLost(object sender, PointerRoutedEventArgs e) => _tools?.Lose(e.Pointer.PointerId);
 
     private void OnWheel(object sender, PointerRoutedEventArgs e)
     {
@@ -185,11 +195,9 @@ internal sealed partial class BoardPaper : Canvas
             _tools?.KeepText();
             e.Handled = true;
         }
-        else if (e.Key == VirtualKey.Escape)
-        {
-            _tools?.LeaveText();
-            e.Handled = true;
-        }
+
+        // Esc for the whole text comes through the stage. One that gets here was for a word that was being put together, and
+        // it may come when that is over already.
     }
 
     private void OnView()
@@ -247,11 +255,40 @@ internal sealed partial class BoardPaper : Canvas
         SetTop(_ground, at.Y - Above);
     }
 
+    /// <summary>Where the cursor is in the text box.</summary>
+    private global::Windows.Foundation.Rect Caret()
+    {
+        var (letters, at) = (_box.Text, _box.SelectionStart + _box.SelectionLength);
+        if (letters.Length == 0)
+        {
+            return default;
+        }
+
+        if (at < letters.Length)
+        {
+            return _box.GetRectFromCharacterIndex(at, trailingEdge: false);
+        }
+
+        // Behind the last letter. When that ends a line, the cursor is in the next one already.
+        var last = _box.GetRectFromCharacterIndex(letters.Length - 1, trailingEdge: true);
+        if (letters[^1] is '\r' or '\n')
+        {
+            (last.X, last.Y) = (0, last.Y + last.Height);
+        }
+
+        return last;
+    }
+
     private void Uncover()
     {
-        if (_shown is not null)
+        if (_shown is not { } text || _tools is not { } tools)
         {
-            _tools?.Uncover(new(GetLeft(_ground), GetTop(_ground), _ground.ActualWidth, _ground.ActualHeight));
+            return;
         }
+
+        // Asked anew, for the box itself follows the board only a moment later.
+        var (at, caret) = (tools.View.ToWindow(text.At), Caret());
+        tools.Uncover(
+            new(at.X - Beside, at.Y - Above, _ground.ActualWidth, _ground.ActualHeight), new(at.X + caret.X, at.Y + caret.Y, 1, Math.Max(caret.Height, _box.FontSize)));
     }
 }

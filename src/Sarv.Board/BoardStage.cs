@@ -165,7 +165,9 @@ public sealed partial class BoardStage : IBoardStage
         }
     }
 
-    public bool OwnsEscape => IsOpen && _window is { OwnsEscape: true };
+    public bool OwnsEscape => !IsComposing && IsOpen && _window is { OwnsEscape: true };
+
+    public bool IsComposing => IsOpen && _window is { IsComposing: true };
 
     public bool CanKeepScreen
     {
@@ -321,7 +323,13 @@ public sealed partial class BoardStage : IBoardStage
 
     public void AddTalk(TalkLine line) => OnUi(() => _board.AddTalk(line));
 
-    public void Undo() => OnUi(() => _board.Undo());
+    public void Undo() => OnUi(() =>
+    {
+        if (!_tools.BringTextBack())
+        {
+            _board.Undo();
+        }
+    });
 
     public void StartNew()
     {
@@ -361,13 +369,7 @@ public sealed partial class BoardStage : IBoardStage
             }
         }
 
-        HideAfterDrawing();
-        OnUi(() =>
-        {
-            _tools.Finish();
-            KeepNow();
-        });
-        Tell();
+        Leave();
     }
 
     public void Dispose()
@@ -392,7 +394,11 @@ public sealed partial class BoardStage : IBoardStage
         }
 
         _alarm.Dispose();
-        OnUi(() => _window?.Dispose());
+        OnUi(() =>
+        {
+            _tools.Finish();
+            _window?.Dispose();
+        });
     }
 
     /// <summary>Takes the graphics card away, as Windows does when it resets it. Everything is drawn again.</summary>
@@ -475,7 +481,18 @@ public sealed partial class BoardStage : IBoardStage
             BeClosed(why);
         }
 
+        Leave();
+    }
+
+    /// <summary>What goes with closing the board, without the lock: the window goes, and nothing that the student did is left in it.</summary>
+    private void Leave()
+    {
         HideAfterDrawing();
+        OnUi(() =>
+        {
+            _tools.Finish();
+            KeepNow();
+        });
         Tell();
     }
 
@@ -703,7 +720,7 @@ public sealed partial class BoardStage : IBoardStage
     private void Show(Blackboard board)
     {
         // What the student is doing belongs to the board they do it on.
-        _tools.Finish();
+        _tools.Detach();
         var left = _board;
         if (board.State.Id != left.State.Id)
         {

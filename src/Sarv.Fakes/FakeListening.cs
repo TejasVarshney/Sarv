@@ -12,6 +12,8 @@ public sealed class FakeTalkKey : ITalkKey
 
     public Func<bool>? KeepsEscape { get; set; }
 
+    public Func<bool>? LeavesEscape { get; set; }
+
     /// <summary>How many of the presses did not reach the student's app.</summary>
     public int KeptEscapes { get; private set; }
 
@@ -24,7 +26,7 @@ public sealed class FakeTalkKey : ITalkKey
     /// <summary>Like the real one, it says nothing while nobody watches for Esc.</summary>
     public void Escape()
     {
-        if (WatchEscape)
+        if (WatchEscape && LeavesEscape?.Invoke() != true)
         {
             var isKept = KeepsEscape?.Invoke() ?? false;
             KeptEscapes += isKept ? 1 : 0;

@@ -66,6 +66,12 @@ public sealed class TalkKey : ITalkKey
         set => _escape.Keeps = value;
     }
 
+    public Func<bool>? LeavesEscape
+    {
+        get => _escape.Leaves;
+        set => _escape.Leaves = value;
+    }
+
     public TalkShortcut Shortcut
     {
         get => _logic.Shortcut;

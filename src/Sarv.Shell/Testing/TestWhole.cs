@@ -266,6 +266,8 @@ internal sealed class TestWhole
 
         public bool OwnsEscape => _inner.OwnsEscape;
 
+        public bool IsComposing => _inner.IsComposing;
+
         public bool CanKeepScreen => _inner.CanKeepScreen;
 
         public Func<Task>? EndsAnswer

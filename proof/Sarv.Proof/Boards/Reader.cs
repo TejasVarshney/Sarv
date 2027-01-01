@@ -69,6 +69,31 @@ internal sealed class Reader(nint window)
         return false;
     }
 
+    /// <summary>Puts the cursor of a text box behind its last letter, or before its first.</summary>
+    /// <returns>False when nothing of this name has a text.</returns>
+    public bool PutCursor(string beginning, bool atEnd)
+    {
+        foreach (var (element, name) in All())
+        {
+            if (name.StartsWith(beginning, StringComparison.Ordinal)
+                && element.GetCurrentPattern(UIA_PATTERN_ID.UIA_TextPatternId) is IUIAutomationTextPattern text)
+            {
+                var (from, to) = (TextPatternRangeEndpoint.TextPatternRangeEndpoint_Start, TextPatternRangeEndpoint.TextPatternRangeEndpoint_End);
+                var place = text.DocumentRange;
+                if (atEnd)
+                {
+                    (from, to) = (to, from);
+                }
+
+                place.MoveEndpointByRange(to, place, from);
+                place.Select();
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private IEnumerable<(IUIAutomationElement Element, string Name)> All()
     {
         var found = _windows.ElementFromHandle((HWND)window).FindAll(TreeScope.TreeScope_Descendants, _windows.CreateTrueCondition());

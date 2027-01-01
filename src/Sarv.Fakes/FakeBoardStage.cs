@@ -29,6 +29,8 @@ public sealed class FakeBoardStage(TimeProvider time, CallLog? log = null) : IBo
 
     public bool OwnsEscape { get; set; } = true;
 
+    public bool IsComposing { get; set; }
+
     public Func<Task>? EndsAnswer { get; set; }
 
     /// <summary>Whether the list of boards is over the board.</summary>

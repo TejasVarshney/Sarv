@@ -56,6 +56,9 @@ internal sealed class Turn
     /// <summary>Whether it goes on on an open board, and has to end when the student closes that.</summary>
     public bool IsOnBoard { get; set; }
 
+    /// <summary>Whether the board was open before it, and so may be behind another window.</summary>
+    public bool FoundBoardOpen { get; set; }
+
     /// <summary>Whether any block of it is on the board.</summary>
     public bool HasWritten { get; set; }
 

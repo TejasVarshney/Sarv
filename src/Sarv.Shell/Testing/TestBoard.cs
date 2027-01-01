@@ -135,7 +135,8 @@ internal sealed class TestBoard
             case "tool":
                 return $"{_stage.Tools.Tool}";
             case "typed":
-                return $"{_stage.Tools.Text?.Typed}";
+                // An answer is one line.
+                return $"{_stage.Tools.Text?.Typed.ReplaceLineEndings(" / ")}";
             case "strokes":
                 return $"{_stage.Current.State.Blocks.Sum(b => b.Strokes.Count)}";
             case "where":

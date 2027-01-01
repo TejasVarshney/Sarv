@@ -31,7 +31,10 @@ public interface ITalkKey : IDisposable
     /// <summary>Never raised on the thread that watches the keyboard.</summary>
     event Action<TalkKeyEvent>? Happened;
 
-    /// <summary>Raised only while <see cref="WatchEscape"/> is true. Says what <see cref="KeepsEscape"/> said to this press.</summary>
+    /// <summary>
+    /// Raised only while <see cref="WatchEscape"/> is true, and not for a press that is left alone, see
+    /// <see cref="LeavesEscape"/>. Says what <see cref="KeepsEscape"/> said to this press.
+    /// </summary>
     event Action<bool>? EscapePressed;
 
     bool WatchEscape { get; set; }
@@ -41,6 +44,12 @@ public interface ITalkKey : IDisposable
     /// Every program waits for its keys until it has answered, so it must be quick.
     /// </summary>
     Func<bool>? KeepsEscape { get; set; }
+
+    /// <summary>
+    /// Asked before <see cref="KeepsEscape"/>, and as quick. True when this press only takes back a word that is still being
+    /// put together. It goes on to the keyboard of that language then, and nobody here hears of it.
+    /// </summary>
+    Func<bool>? LeavesEscape { get; set; }
 
     TalkShortcut Shortcut { get; set; }
 

@@ -95,6 +95,13 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
         AutomationProperties.SetName(_sheet, words.Title);
         Content = _sheet;
         ListenToKeys();
+        Activated += (_, e) =>
+        {
+            if (e.WindowActivationState == WindowActivationState.Deactivated)
+            {
+                _hand?.LetGoOfKeys();
+            }
+        };
         _panel.CompositionScaleChanged += (_, _) => FitScale();
         _panel.Loaded += (_, _) =>
         {
@@ -147,6 +154,8 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
             return PInvoke.GetWindowRect(front, out var r) && Hides(Monitor.Bounds, new(r.left, r.top, r.right - r.left, r.bottom - r.top), !isBelow);
         }
     }
+
+    public bool IsComposing => _paper.IsComposing && PInvoke.GetForegroundWindow() == _window;
 
     public MonitorInfo Monitor { get; private set; } = new("", default, 1, true);
 
@@ -260,8 +269,9 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
 
     public void ComeToFront()
     {
-        if (!_isShown)
+        if (!_isShown || (_asksForFront && PInvoke.GetForegroundWindow() == _window))
         {
+            // There already, and the student may have the keyboard on a button.
             return;
         }
 
