@@ -61,6 +61,8 @@ public sealed class Speaker : ISpeaker
         {
             try
             {
+                // Windows takes a moment when it is asked for its voices for the first time.
+                _ = Voices;
                 await _kokoro.WarmUpAsync().ConfigureAwait(false);
             }
             catch (Exception e) when (e is not OutOfMemoryException)

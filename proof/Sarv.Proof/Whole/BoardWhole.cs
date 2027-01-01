@@ -180,7 +180,7 @@ internal static class BoardWhole
             $"files of closed boards: {files}; the island's button opens the board: {isOpen}, with the list: {isListed}; anything was asked: {app.Ask("times") != times}");
     }
 
-    private static List<BoardState> Kept()
+    internal static List<BoardState> Kept()
     {
         var folder = Path.Combine(Folder, "saved", "Boards");
         return !Directory.Exists(folder) ? [] : [.. Directory.GetFiles(folder, "*" + BoardFile.Extension).Select(f =>
@@ -254,7 +254,7 @@ internal static class BoardWhole
             $"{sounds.Count} sentences heard, {writes.Count} blocks written; writing begins {string.Join(", ", late.Select(l => $"{l:F0}"))} ms after its sentence, goal 150 on the open board");
     }
 
-    private static List<double> At(string times, string name) => [.. times.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(t => t.Split('='))
+    internal static List<double> At(string times, string name) => [.. times.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(t => t.Split('='))
         .Where(t => t[0] == name || t[0].StartsWith(name + "-", StringComparison.Ordinal)).Select(t => double.Parse(t[1], CultureInfo.InvariantCulture))];
 
     private static void InPictures(App app, nint board, MonitorInfo monitor, bool isApart, Report report)

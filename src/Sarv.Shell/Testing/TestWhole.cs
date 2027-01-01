@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using Microsoft.UI.Dispatching;
 using Sarv.AI.ClaudeCode;
@@ -36,7 +37,9 @@ internal sealed class TestWhole
     private readonly BoardStage _stage;
     private readonly WatchedBoard _board;
     private readonly WatchedTutor _tutor;
+    private readonly List<double> _gaps = [];
     private object? _apart;
+    private long _last;
 
     /// <param name="folder">For settings and the log.</param>
     /// <param name="png">What is on the student's screen when the board is to open beside the monitors, where nobody can see it. Else null.</param>
@@ -65,6 +68,16 @@ internal sealed class TestWhole
             },
         };
         _stage = stage;
+        stage.Painted += () =>
+        {
+            var now = Stopwatch.GetTimestamp();
+            lock (_gaps)
+            {
+                _gaps.Add(Stopwatch.GetElapsedTime(_last, now).TotalMilliseconds);
+            }
+
+            _last = now;
+        };
         _board = new(stage, _times);
         var made = Parts.Real(folders, settings, _board, _key, _microphone);
         ITutor tutor = model is null ? new CannedTutor() : new Tutor([new ClaudeCodeConnection(folders.Private)], settings);
@@ -120,6 +133,19 @@ internal sealed class TestWhole
             case "mute":
                 _settings.Save(_settings.Current with { Muted = true });
                 break;
+            case "wish":
+                // One that was kept earlier.
+                _settings.Save(_settings.Current with { Preferences = [.. _settings.Current.Preferences, rest] });
+                break;
+            case "frames":
+                // The time between all frames since the last call, in ms. The board rests in between, which is no gap.
+                lock (_gaps)
+                {
+                    var gaps = string.Join(' ', _gaps.Skip(1).Where(g => g < 200).Select(g => g.ToString("F2", CultureInfo.InvariantCulture)));
+                    _gaps.Clear();
+                    return gaps;
+                }
+
             case "look":
                 // From the top of this page, the first is 1, and from so far away that all of it is in sight.
                 _stage.View.Zoom(0.0001, default);
