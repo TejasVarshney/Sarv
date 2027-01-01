@@ -18,8 +18,6 @@ internal sealed record Saved(string? Path, string Message);
 /// <param name="create">Makes a new file. Tests let it fail.</param>
 internal sealed class Saving(string folder, Func<string, Stream>? create = null)
 {
-    private const int DiskFull = unchecked((int)0x80070070), HandleDiskFull = unchecked((int)0x80070027);
-
     /// <summary>Takes fresh pictures of the monitors that show drawings, and writes it all.</summary>
     /// <param name="draw">Puts the drawings of a page on its picture, for this scaling, and gives a PNG.</param>
     public async Task<Saved> SaveAsync(IReadOnlyList<DrawnItem> items, IReadOnlyList<MonitorInfo> monitors, IScreenReader screen,
@@ -83,7 +81,7 @@ internal sealed class Saving(string folder, Func<string, Stream>? create = null)
             }
 
             Trace.TraceWarning($"A drawing could not be saved: {e}");
-            return new(null, Texts.Get(e.HResult is DiskFull or HandleDiskFull ? Text.SaveDiskFull : Text.SaveFailed));
+            return new(null, Texts.Get(FullDisk.IsWhy(e) ? Text.SaveDiskFull : Text.SaveFailed));
         }
 
         void Put(string name, Action<Stream> write)

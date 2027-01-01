@@ -17,7 +17,6 @@ using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Dwm;
 using Windows.Win32.UI.Shell;
 using Windows.Win32.UI.WindowsAndMessaging;
-using Color = Windows.UI.Color;
 using Path = Microsoft.UI.Xaml.Shapes.Path;
 
 namespace Sarv.Board;
@@ -42,11 +41,10 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
         HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch,
     };
 
-    private readonly SolidColorBrush _board = new();
-    private readonly SolidColorBrush _chalk = new();
-    private readonly SolidColorBrush _button = new();
-    private readonly SolidColorBrush _hover = new();
-    private readonly SolidColorBrush _pressed = new();
+    private readonly ChalkBrushes _brushes = new();
+    private readonly BoardToolbar _tools;
+    private readonly BoardListPanel _list;
+    private readonly Grid _everything;
     private readonly TaskCompletionSource _loaded = new();
     private readonly UISettings _windows = new();
     private HWND _before;
@@ -63,9 +61,17 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
         _onMessage = OnMessage;
         PrepareWindow();
 
-        var close = CloseButton(words.Close);
-        var everything = new Grid { Background = _board, Children = { _panel, close } };
-        _sheet.Content = everything;
+        _tools = new(words, _brushes);
+        _tools.ListAsked += () => ListAsked?.Invoke();
+        _tools.KeepScreenAsked += () => KeepScreenAsked?.Invoke();
+        _list = new(words, _brushes);
+        _list.LeaveAsked += () => ListAsked?.Invoke();
+        _list.MoreAsked += () => MoreAsked?.Invoke();
+        _list.Chosen += chosen => Chosen?.Invoke(chosen);
+
+        // The list lies over the writing, but both ways out of it stay in reach.
+        _everything = new() { Background = _brushes.Board, Children = { _panel, _list, CloseButton(words.Close), _tools } };
+        _sheet.Content = _everything;
         AutomationProperties.SetName(_sheet, words.Title);
         Content = _sheet;
         _panel.CompositionScaleChanged += (_, _) => FitScale();
@@ -86,6 +92,14 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
     public event Action? MonitorChanged;
 
     public event Action? CloseAsked;
+
+    public event Action? ListAsked;
+
+    public event Action? MoreAsked;
+
+    public event Action<KeptBoard>? Chosen;
+
+    public event Action? KeepScreenAsked;
 
     public nint Handle => _window;
 
@@ -121,11 +135,30 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
     {
         set
         {
-            _board.Color = Colour(value.Board, 1);
-            _chalk.Color = Colour(value.Text, 0.8);
-            _button.Color = Mixed(value, 0.08);
-            _hover.Color = Mixed(value, 0.16);
-            _pressed.Color = Mixed(value, 0.26);
+            _brushes.Chalk = value;
+
+            // For what WinUI draws by itself, such as scroll bars.
+            _everything.RequestedTheme = _brushes.IsDark ? ElementTheme.Dark : ElementTheme.Light;
+        }
+    }
+
+    public bool CanKeepScreen
+    {
+        set => _tools.CanKeepScreen = value;
+    }
+
+    public BoardList? List
+    {
+        set
+        {
+            var wasThere = _list.IsThere;
+            _list.Show(value, HasMotion);
+            if (_asksForFront && _list.IsThere != wasThere)
+            {
+                // The arrow keys are for the list while it is there.
+                Control target = _list.IsThere ? _list.Entries : _sheet;
+                target.Focus(FocusState.Programmatic);
+            }
         }
     }
 
@@ -314,21 +347,6 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
         return !isAbove && board.Inflate(beyond).Intersect(front) == front;
     }
 
-    private static Color Colour(string text, double opacity)
-    {
-        var colour = new InkStyle(text, 1).Pen;
-        static byte Part(double share) => (byte)Math.Round(share * 255);
-        return Color.FromArgb(Part(opacity), Part(colour.R), Part(colour.G), Part(colour.B));
-    }
-
-    /// <summary>The colour of the board with this much chalk on it.</summary>
-    private static Color Mixed(Chalk chalk, double share)
-    {
-        var (board, text) = (Colour(chalk.Board, 1), Colour(chalk.Text, 1));
-        byte Part(byte from, byte to) => (byte)Math.Round(from + ((to - from) * share));
-        return Color.FromArgb(255, Part(board.R, text.R), Part(board.G, text.G), Part(board.B, text.B));
-    }
-
     private static Task NextFrameAsync()
     {
         var drawn = new TaskCompletionSource();
@@ -352,19 +370,16 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
         {
             Width = 44, Height = 44, Margin = new(0, 14, 14, 0), Padding = default, CornerRadius = new(22), BorderThickness = default,
             HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
-            FocusVisualPrimaryBrush = _chalk, FocusVisualSecondaryBrush = _board,
+            FocusVisualPrimaryBrush = _brushes.Writing, FocusVisualSecondaryBrush = _brushes.Board,
             Content = new Path
             {
-                Data = (Geometry)XamlReader.Load(Cross), Stroke = _chalk, StrokeThickness = 2.4, Width = 17, Height = 17,
+                Data = (Geometry)XamlReader.Load(Cross), Stroke = _brushes.Writing, StrokeThickness = 2.4, Width = 17, Height = 17,
                 StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
             },
         };
 
         // In a closer view, writing can lie below it. Without a ground of its own, the cross would look like one of the letters.
-        foreach (var (state, brush) in new[] { ("", _button), ("PointerOver", _hover), ("Pressed", _pressed) })
-        {
-            button.Resources[$"ButtonBackground{state}"] = brush;
-        }
+        _brushes.Dress(button, _brushes.Raised);
 
         AutomationProperties.SetName(button, name);
         ToolTipService.SetToolTip(button, name);

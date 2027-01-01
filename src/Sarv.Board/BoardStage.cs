@@ -20,6 +20,8 @@ namespace Sarv.Board;
 /// </summary>
 public sealed partial class BoardStage : IBoardStage
 {
+    private const int ListedAtFirst = 50;
+
     private readonly Func<Action, bool> _onUi;
     private readonly ISettingsStore _settings;
     private readonly TimeProvider _time;
@@ -33,6 +35,8 @@ public sealed partial class BoardStage : IBoardStage
     private volatile Blackboard _board;
     private volatile IBoardWindow? _window;
     private bool _isInSteps;
+    private object? _choice;
+    private int _most = ListedAtFirst;
 
     /// <summary>Ends the search for pictures of this board when another takes its place.</summary>
     private volatile CancellationTokenSource _searching = new();
@@ -55,6 +59,12 @@ public sealed partial class BoardStage : IBoardStage
 
     /// <summary>The newest call that opens the board, until it is open. An older one has no say any more.</summary>
     private object? _opening;
+
+    /// <summary>The newest wish for the list of boards. Null when it is not wanted.</summary>
+    private object? _list;
+
+    /// <summary>The block that the view is to go to, although no hand writes it.</summary>
+    private string? _toShow;
 
     /// <summary>The first frame, for all calls that wait for it.</summary>
     private TaskCompletionSource? _first;
@@ -98,9 +108,6 @@ public sealed partial class BoardStage : IBoardStage
 
     public event Action? Changed;
 
-    /// <summary>A new board took the place of this one. Comes on the thread of the windows.</summary>
-    public event Action<BoardState>? Left;
-
     /// <summary>Another frame was drawn. Comes on the drawing thread, and only checks need it.</summary>
     public event Action? Painted;
 
@@ -108,6 +115,11 @@ public sealed partial class BoardStage : IBoardStage
 
     /// <summary>Without one, a picture is only said in words.</summary>
     public IPictureFinder? PictureFinder { get; init; }
+
+    /// <summary>Writes the boards to the disk. Without one, they last as long as the program.</summary>
+    public BoardKeeper? Keeper { get; init; }
+
+    public Func<Task>? EndsAnswer { private get; set; }
 
     /// <summary>Gets the handle of the window before anybody can see it. Comes on the thread of the windows.</summary>
     public Action<nint>? WindowMade { get; init; }
@@ -168,6 +180,8 @@ public sealed partial class BoardStage : IBoardStage
     public Blackboard Current => _board;
 
     public BoardView View { get; }
+
+    private bool FindsPictures => PictureFinder is not null && _settings.Current.Pictures;
 
     private TimeSpan Now => _time.GetElapsedTime(0);
 
@@ -230,6 +244,19 @@ public sealed partial class BoardStage : IBoardStage
         }
     }
 
+    /// <summary>
+    /// Opens the board with the list of boards on it. Nobody asks about the screen, so no picture of it is taken, and
+    /// nothing is sent.
+    /// </summary>
+    public async Task OpenListAsync(MonitorInfo monitor, CancellationToken ct)
+    {
+        ShowList(ListedAtFirst);
+        if (!IsOpen)
+        {
+            await OpenAsync(monitor, null, ct);
+        }
+    }
+
     public void KeepScreen()
     {
         ScreenPicture? from;
@@ -249,7 +276,7 @@ public sealed partial class BoardStage : IBoardStage
     public Task WriteAsync(Guid answer, ScriptCommand command, CancellationToken ct)
     {
         // What nobody will look for is said in words.
-        var content = command is Picture picture && (PictureFinder is null || !_settings.Current.Pictures)
+        var content = command is Picture picture && !FindsPictures
             ? new BoardText(BoardTextKind.Note, picture.Caption)
             : command;
         if (ct.IsCancellationRequested)
@@ -322,13 +349,26 @@ public sealed partial class BoardStage : IBoardStage
 
         OnUi(() =>
         {
-            var left = _board.State;
-            _searching.Cancel();
-            _searching = new();
-            Show(Fresh(WindowSize() ?? left.Page));
-            Left?.Invoke(left);
+            Show(Fresh(WindowSize() ?? _board.State.Page));
+            KeepNow();
         });
         Tell();
+    }
+
+    public bool HideList()
+    {
+        lock (_gate)
+        {
+            if (_list is null)
+            {
+                return false;
+            }
+
+            _list = null;
+        }
+
+        OnUi(ClearList);
+        return true;
     }
 
     public void Close()
@@ -342,7 +382,7 @@ public sealed partial class BoardStage : IBoardStage
 
             if (_canDraw)
             {
-                (_showing, _from) = (Showing.Closing, null);
+                (_showing, _from, _list) = (Showing.Closing, null, null);
                 EndOpening();
                 FinishWriting();
             }
@@ -354,6 +394,7 @@ public sealed partial class BoardStage : IBoardStage
         }
 
         HideAfterDrawing();
+        OnUi(KeepNow);
         Tell();
     }
 
@@ -404,6 +445,7 @@ public sealed partial class BoardStage : IBoardStage
     [SuppressMessage("Design", "CA1031", Justification = "A fault in a listener must not end the drawing thread.")]
     private void Tell()
     {
+        OnUi(OfferScreen);
         try
         {
             Changed?.Invoke();
@@ -469,7 +511,7 @@ public sealed partial class BoardStage : IBoardStage
     /// <param name="why">What those who wait for the board get. Null when it was only closed again.</param>
     private void BeClosed(Exception? why = null)
     {
-        (_showing, _canDraw, _from) = (Showing.Closed, false, null);
+        (_showing, _canDraw, _from, _list) = (Showing.Closed, false, null, null);
         EndOpening(why);
         FinishWriting();
     }
@@ -512,6 +554,7 @@ public sealed partial class BoardStage : IBoardStage
         }
 
         _window?.Hide();
+        ClearList();
     });
 
     // What follows runs on the thread of the windows.
@@ -553,6 +596,10 @@ public sealed partial class BoardStage : IBoardStage
         return done.Task;
     }
 
+    /// <summary>For what nobody waits for.</summary>
+    private void Later(Func<Task> action) => OnUiAsync(action).ContinueWith(
+        t => Trace.TraceError($"The blackboard met a fault: {t.Exception}"), CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+
     private IBoardWindow Window()
     {
         if (_window is not null)
@@ -565,6 +612,16 @@ public sealed partial class BoardStage : IBoardStage
         WindowMade?.Invoke(window.Handle);
         window.MonitorChanged += () => OnUi(OnMonitorChanged);
         window.CloseAsked += Close;
+        window.ListAsked += () =>
+        {
+            if (!HideList())
+            {
+                ShowList(ListedAtFirst);
+            }
+        };
+        window.MoreAsked += () => ShowList(_most + ListedAtFirst);
+        window.Chosen += chosen => Later(() => ChooseAsync(chosen));
+        window.KeepScreenAsked += KeepScreen;
         window.Surface.Lost += LoseGraphics;
         window.Chalk = _chalk;
         window.AsksForFront = AsksForFront;
@@ -589,6 +646,7 @@ public sealed partial class BoardStage : IBoardStage
         try
         {
             var window = Window();
+            OfferScreen();
             if (_board.State is { Blocks.Count: 0, Strokes.Count: 0, Talk.Count: 0 } empty && empty.Page != SizeOf(monitor))
             {
                 // Still the same board: an AI may be told of it already.
@@ -644,9 +702,172 @@ public sealed partial class BoardStage : IBoardStage
         Tell();
     }
 
+    /// <summary>The button goes with what it would keep. While the board fades out, it stays as it is.</summary>
+    private void OfferScreen()
+    {
+        bool can;
+        lock (_gate)
+        {
+            if (_showing == Showing.Closing)
+            {
+                return;
+            }
+
+            can = _from is not null;
+        }
+
+        if (_window is not null)
+        {
+            _window.CanKeepScreen = can;
+        }
+    }
+
+    /// <summary>What was written lately waits for no pause any more.</summary>
+    private void KeepNow() => _ = Keeper?.FlushAsync();
+
+    private void ClearList()
+    {
+        lock (_gate)
+        {
+            if (_list is not null)
+            {
+                return;
+            }
+        }
+
+        if (_window is not null)
+        {
+            _window.List = null;
+        }
+    }
+
+    /// <param name="problem">See <see cref="BoardList"/>.</param>
+    private void ShowList(int most, string? problem = null)
+    {
+        if (Keeper is not { } keeper)
+        {
+            return;
+        }
+
+        var wish = new object();
+        lock (_gate)
+        {
+            _list = wish;
+        }
+
+        Later(async () =>
+        {
+            _most = most;
+            var boards = await Task.Run(async () =>
+            {
+                // The board of now belongs in it, as it is now.
+                await keeper.FlushAsync();
+                return keeper.List(most + 1);
+            });
+            lock (_gate)
+            {
+                if (_list != wish)
+                {
+                    return;
+                }
+            }
+
+            Window().List = new([.. boards.Take(most)], boards.Count > most, keeper.PathOf(_board.State.Id), problem);
+        });
+    }
+
+    /// <summary>What a click on a board in the list does. Call it on the thread of the windows, while the list is there.</summary>
+    [SuppressMessage("Design", "CA1031", Justification = "The student is told, and the board of now stays.")]
+    public async Task ChooseAsync(KeptBoard chosen)
+    {
+        var choice = _choice = new();
+        if (chosen.Path == Keeper!.PathOf(_board.State.Id))
+        {
+            HideList();
+            return;
+        }
+
+        BoardState board;
+        try
+        {
+            var page = WindowSize();
+            board = await Task.Run(() => Keeper.Open(chosen.Path, page));
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            Trace.TraceWarning($"A board could not be opened: {e}");
+            if (IsWanted())
+            {
+                ShowList(_most, Words.CannotOpen);
+            }
+
+            return;
+        }
+
+        if (!IsWanted())
+        {
+            return;
+        }
+
+        // Or its next sentence would be written on the board that comes now.
+        await (EndsAnswer?.Invoke() ?? Task.CompletedTask);
+        if (IsWanted())
+        {
+            Reopen(board);
+            HideList();
+        }
+
+        // By now the student may have closed the list, or chosen another.
+        bool IsWanted()
+        {
+            lock (_gate)
+            {
+                return _list is not null && _choice == choice;
+            }
+        }
+    }
+
+    /// <summary>Shows a board as it was left. The picture of the screen stays: perhaps it is for this board.</summary>
+    private void Reopen(BoardState board)
+    {
+        lock (_gate)
+        {
+            FinishWriting();
+        }
+
+        Show(new(board));
+        KeepNow();
+        if (WindowSize() is { } window)
+        {
+            View.Resize(window);
+        }
+
+        foreach (var block in board.Blocks)
+        {
+            // It was left while the picture was looked for.
+            if (block is { Content: Picture wanted, Picture: null })
+            {
+                if (FindsPictures)
+                {
+                    _ = FindAsync(block.Id, wanted, _searching.Token);
+                }
+                else
+                {
+                    _board.GiveUpPicture(block.Id, wanted);
+                }
+            }
+        }
+    }
+
     /// <summary>Puts another board in the place of this one.</summary>
     private void Show(Blackboard board)
     {
+        if (board.State.Id != _board.State.Id)
+        {
+            _searching.Cancel();
+            _searching = new();
+        }
+
         _board.Changed -= OnBoardChanged;
         _board = board;
         board.Changed += OnBoardChanged;
@@ -662,6 +883,8 @@ public sealed partial class BoardStage : IBoardStage
             _writing.Remove(writing);
             writing.Done.TrySetResult();
         }
+
+        _toShow = null;
     }
 
     private void OnBoardChanged()
@@ -680,6 +903,7 @@ public sealed partial class BoardStage : IBoardStage
             _state = _board.State;
         }
 
+        Keeper?.Keep(_board.State);
         Wake();
         Tell();
     }
@@ -791,12 +1015,13 @@ public sealed partial class BoardStage : IBoardStage
                     return;
                 }
 
+                string? added = null;
                 InOne(() =>
                 {
                     var content = new Picture(Words.Screen, Words.Screen);
-                    var block = _board.Add(default, Writer.Student, content);
-                    _board.SetPicture(block.Id, content, new(png, (int)from.Monitor.Bounds.Width, (int)from.Monitor.Bounds.Height, "", null));
-                });
+                    added = _board.Add(default, Writer.Student, content).Id;
+                    _board.SetPicture(added, content, new(png, (int)from.Monitor.Bounds.Width, (int)from.Monitor.Bounds.Height, "", null));
+                }, () => _toShow = added);
             });
         }
         catch (Exception e) when (e is not OutOfMemoryException)

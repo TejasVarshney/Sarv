@@ -137,7 +137,7 @@ internal sealed partial class IslandFace : UserControl
         BesideQuestion.Children.Clear();
         foreach (var button in view.Buttons)
         {
-            var row = view.Kind == IslandKind.Open && button.Action is IslandAction.Board or IslandAction.Settings ? BesideQuestion : Beside;
+            var row = view.Kind == IslandKind.Open && button.Action is IslandAction.Board or IslandAction.Boards or IslandAction.Settings ? BesideQuestion : Beside;
             row.Children.Add(Make(button));
         }
 

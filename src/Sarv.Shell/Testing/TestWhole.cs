@@ -50,9 +50,10 @@ internal sealed class TestWhole
         var settings = new FakeSettings(new() { Age = AgeBand.Adult, Quick = new(ConnectionIds.ClaudeCode, model ?? "nobody is asked") });
         var primary = Monitors.All().Single(m => m.IsPrimary);
         var beside = Apart.Beside(primary);
+        var keeper = KeptBoards.In(folders, settings);
         var stage = new BoardStage(DispatcherQueue.GetForCurrentThread(), settings, TimeProvider.System)
         {
-            Words = new(Texts.Get(Text.BoardTitle), Texts.Get(Text.BoardClose), Texts.Get(Text.BoardScreen)),
+            Words = KeptBoards.Words, Keeper = keeper,
             AsksForFront = png is null,
             WindowMade = window =>
             {
@@ -67,8 +68,10 @@ internal sealed class TestWhole
         _app = new(made with
         {
             Tutor = _tutor, Speaker = new WatchedSpeaker(made.Speaker, _times), GetBoardReady = stage.GetReadyAsync,
+            ShowBoards = stage.OpenListAsync, KeepBoards = keeper.FlushAsync, ForgetBoards = keeper.ForgetAsync,
             Screen = png is null ? made.Screen : new OnePicture(File.ReadAllBytes(png), beside),
         }, folders, Log(folders), new RealDesktop());
+        keeper.Failed += _app.SayBoardIsNotKept;
         _app.Teacher.BoardOpened += (by, _) => _times.Note($"opened-{by}");
         Orders.Obey(DispatcherQueue.GetForCurrentThread(), Obey);
         Console.WriteLine("ready");
@@ -265,6 +268,11 @@ internal sealed class TestWhole
 
         public bool CanKeepScreen => _inner.CanKeepScreen;
 
+        public Func<Task>? EndsAnswer
+        {
+            set => _inner.EndsAnswer = value;
+        }
+
         public Task OpenAsync(MonitorInfo monitor, ScreenPicture? from, CancellationToken ct)
         {
             _times.Note("open");
@@ -285,6 +293,8 @@ internal sealed class TestWhole
         public void Undo() => _inner.Undo();
 
         public void StartNew() => _inner.StartNew();
+
+        public bool HideList() => _inner.HideList();
 
         public void Close() => _inner.Close();
 

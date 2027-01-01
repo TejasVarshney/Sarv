@@ -76,12 +76,17 @@ public partial class App : Application
 
         try
         {
+            var keeper = KeptBoards.In(folders, settings);
             var board = new BoardStage(thread, settings, TimeProvider.System)
             {
-                Words = new(Texts.Get(Text.BoardTitle), Texts.Get(Text.BoardClose), Texts.Get(Text.BoardScreen)), WindowMade = OutOfPictures.LetIn,
-                PictureFinder = new WikipediaPictures(),
+                Words = KeptBoards.Words, WindowMade = OutOfPictures.LetIn, PictureFinder = new WikipediaPictures(), Keeper = keeper,
             };
-            app = new(Parts.Real(folders, settings, board) with { GetBoardReady = board.GetReadyAsync }, folders, log, new RealDesktop());
+            var parts = Parts.Real(folders, settings, board) with
+            {
+                GetBoardReady = board.GetReadyAsync, ShowBoards = board.OpenListAsync, KeepBoards = keeper.FlushAsync, ForgetBoards = keeper.ForgetAsync,
+            };
+            app = new(parts, folders, log, new RealDesktop());
+            keeper.Failed += app.SayBoardIsNotKept;
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {

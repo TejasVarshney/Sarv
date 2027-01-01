@@ -1,3 +1,4 @@
+using System.Globalization;
 using Sarv.Core.Boards;
 using Sarv.Core.Geometry;
 using Sarv.Core.Script;
@@ -58,6 +59,69 @@ public class BlackboardTests
 
         Assert.False(_board.Undo());
         Assert.Equal(4, _changes);
+    }
+
+    [Fact]
+    public void The_title_follows_the_first_heading()
+    {
+        var board = New("");
+        board.Add(Answer, Writer.Teacher, Note("one"));
+        Assert.Equal("", board.State.Title);
+        var heading = board.Add(Answer, Writer.Teacher, Heading("Cells\nand their parts"));
+        board.Add(Answer, Writer.Teacher, Heading("The nucleus"));
+        Assert.Equal("Cells and their parts", board.State.Title);
+
+        board.Replace(heading.Id, Heading("कोशिका"));
+        Assert.Equal("कोशिका", board.State.Title);
+        board.Undo();
+        Assert.Equal("Cells and their parts", board.State.Title);
+        board.Remove(heading.Id);
+        Assert.Equal("The nucleus", board.State.Title);
+    }
+
+    [Fact]
+    public void Without_a_heading_the_first_question_is_the_title()
+    {
+        var board = New("");
+        board.AddTalk(new(false, "Hello."));
+        Assert.Equal("", board.State.Title);
+        board.AddTalk(new(true, "Why is the sky blue in the day, and why does it turn red when the sun goes down?"));
+        board.AddTalk(new(true, "And at night?"));
+        Assert.Equal("Why is the sky blue in the day, and why does it turn red…", board.State.Title);
+        board.Add(Answer, Writer.Teacher, Heading("The sky"));
+        Assert.Equal("The sky", board.State.Title);
+    }
+
+    [Fact]
+    public void A_title_without_spaces_is_shortened_too()
+    {
+        var board = New("");
+        board.AddTalk(new(true, string.Concat(Enumerable.Repeat("क्षि", 100))));
+        Assert.InRange(new StringInfo(board.State.Title).LengthInTextElements, 50, 61);
+        Assert.EndsWith("क्षि…", board.State.Title, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_title_that_was_given_stays_and_is_no_step()
+    {
+        var board = New("");
+        board.Add(Answer, Writer.Teacher, Heading("Cells"));
+        var changes = 0;
+        board.Changed += () => changes++;
+        Assert.True(board.Rename("  For the test on Friday "));
+        Assert.False(board.Rename("For the test on Friday"));
+        Assert.False(board.Rename("  "));
+        Assert.Equal(1, changes);
+        board.Add(Answer, Writer.Teacher, Heading("The nucleus"));
+        board.Undo();
+        board.Undo();
+        Assert.Empty(board.State.Blocks);
+        Assert.Equal("For the test on Friday", board.State.Title);
+        Assert.False(board.Undo());
+
+        // As from a file.
+        _board.Add(Answer, Writer.Teacher, Heading("Another"));
+        Assert.Equal("Cells", _board.State.Title);
     }
 
     [Fact]
@@ -267,6 +331,10 @@ public class BlackboardTests
     private BoardBlock Only => Assert.Single(_board.State.Blocks);
 
     private static BoardText Note(string text) => new(BoardTextKind.Note, text);
+
+    private static BoardText Heading(string text) => new(BoardTextKind.Heading, text);
+
+    private static Blackboard New(string title) => new(new(Guid.NewGuid(), title, DateTimeOffset.UnixEpoch, new(1512, 960), [], [], []));
 
     private BoardBlock Add(string note) => _board.Add(Answer, Writer.Teacher, Note(note));
 

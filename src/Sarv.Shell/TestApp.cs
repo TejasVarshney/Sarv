@@ -30,6 +30,9 @@ internal static class TestApp
             case "press-board":
                 app.Island.OnPressed(IslandAction.Board);
                 break;
+            case "press-boards":
+                app.Island.OnPressed(IslandAction.Boards);
+                break;
             case "paused":
                 return $"{app.Icon.IsPaused}";
             case "settings":

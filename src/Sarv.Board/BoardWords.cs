@@ -1,7 +1,39 @@
 namespace Sarv.Board;
 
 /// <summary>The texts of the board, in the student's language.</summary>
-/// <param name="Title">The name of the window in the task switcher.</param>
-/// <param name="Close">The name of the close button, for screen readers and as its hint.</param>
-/// <param name="Screen">What stands below a kept picture of the screen.</param>
-public sealed record BoardWords(string Title, string Close, string Screen);
+public sealed record BoardWords
+{
+    /// <summary>The name of the window in the task switcher.</summary>
+    public required string Title { get; init; }
+
+    /// <summary>The name of the close button, for screen readers and as its hint.</summary>
+    public required string Close { get; init; }
+
+    /// <summary>What stands below a picture of the screen.</summary>
+    public required string Screen { get; init; }
+
+    /// <summary>The button for the list of boards, and the list itself.</summary>
+    public required string Boards { get; init; }
+
+    public required string KeepScreen { get; init; }
+
+    /// <summary>In place of a title in the list.</summary>
+    public required string Drawing { get; init; }
+
+    public required string MoreBoards { get; init; }
+
+    /// <summary>In place of an empty list.</summary>
+    public required string NoBoards { get; init; }
+
+    public required string CannotOpen { get; init; }
+
+    public required string NotKept { get; init; }
+
+    public required string NotKeptDiskFull { get; init; }
+
+    /// <summary>The title of a board without any, which was made then.</summary>
+    public required Func<DateTimeOffset, string> Untitled { get; init; }
+
+    /// <summary>A day as the list says it.</summary>
+    public required Func<DateTimeOffset, string> Day { get; init; }
+}

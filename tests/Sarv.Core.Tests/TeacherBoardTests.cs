@@ -360,6 +360,46 @@ public class TeacherBoardTests
     }
 
     [Fact]
+    public async Task Escape_takes_the_list_of_boards_away_first()
+    {
+        await using var lesson = new Lesson();
+        await lesson.OpenBoardAsync();
+        lesson.Board.HasList = true;
+        lesson.Board.Length = TimeSpan.FromSeconds(30);
+        lesson.Tutor.Answers.Enqueue(new([Cells]));
+        lesson.Teacher.Ask(Deep);
+        await lesson.UntilAsync(() => lesson.Log.IndexOf("write") >= 0);
+
+        lesson.Key.Escape();
+        await lesson.UntilAsync(() => !lesson.Board.HasList);
+        await Lesson.SettleAsync();
+        Assert.NotEqual(TeacherState.Idle, lesson.Teacher.View.State);
+        lesson.Key.Escape();
+        await lesson.UntilAsync(() => lesson.Teacher.View.State == TeacherState.Idle);
+        Assert.True(lesson.Board.IsOpen);
+        lesson.Key.Escape();
+        await lesson.UntilAsync(() => !lesson.Board.IsOpen);
+    }
+
+    [Fact]
+    public async Task Before_another_board_comes_the_answer_is_over()
+    {
+        await using var lesson = new Lesson();
+        lesson.Board.Length = TimeSpan.FromSeconds(30);
+        lesson.Tutor.Answers.Enqueue(new([new Say("One."), Cells, Small]));
+        lesson.Teacher.Ask(Deep);
+        await lesson.UntilAsync(() => lesson.Log.IndexOf("write") >= 0);
+
+        await lesson.Board.EndsAnswer!().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        var (blocks, talk) = (lesson.Board.Sight.Blocks.Count, lesson.Board.Sight.Talk.Count);
+        Assert.Equal(TeacherState.Idle, lesson.Teacher.View.State);
+        lesson.Time.Advance(TimeSpan.FromSeconds(60));
+        await Lesson.SettleAsync();
+        Assert.Equal((blocks, talk), (lesson.Board.Sight.Blocks.Count, lesson.Board.Sight.Talk.Count));
+        Assert.True(lesson.Board.IsOpen);
+    }
+
+    [Fact]
     public async Task Escape_for_another_window_leaves_the_board_open()
     {
         await using var lesson = new Lesson();
@@ -652,8 +692,9 @@ public class TeacherBoardTests
         lesson.Teacher.Ask(Deep);
         await lesson.UntilAsync(() => lesson.Log.IndexOf("write") >= 0);
 
-        lesson.Teacher.LetGo();
-        await lesson.UntilAsync(() => !lesson.Board.IsOpen && lesson.Teacher.View.State == TeacherState.Idle);
+        // Whoever waits for it can delete everything then, and nothing comes after.
+        await lesson.Teacher.LetGoAsync().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Assert.Equal((false, TeacherState.Idle), (lesson.Board.IsOpen, lesson.Teacher.View.State));
         Assert.Equal((0, 0, false), (lesson.Board.Sight.Blocks.Count, lesson.Board.Sight.Talk.Count, lesson.Board.CanKeepScreen));
         lesson.Teacher.Retry();
         lesson.Teacher.GoDeeper();
@@ -663,8 +704,8 @@ public class TeacherBoardTests
         // Also when it was closed before.
         await lesson.OpenBoardAsync();
         lesson.Board.Close();
-        lesson.Teacher.LetGo();
-        await lesson.UntilAsync(() => lesson.Board.Sight is { Blocks.Count: 0, Talk.Count: 0 });
+        await lesson.Teacher.LetGoAsync().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Assert.Equal((0, 0), (lesson.Board.Sight.Blocks.Count, lesson.Board.Sight.Talk.Count));
         Assert.False(lesson.Board.IsOpen);
     }
 }

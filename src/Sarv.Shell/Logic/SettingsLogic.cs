@@ -1,4 +1,6 @@
 using System.Text.RegularExpressions;
+using Sarv.Core.Boards;
+using Sarv.Core.Scenes;
 using Sarv.Core.Settings;
 
 namespace Sarv.Shell.Logic;
@@ -18,6 +20,9 @@ internal sealed record SarvFolders(string Private, string Saved)
     public string SecretPrefix => AreReal ? "Sarv/" : $"Sarv check/{Private}/";
 
     public string Settings => Path.Combine(Private, "settings.json");
+
+    /// <summary>Where the boards save themselves. Nothing else of ours is there.</summary>
+    public string Boards => Path.Combine(Saved, "Boards");
 
     /// <summary>The files that turn speech into text.</summary>
     public string Models => Path.Combine(Private, "models");
@@ -52,13 +57,14 @@ internal sealed partial class SettingsLogic(ISettingsStore store, ISecretStore s
     public string WhatIsSent => Texts.Get(Text.WhatIsSent, Chosen?.Name ?? Texts.Get(Text.YourAi))
         + (Settings.Quick.ConnectionId == ConnectionIds.ClaudeCode ? " " + Texts.Get(Text.ClaudeCodeAdds) : "");
 
+    /// <summary>With the boards, which go with them.</summary>
     public int SavedDrawings
     {
         get
         {
             try
             {
-                return SavedFiles().Count(f => Path.GetExtension(f) == ".sarv");
+                return SavedFiles().Count(f => Path.GetExtension(f) == SavedDrawingFile.Extension) + BoardFiles().Count;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
@@ -125,7 +131,7 @@ internal sealed partial class SettingsLogic(ISettingsStore store, ISecretStore s
     public string? RemoveKey() => KeyName is { } name ? WithKeys(() => secrets.Delete(name), Text.KeyNotRemoved) : null;
 
     /// <summary>Removes what Sarv has stored on this PC. After that it starts as on the first day.</summary>
-    /// <param name="savedDrawingsToo">Only drawings Sarv saved; anything else in that folder stays.</param>
+    /// <param name="savedDrawingsToo">Only drawings and boards that Sarv saved; anything else in those folders stays.</param>
     /// <returns>What is still there: files another program holds, or the key.</returns>
     public IReadOnlyList<string> DeleteEverything(bool savedDrawingsToo)
     {
@@ -143,7 +149,8 @@ internal sealed partial class SettingsLogic(ISettingsStore store, ISecretStore s
         }
 
         foreach (var file in Listed(folders.Private, () => FilesIn(folders.Private))
-            .Concat(Listed(folders.Saved, UnfinishedFiles)).Concat(savedDrawingsToo ? Listed(folders.Saved, SavedFiles) : []))
+            .Concat(Listed(folders.Saved, UnfinishedFiles)).Concat(Listed(folders.Boards, UnfinishedBoards))
+            .Concat(savedDrawingsToo ? Listed(folders.Saved, SavedFiles).Concat(Listed(folders.Boards, BoardFiles)) : []))
         {
             try
             {
@@ -181,6 +188,19 @@ internal sealed partial class SettingsLogic(ISettingsStore store, ISecretStore s
             }
         }
 
+        if (savedDrawingsToo && Directory.Exists(folders.Boards))
+        {
+            try
+            {
+                // Only when nothing is left in it.
+                Directory.Delete(folders.Boards);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // The student keeps something there, or what is held is in the list already.
+            }
+        }
+
         return [.. left.Distinct()];
     }
 
@@ -210,6 +230,12 @@ internal sealed partial class SettingsLogic(ISettingsStore store, ISecretStore s
         ? [.. Directory.GetFiles(folders.Saved, "*.part").Where(f => Unfinished().IsMatch(Path.GetFileName(f)))]
         : [];
 
+    private List<string> UnfinishedBoards() => BoardsFolder("*" + BoardFile.Extension + ".part");
+
+    private List<string> BoardFiles() => BoardsFolder("*" + BoardFile.Extension);
+
+    private List<string> BoardsFolder(string names) => Directory.Exists(folders.Boards) ? [.. Directory.GetFiles(folders.Boards, names)] : [];
+
     /// <summary>As <see cref="Saving"/> names them.</summary>
     [GeneratedRegex(@"^\d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d( \(\d+\))?(-\d+)?\.(png|sarv)\.part$")]
     private static partial Regex Unfinished();
@@ -222,7 +248,7 @@ internal sealed partial class SettingsLogic(ISettingsStore store, ISecretStore s
             return [];
         }
 
-        var drawings = Directory.GetFiles(folders.Saved, "*.sarv");
+        var drawings = Directory.GetFiles(folders.Saved, "*" + SavedDrawingFile.Extension);
         var names = drawings.Select(d => Path.GetFileNameWithoutExtension(d)!).ToArray();
         var pictures = Directory.GetFiles(folders.Saved, "*.png").Where(p => names.Any(n => IsPictureOf(Path.GetFileNameWithoutExtension(p), n)));
         return [.. drawings, .. pictures];

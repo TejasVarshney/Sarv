@@ -18,7 +18,7 @@ public partial class App
                 _running.Add(new TestIsland(new(Monitors.All().Single(m => m.IsPrimary))));
                 break;
             case ["--test-board", ..]:
-                _running.Add(new TestBoard(words.Contains("--apart")));
+                _running.Add(new TestBoard(words.Contains("--apart"), words.SkipWhile(w => w != "--folder").ElementAtOrDefault(1)));
                 break;
             case ["--test-whole", var folder, var png, .. var model]:
                 _running.Add(new TestWhole(folder, png == "-" ? null : png, model.FirstOrDefault()));

@@ -100,6 +100,9 @@ internal sealed class IslandPresenter : IDisposable
 
     public IslandView? View => _face?.View;
 
+    /// <summary>The student is at it, so a message would not be seen.</summary>
+    public bool IsTyping => _control.IsTyping;
+
     /// <summary>Shows a message for a few seconds. Null takes it away.</summary>
     public void Say(IslandNotice? notice)
     {

@@ -47,8 +47,8 @@ public class IslandLogicTests
     [Fact]
     public void Open_it_leads_to_the_board()
     {
-        Assert.Equal([IslandAction.Board, IslandAction.Settings], Buttons(Show(Idle, open: true)));
-        Assert.Equal("Board", Show(Idle, open: true).Buttons[0].Label);
+        Assert.Equal([IslandAction.Board, IslandAction.Boards, IslandAction.Settings], Buttons(Show(Idle, open: true)));
+        Assert.Equal(["Board", "Boards", "Settings"], Show(Idle, open: true).Buttons.Select(b => b.Label));
     }
 
     /// <summary>Hide and Save are for the drawings on the screen, which nobody sees now.</summary>
@@ -70,7 +70,7 @@ public class IslandLogicTests
         Assert.Equal("Go deeper", alone.Buttons[0].Label);
         Assert.Equal(
             [IslandAction.Clear, IslandAction.Undo, IslandAction.Hide, IslandAction.Save, IslandAction.GoDeeper], Buttons(Show(offer, hasDrawings: true)));
-        Assert.Equal([IslandAction.GoDeeper, IslandAction.Board, IslandAction.Settings], Buttons(Show(offer, open: true)));
+        Assert.Equal([IslandAction.GoDeeper, IslandAction.Board, IslandAction.Boards, IslandAction.Settings], Buttons(Show(offer, open: true)));
     }
 
     [Fact]
@@ -153,13 +153,13 @@ public class IslandLogicTests
     {
         var view = Show(Idle, open: true);
         Assert.Equal((IslandKind.Open, true), (view.Kind, view.HasTextBox));
-        Assert.Equal([IslandAction.Board, IslandAction.Settings], Buttons(view));
+        Assert.Equal([IslandAction.Board, IslandAction.Boards, IslandAction.Settings], Buttons(view));
     }
 
     [Fact]
     public void Open_keeps_the_drawings_buttons_within_reach() =>
         Assert.Equal(
-            [IslandAction.Clear, IslandAction.Undo, IslandAction.Hide, IslandAction.Save, IslandAction.Board, IslandAction.Settings],
+            [IslandAction.Clear, IslandAction.Undo, IslandAction.Hide, IslandAction.Save, IslandAction.Board, IslandAction.Boards, IslandAction.Settings],
             Buttons(Show(Idle, hasDrawings: true, open: true)));
 
     [Theory]

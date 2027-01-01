@@ -50,3 +50,9 @@ CreateToolhelp32Snapshot
 Process32FirstW
 Process32NextW
 IsWindowVisible
+CUIAutomation8
+IUIAutomation2
+IUIAutomationElementArray
+IUIAutomationInvokePattern
+UIA_PROPERTY_ID
+UIA_PATTERN_ID

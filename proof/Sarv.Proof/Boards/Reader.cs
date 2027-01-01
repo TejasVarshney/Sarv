@@ -1,0 +1,43 @@
+using Windows.Win32;
+using Windows.Win32.Foundation;
+using Windows.Win32.UI.Accessibility;
+
+namespace Sarv.Proof.Boards;
+
+/// <summary>
+/// Reads one of our own windows, and presses what is in it, as a screen reader does: through UI Automation. The mouse, the
+/// keyboard and the window in front stay as they are.
+/// </summary>
+internal sealed class Reader(nint window)
+{
+    private readonly IUIAutomation2 _windows = (IUIAutomation2)new CUIAutomation8();
+
+    /// <summary>What all things with this beginning of a name are called, in their order.</summary>
+    public IReadOnlyList<string> Names(string beginning = "") => [.. All().Select(e => e.Name).Where(n => n.StartsWith(beginning, StringComparison.Ordinal) && n.Length > 0)];
+
+    /// <returns>False when nothing of this name can be pressed.</returns>
+    public bool Press(string beginning)
+    {
+        foreach (var (element, name) in All())
+        {
+            if (name.StartsWith(beginning, StringComparison.Ordinal)
+                && element.GetCurrentPattern(UIA_PATTERN_ID.UIA_InvokePatternId) is IUIAutomationInvokePattern button)
+            {
+                button.Invoke();
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private IEnumerable<(IUIAutomationElement Element, string Name)> All()
+    {
+        var found = _windows.ElementFromHandle((HWND)window).FindAll(TreeScope.TreeScope_Descendants, _windows.CreateTrueCondition());
+        for (var i = 0; i < found.Length; i++)
+        {
+            var element = found.GetElement(i);
+            yield return (element, element.CurrentName.ToString());
+        }
+    }
+}

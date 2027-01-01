@@ -25,6 +25,8 @@ internal sealed class TestBoard
     private readonly PicturesOnOrder _pictures = new();
     private readonly List<double> _gaps = [];
     private readonly bool _isApart;
+    private readonly string? _folder;
+    private readonly BoardKeeper? _keeper;
     private Apart? _apart;
     private Guid _answer = Guid.NewGuid();
     private Task _going = Task.CompletedTask;
@@ -33,12 +35,15 @@ internal sealed class TestBoard
     private int _painted;
 
     /// <param name="isApart">Whether the board is to open where nobody can see it.</param>
-    public TestBoard(bool isApart)
+    /// <param name="folder">For its boards. Null when none are to be kept.</param>
+    public TestBoard(bool isApart, string? folder)
     {
-        _isApart = isApart;
+        (_isApart, _folder) = (isApart, folder);
+        _keeper = folder is null ? null : KeptBoards.In(new(Path.Combine(folder, "private"), Path.Combine(folder, "saved")), _settings);
         _stage = new(_keep.DispatcherQueue, _settings, TimeProvider.System)
         {
-            Words = new(Texts.Get(Text.BoardTitle), Texts.Get(Text.BoardClose), Texts.Get(Text.BoardScreen)),
+            Words = KeptBoards.Words,
+            Keeper = _keeper,
             AsksForFront = !isApart,
             PictureFinder = _pictures,
         };
@@ -72,15 +77,26 @@ internal sealed class TestBoard
                 _going = _stage.GetReadyAsync();
                 break;
             case "open":
-                var monitor = Monitors.All().Single(m => m.IsPrimary);
-                if (_isApart)
-                {
-                    monitor = Apart.Beside(monitor);
-                    _apart ??= new(Texts.Get(Text.BoardTitle), monitor);
-                }
-
+                var monitor = Place();
                 _going = _stage.OpenAsync(monitor, rest.Length > 0 ? Seen(monitor, rest) : null, default);
                 break;
+            case "open-list":
+                _going = _stage.OpenListAsync(Place(), default);
+                break;
+            case "hide-list":
+                _stage.HideList();
+                break;
+            case "choose":
+                // By its title, as a click on it does.
+                _going = _stage.ChooseAsync(_keeper!.List().First(b => b.Title == rest));
+                break;
+            case "new":
+                _stage.StartNew();
+                break;
+            case "list-costs":
+                return Cost(() => _keeper!.List(51));
+            case "write-costs":
+                return WriteCosts();
             case "write":
                 _going = WriteAfter(_going, Read(rest));
                 break;
@@ -152,6 +168,8 @@ internal sealed class TestBoard
                     return Stopwatch.GetElapsedTime(from).TotalMilliseconds;
                 }).Order().ToList();
                 return string.Create(CultureInfo.InvariantCulture, $"{costs[100]:F3} {costs[^1]:F3}");
+            case "title":
+                return _stage.Sight.Title;
             case "blocks":
                 return $"{_stage.Sight.Blocks.Count}";
             case "close":
@@ -162,6 +180,55 @@ internal sealed class TestBoard
         }
 
         return "done";
+    }
+
+    private MonitorInfo Place()
+    {
+        var monitor = Monitors.All().Single(m => m.IsPrimary);
+        if (_isApart)
+        {
+            monitor = Apart.Beside(monitor);
+            _apart ??= new(Texts.Get(Text.BoardTitle), monitor);
+        }
+
+        return monitor;
+    }
+
+    /// <summary>The middle one of nine times and the longest, in ms.</summary>
+    private static string Cost(Action action)
+    {
+        var costs = Enumerable.Range(0, 9).Select(_ =>
+        {
+            var from = Stopwatch.GetTimestamp();
+            action();
+            return Stopwatch.GetElapsedTime(from).TotalMilliseconds;
+        }).Order().ToList();
+        return string.Create(CultureInfo.InvariantCulture, $"{costs[4]:F0} {costs[^1]:F0}");
+    }
+
+    /// <summary>The blocks of now and five pictures of 3 MB, which is a large screen. They go to a folder of their own.</summary>
+    private string WriteCosts()
+    {
+        var folder = Path.Combine(_folder!, "costs");
+        var keeper = new BoardKeeper(folder, TimeProvider.System) { Words = KeptBoards.Words };
+        var blocks = _stage.Current.State.Blocks.Where(b => b.Content is not Picture).Take(55).ToList();
+        for (var i = 0; i < 5; i++)
+        {
+            var png = new byte[3_000_000];
+            new Random(i).NextBytes(png);
+            blocks.Add(new($"b{1000 + i}", default, Writer.Student, new Picture("x", "x")) { Picture = new(png, 2560, 1600, "", null) });
+        }
+
+        var board = new Blackboard(_stage.Current.State with { Id = Guid.NewGuid(), Blocks = blocks });
+        var costs = Cost(() =>
+        {
+            board.AddTalk(new(true, "Another change"));
+            keeper.Keep(board.State);
+            keeper.FlushAsync().Wait();
+        });
+        var size = new FileInfo(keeper.PathOf(board.State.Id)!).Length / 1e6;
+        Directory.Delete(folder, recursive: true);
+        return string.Create(CultureInfo.InvariantCulture, $"{costs} {blocks.Count} {size:F1}");
     }
 
     private async Task WriteAfter(Task before, ScriptCommand command)

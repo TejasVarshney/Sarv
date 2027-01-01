@@ -6,9 +6,14 @@ using Sarv.Core.Script;
 
 namespace Sarv.Core.Boards;
 
+/// <summary>What a list needs to know of a board.</summary>
+public sealed record BoardHead(Guid Id, string Title, DateTimeOffset Made);
+
 /// <summary>Reads and writes .sarvboard files: a zip with board.json and one PNG per picture.</summary>
 public static class BoardFile
 {
+    public const string Extension = ".sarvboard";
+
     private const int Version = 1;
     private const string Description = "board.json";
 
@@ -72,12 +77,7 @@ public static class BoardFile
             using var zip = new ZipArchive(from, ZipArchiveMode.Read, leaveOpen: true);
             using var description = JsonDocument.Parse(SavedDrawingFile.Bytes(zip, Description));
             var root = description.RootElement;
-            var version = root.GetProperty("version").GetInt32();
-            if (version != Version)
-            {
-                throw new NotSupportedException($"This board was saved in format {version}; this app reads format {Version}.");
-            }
-
+            CheckVersion(root);
             var blocks = root.GetProperty("blocks").EnumerateArray().Select(b => ReadBlock(zip, b, leftOut)).OfType<BoardBlock>().ToList();
             if (ReadPoint(root.GetProperty("page")) is not { X: > 0, Y: > 0 } page || blocks.DistinctBy(b => b.Id).Count() != blocks.Count)
             {
@@ -92,6 +92,34 @@ public static class BoardFile
         catch (Exception e) when (e is JsonException or KeyNotFoundException or FormatException or InvalidOperationException)
         {
             throw new InvalidDataException("This saved board is damaged.", e);
+        }
+    }
+
+    /// <summary>Only the beginning, so that a long list of boards is there at once.</summary>
+    /// <exception cref="NotSupportedException">The file was made by another version.</exception>
+    /// <exception cref="InvalidDataException">The file is damaged, or not one of ours.</exception>
+    public static BoardHead ReadHead(Stream from)
+    {
+        try
+        {
+            using var zip = new ZipArchive(from, ZipArchiveMode.Read, leaveOpen: true);
+            using var head = SavedFileHead.Read(zip, Description, "page");
+            var root = head.RootElement;
+            CheckVersion(root);
+            return new(root.GetProperty("id").GetGuid(), Text(root, "title"), root.GetProperty("made").GetDateTimeOffset());
+        }
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or FormatException or InvalidOperationException)
+        {
+            throw new InvalidDataException("This saved board is damaged.", e);
+        }
+    }
+
+    private static void CheckVersion(JsonElement root)
+    {
+        var version = root.GetProperty("version").GetInt32();
+        if (version != Version)
+        {
+            throw new NotSupportedException($"This board was saved in format {version}; this app reads format {Version}.");
         }
     }
 

@@ -18,6 +18,9 @@ internal enum LogNote
 
     /// <summary>It opens quickly from now on.</summary>
     BoardIsReady,
+
+    /// <summary>With the list of boards, from the island.</summary>
+    BoardsOpened,
     BoardClosed,
     Quit,
 }

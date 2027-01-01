@@ -34,6 +34,15 @@ internal sealed record Parts(
     /// <summary>Does ahead of time what makes the blackboard slow to open the first time.</summary>
     public Func<Task> GetBoardReady { get; init; } = () => Task.CompletedTask;
 
+    /// <summary>Opens the blackboard with the list of boards on it.</summary>
+    public Func<MonitorInfo, CancellationToken, Task> ShowBoards { get; init; } = (_, _) => Task.CompletedTask;
+
+    /// <summary>Writes at once what of the boards is not on the disk yet.</summary>
+    public Func<Task> KeepBoards { get; init; } = () => Task.CompletedTask;
+
+    /// <summary>From its end on, nothing is written of the boards of until now.</summary>
+    public Func<Task> ForgetBoards { get; init; } = () => Task.CompletedTask;
+
     /// <summary>
     /// The parts that students get. The key is paused at first, so that nothing starts before the island is there. No agent
     /// is started and no speech model loaded before the first question.

@@ -43,7 +43,7 @@ public sealed class ManualTime : TimeProvider
                 }
 
                 _now = next.Due > _now ? next.Due : _now;
-                next.Due = next.Period > TimeSpan.Zero ? next.Due + next.Period : DateTimeOffset.MaxValue;
+                next.GoOn();
             }
 
             next.Run();
@@ -70,6 +70,9 @@ public sealed class ManualTime : TimeProvider
 
         public void Run() => run();
 
+        /// <summary>To its next time, if there is one. Call it with the gate.</summary>
+        public void GoOn() => Due = Period > TimeSpan.Zero ? Due + Period : DateTimeOffset.MaxValue;
+
         public bool Change(TimeSpan dueTime, TimeSpan period)
         {
             lock (time._gate)
@@ -78,7 +81,28 @@ public sealed class ManualTime : TimeProvider
                 Period = period;
             }
 
+            if (dueTime == TimeSpan.Zero)
+            {
+                // As on a real clock. The time may have moved just before, and perhaps nobody moves it again.
+                ThreadPool.QueueUserWorkItem(_ => RunIfDue());
+            }
+
             return true;
+        }
+
+        private void RunIfDue()
+        {
+            lock (time._gate)
+            {
+                if (Due > time._now)
+                {
+                    return;
+                }
+
+                GoOn();
+            }
+
+            Run();
         }
 
         public void Dispose()

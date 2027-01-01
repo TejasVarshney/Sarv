@@ -19,8 +19,8 @@ internal sealed class Pages(SettingsLogic settings, Parts parts)
     /// <summary>Gets what went wrong with a change, or null when it went well.</summary>
     public Action<string?> Tell { get; set; } = _ => { };
 
-    /// <summary>Ends what still uses or remembers things, before everything is deleted.</summary>
-    public Func<Task> LetGo { get; set; } = () => Task.CompletedTask;
+    /// <summary>Ends what still uses or remembers things, before everything is deleted: with true, also the saved drawings and boards.</summary>
+    public Func<bool, Task> LetGo { get; set; } = _ => Task.CompletedTask;
 
     /// <summary>The student deleted everything Sarv had stored. False when something could not be deleted.</summary>
     public event Action<bool>? Emptied;
@@ -152,7 +152,7 @@ internal sealed class Pages(SettingsLogic settings, Parts parts)
     /// <summary>What follows when the student said yes.</summary>
     public async Task DeleteAsync(bool drawingsToo)
     {
-        await LetGo();
+        await LetGo(drawingsToo);
         var left = settings.DeleteEverything(drawingsToo);
         Emptied?.Invoke(left.Count == 0);
         if (left.Count > 0)

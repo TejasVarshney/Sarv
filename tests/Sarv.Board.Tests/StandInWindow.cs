@@ -18,7 +18,19 @@ internal sealed class StandInWindow : IBoardWindow, IBoardSurface
 
     public event Action? CloseAsked;
 
+    public event Action? ListAsked;
+
+    public event Action? MoreAsked;
+
+    public event Action<KeptBoard>? Chosen;
+
+    public event Action? KeepScreenAsked;
+
     public event Action? Lost;
+
+    public bool CanKeepScreen { get; set; }
+
+    public BoardList? List { get; set; }
 
     public MonitorInfo Monitor { get; private set; } = new("none", default, 1, true);
 
@@ -142,6 +154,14 @@ internal sealed class StandInWindow : IBoardWindow, IBoardSurface
     public void Reset() => Resets++;
 
     public void AskToClose() => CloseAsked?.Invoke();
+
+    public void AskForList() => ListAsked?.Invoke();
+
+    public void AskForMore() => MoreAsked?.Invoke();
+
+    public void Choose(KeptBoard board) => Chosen?.Invoke(board);
+
+    public void AskToKeepScreen() => KeepScreenAsked?.Invoke();
 
     public void Lose() => Lost?.Invoke();
 

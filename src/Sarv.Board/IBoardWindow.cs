@@ -13,6 +13,17 @@ internal interface IBoardWindow : IDisposable
     /// <summary>The student wants to leave the board.</summary>
     event Action? CloseAsked;
 
+    /// <summary>The student pressed the button for the list of boards: it is to come, or to go again.</summary>
+    event Action? ListAsked;
+
+    /// <summary>The list is to have more boards.</summary>
+    event Action? MoreAsked;
+
+    /// <summary>This one of the list is to be opened.</summary>
+    event Action<KeptBoard>? Chosen;
+
+    event Action? KeepScreenAsked;
+
     nint Handle { get; }
 
     MonitorInfo Monitor { get; }
@@ -30,6 +41,12 @@ internal interface IBoardWindow : IDisposable
     /// <summary>Set it before the window is shown. When false, it never takes the front or the keyboard.</summary>
     bool AsksForFront { set; }
 
+    /// <summary>Whether there is something to keep, and so a button for it.</summary>
+    bool CanKeepScreen { set; }
+
+    /// <summary>What the list over the board has. Null takes it away.</summary>
+    BoardList? List { set; }
+
     /// <summary>Does what is slow the first time. Nothing of it can be seen.</summary>
     Task GetReadyAsync(MonitorInfo monitor);
 
@@ -45,6 +62,11 @@ internal interface IBoardWindow : IDisposable
     /// <summary>Takes it from the screen, and gives the front back to the window that had it.</summary>
     void Hide();
 }
+
+/// <param name="Boards">The newest first.</param>
+/// <param name="Current">The file of the board that is open, if it has one.</param>
+/// <param name="Problem">Why the one that was chosen last did not open.</param>
+internal sealed record BoardList(IReadOnlyList<KeptBoard> Boards, bool HasMore, string? Current, string? Problem);
 
 /// <summary>What is drawn in the window. Only one thread uses it, but not the one of the windows.</summary>
 internal interface IBoardSurface : IDisposable

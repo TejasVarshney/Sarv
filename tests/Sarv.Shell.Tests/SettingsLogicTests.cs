@@ -190,6 +190,45 @@ public sealed class SettingsLogicTests : IDisposable
         Assert.True(File.Exists(Path.Combine(Saved, "homework.docx")));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Boards_go_with_the_saved_drawings(bool drawingsToo)
+    {
+        var boards = Directory.CreateDirectory(Path.Combine(Saved, "Boards")).FullName;
+        File.WriteAllText(Path.Combine(Saved, "today.sarv"), "x");
+        File.WriteAllText(Path.Combine(boards, "Cells.sarvboard"), "x");
+        File.WriteAllText(Path.Combine(boards, "कोशिका (2).sarvboard"), "x");
+        File.WriteAllText(Path.Combine(boards, "Atoms.sarvboard.part"), "never finished");
+        Assert.Equal(3, Logic().SavedDrawings);
+        Assert.Empty(Logic().DeleteEverything(drawingsToo));
+
+        // With nothing left in it, the folder goes too.
+        Assert.Equal(!drawingsToo, Directory.Exists(boards));
+        Assert.Equal(!drawingsToo, File.Exists(Path.Combine(boards, "Cells.sarvboard")));
+        Assert.Equal(!drawingsToo, File.Exists(Path.Combine(boards, "कोशिका (2).sarvboard")));
+        Assert.False(File.Exists(Path.Combine(boards, "Atoms.sarvboard.part")));
+        Assert.Equal(drawingsToo ? 0 : 3, Logic().SavedDrawings);
+    }
+
+    [Fact]
+    public void What_the_student_put_beside_the_boards_stays()
+    {
+        var boards = Directory.CreateDirectory(Path.Combine(Saved, "Boards")).FullName;
+        File.WriteAllText(Path.Combine(boards, "Cells.sarvboard"), "x");
+        File.WriteAllText(Path.Combine(boards, "homework.docx"), "the student's own");
+        Assert.Empty(Logic().DeleteEverything(savedDrawingsToo: true));
+        Assert.Equal([Path.Combine(boards, "homework.docx")], Directory.GetFiles(boards));
+    }
+
+    [Fact]
+    public void A_board_that_another_program_holds_is_said()
+    {
+        var board = Path.Combine(Directory.CreateDirectory(Path.Combine(Saved, "Boards")).FullName, "Cells.sarvboard");
+        using var hold = new FileStream(board, FileMode.Create, FileAccess.Write, FileShare.None);
+        Assert.Equal([board], Logic().DeleteEverything(savedDrawingsToo: true));
+    }
+
     /// <summary>A PC that goes off while a drawing is being saved leaves these, with a picture of the screen in them.</summary>
     [Theory]
     [InlineData("2027-01-01 10.20.30.png.part", false)]

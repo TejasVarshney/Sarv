@@ -93,6 +93,26 @@ public class BoardFileTests
         Assert.Equal(new(1, 2), Assert.Single(Assert.Single(board.Strokes).Points));
     }
 
+    [Fact]
+    public void For_a_list_only_the_beginning_is_read()
+    {
+        var board = Sample();
+        var large = new PictureData(new byte[5_000_000], 900, 600, "", null);
+        using var file = new Counting(Written(board with { Blocks = [.. board.Blocks.Select(b => b.Content is Picture ? b with { Picture = large } : b)] }).ToArray());
+        Assert.Equal(new(board.Id, "कोशिका", board.Made), BoardFile.ReadHead(file));
+        Assert.InRange(file.BytesRead, 1, 100_000);
+    }
+
+    [Fact]
+    public void The_beginning_says_when_the_file_is_damaged()
+    {
+        var whole = Written(Sample()).ToArray();
+        Assert.Throws<InvalidDataException>(() => BoardFile.ReadHead(new MemoryStream(whole[..(whole.Length / 2)])));
+        Assert.Throws<NotSupportedException>(() => BoardFile.ReadHead(Zip("""{"version":99,"page":[1,1]}""")));
+        Assert.All(["", "not json", "[]", """{"version":1}""", """{"version":1,"page":[1,1]}"""],
+            d => Assert.Throws<InvalidDataException>(() => BoardFile.ReadHead(Zip(d))));
+    }
+
     private static string Description(string page, string blocks, string strokes) =>
         $$"""{"version":1,"id":"{{Answer}}","title":"","made":"2027-01-02T03:04:05Z","page":{{page}},"blocks":[{{blocks}}],"strokes":[{{strokes}}],"talk":[]}""";
 
@@ -124,6 +144,21 @@ public class BoardFileTests
         BoardFile.Write(file, board);
         file.Position = 0;
         return file;
+    }
+
+    private sealed class Counting(byte[] bytes) : MemoryStream(bytes)
+    {
+        public long BytesRead { get; private set; }
+
+        public override int Read(Span<byte> buffer) => Count(base.Read(buffer));
+
+        public override int Read(byte[] buffer, int offset, int count) => Count(base.Read(buffer, offset, count));
+
+        private int Count(int read)
+        {
+            BytesRead += read;
+            return read;
+        }
     }
 
     private static MemoryStream Zip(string description)

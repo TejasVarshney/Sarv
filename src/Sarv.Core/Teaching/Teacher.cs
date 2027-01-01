@@ -63,6 +63,7 @@ public sealed class Teacher : IAsyncDisposable
         parts.Key.Happened += OnKey;
         parts.Key.EscapePressed += OnEscape;
         parts.Key.KeepsEscape = () => parts.Board.OwnsEscape;
+        parts.Board.EndsAnswer = () => PostAsync(EndTurn);
         parts.Board.Changed += OnBoard;
         _loop = Task.Run(async () =>
         {
@@ -137,8 +138,8 @@ public sealed class Teacher : IAsyncDisposable
     /// <summary>Removes the newest answer, which is the one still coming if there is one. On the board it is the last step.</summary>
     public void Undo() => Post(UndoNow);
 
-    /// <summary>Ends and forgets everything, on the screen and on the board, so that nothing of it is sent again.</summary>
-    public void LetGo() => Post(() =>
+    /// <summary>Ends and forgets everything, on the screen and on the board, so that nothing of it is sent again. Ends when that is done.</summary>
+    public Task LetGoAsync() => PostAsync(() =>
     {
         EndTurn();
         (_lastQuestion, _again, _heardLast) = (null, null, []);
@@ -152,6 +153,7 @@ public sealed class Teacher : IAsyncDisposable
         _parts.Key.Happened -= OnKey;
         _parts.Key.EscapePressed -= OnEscape;
         _parts.Key.KeepsEscape = null;
+        _parts.Board.EndsAnswer = null;
         _parts.Board.Changed -= OnBoard;
         Post(EndTurn);
         _inbox.Writer.TryComplete();
@@ -167,6 +169,17 @@ public sealed class Teacher : IAsyncDisposable
     }
 
     private void Post(Action action) => _inbox.Writer.TryWrite(() => Guarded(action));
+
+    /// <summary>Ends when it is done, or at once when the teacher is gone.</summary>
+    private Task PostAsync(Action action)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        return _inbox.Writer.TryWrite(() =>
+        {
+            Guarded(action);
+            done.SetResult();
+        }) ? done.Task : Task.CompletedTask;
+    }
 
     /// <summary>For things a turn found out: they count only while it is the current one.</summary>
     private void Post(Turn turn, Action action) => Post(() =>
@@ -229,6 +242,12 @@ public sealed class Teacher : IAsyncDisposable
     /// </param>
     private void OnEscape(bool isForBoard) => Post(() =>
     {
+        if (isForBoard && _parts.Board.HideList())
+        {
+            // It lies over everything else on the board, so it is what the student means.
+            return;
+        }
+
         if (_turn is not null)
         {
             EndTurn();

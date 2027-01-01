@@ -47,13 +47,18 @@ public sealed record BoardState(
 /// </summary>
 public sealed class Blackboard(BoardState state)
 {
+    private const int LongestTitle = 60;
+
+    /// <summary>The title that the student or a file gave. Null while it follows what is on the board.</summary>
+    private string? _given = state.Title.Length > 0 ? state.Title : null;
+
     // The states before each step of the student or the AI, newest last.
     private readonly List<BoardState> _before = [];
     private int _lastId = state.Blocks.Select(b => Number(b.Id)).DefaultIfEmpty().Max();
 
     public event Action? Changed;
 
-    public BoardState State { get; private set; } = state;
+    public BoardState State { get; private set; } = Titled(state, state.Title.Length > 0 ? state.Title : null);
 
     /// <summary>Whether this command is something to put on a board.</summary>
     public static bool IsBlock(ScriptCommand content) =>
@@ -120,6 +125,24 @@ public sealed class Blackboard(BoardState state)
         }
     }
 
+    /// <summary>
+    /// Gives the board a title of its own. Until then it has that of the first heading, or the first question. This is no
+    /// step for <see cref="Undo"/>.
+    /// </summary>
+    /// <returns>False when this is no title, or the same.</returns>
+    public bool Rename(string title)
+    {
+        var given = Shortened(title);
+        if (given.Length == 0 || given == _given)
+        {
+            return false;
+        }
+
+        _given = given;
+        Show(State);
+        return true;
+    }
+
     /// <summary>Talk is not a step for <see cref="Undo"/>: it was said, whatever becomes of the board.</summary>
     public void AddTalk(TalkLine line) => Show(State with { Talk = [.. State.Talk, line] });
 
@@ -140,6 +163,29 @@ public sealed class Blackboard(BoardState state)
     /// <summary>The 3 of "b3", or 0 for any other text.</summary>
     internal static int Number(string id) =>
         id.StartsWith('b') && int.TryParse(id.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out var n) && id == $"b{n}" ? n : 0;
+
+    private static BoardState Titled(BoardState board, string? given)
+    {
+        var title = given ?? Shortened(
+            board.Blocks.Select(b => b.Content).OfType<BoardText>().FirstOrDefault(t => t.Kind == BoardTextKind.Heading)?.Text
+            ?? board.Talk.FirstOrDefault(t => t.IsStudent)?.Text ?? "");
+        return title == board.Title ? board : board with { Title = title };
+    }
+
+    /// <summary>In one line, and with whole words if it has any. Hindi letters of several signs stay whole.</summary>
+    private static string Shortened(string text)
+    {
+        var line = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var letters = new StringInfo(line);
+        if (letters.LengthInTextElements <= LongestTitle)
+        {
+            return line;
+        }
+
+        var start = letters.SubstringByTextElements(0, LongestTitle);
+        var end = start.LastIndexOf(' ');
+        return (end > 0 ? start[..end] : start) + "…";
+    }
 
     private static string? SearchOf(ScriptCommand content) => (content as Picture)?.Search;
 
@@ -198,7 +244,7 @@ public sealed class Blackboard(BoardState state)
 
     private void Show(BoardState next)
     {
-        State = next;
+        State = Titled(next, _given);
         Changed?.Invoke();
     }
 }

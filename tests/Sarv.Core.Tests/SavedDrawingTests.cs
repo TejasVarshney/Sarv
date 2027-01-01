@@ -117,6 +117,15 @@ public class SavedDrawingTests
     public void A_damaged_description_is_refused(string description) =>
         Assert.Throws<InvalidDataException>(() => SavedDrawingFile.Read(Zip(description)));
 
+    [Fact]
+    public void The_day_is_known_without_the_pictures()
+    {
+        // The pictures that the description names are not there, and nobody misses them.
+        Assert.Equal(At, SavedDrawingFile.ReadSavedAt(Zip($$"""{"version":1,"saved":"{{At:O}}","pages":[{"picture":"page-7.png","size":[1,1],"commands":[]}]}""")));
+        Assert.Throws<InvalidDataException>(() => SavedDrawingFile.ReadSavedAt(Zip("""{"version":1,"pages":[]}""")));
+        Assert.Throws<NotSupportedException>(() => SavedDrawingFile.ReadSavedAt(Zip("""{"version":2,"pages":[]}""")));
+    }
+
     private static MemoryStream Zip(string description)
     {
         var file = new MemoryStream();

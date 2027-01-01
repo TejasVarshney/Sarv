@@ -29,6 +29,11 @@ public sealed class FakeBoardStage(TimeProvider time, CallLog? log = null) : IBo
 
     public bool OwnsEscape { get; set; } = true;
 
+    public Func<Task>? EndsAnswer { get; set; }
+
+    /// <summary>Whether the list of boards is over the board.</summary>
+    public bool HasList { get; set; }
+
     public bool IsOpen => Monitor is not null;
 
     public MonitorInfo? Monitor
@@ -160,6 +165,8 @@ public sealed class FakeBoardStage(TimeProvider time, CallLog? log = null) : IBo
 
         Changed?.Invoke();
     }
+
+    public bool HideList() => HasList && !(HasList = false);
 
     public void Close()
     {

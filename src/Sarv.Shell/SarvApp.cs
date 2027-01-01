@@ -18,7 +18,7 @@ internal sealed class SarvApp
 {
     /// <summary>An agent has 5 seconds to end by itself before it is ended.</summary>
     private static readonly TimeSpan ClosingLimit = TimeSpan.FromSeconds(8);
-    private static readonly TimeSpan ForgettingLimit = TimeSpan.FromSeconds(5), SavingLimit = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan ForgettingLimit = TimeSpan.FromSeconds(5), OpeningLimit = TimeSpan.FromSeconds(15), SavingLimit = TimeSpan.FromSeconds(20);
 
     private readonly Parts _parts;
     private readonly SarvFolders _folders;
@@ -151,15 +151,15 @@ internal sealed class SarvApp
             _icon.Dispose();
             _firstStart?.Window.Close();
             _settingsWindow?.Window.Close();
-            _teacher.LetGo();
         }
         catch (Exception e)
         {
             _log.Fault(e);
         }
 
-        // It takes pictures of the screen, so the parts must still be there.
-        await Finish(() => _saving, SavingLimit);
+        // Saving takes pictures of the screen, so the parts must still be there. The board changes no more after this.
+        await Finish(_teacher.LetGoAsync, ForgettingLimit);
+        await Finish(() => Task.WhenAll(_saving, _parts.KeepBoards()), SavingLimit);
         await Finish(async () =>
         {
             await _teacher.DisposeAsync();
@@ -225,6 +225,9 @@ internal sealed class SarvApp
             {
                 await _parts.GetBoardReady();
                 _log.Note(LogNote.BoardIsReady);
+
+                // There is nothing to keep yet. This removes what was being written when the PC went off.
+                await _parts.KeepBoards();
             }
         }
         catch (Exception e) when (e is not OutOfMemoryException)
@@ -260,10 +263,44 @@ internal sealed class SarvApp
         }
     }
 
-    private async Task LetGoAsync()
+    /// <summary>Comes on any thread, and mostly in the middle of a lesson. The student hears of it when it is quiet.</summary>
+    public void SayBoardIsNotKept(string why) => Island.Window.DispatcherQueue.Queue(async () =>
     {
-        _teacher.LetGo();
+        try
+        {
+            await QuietMoment.ComesAsync(() => _teacher.View.State != TeacherState.Idle || Island.IsTyping, TimeProvider.System);
+            if (!_isQuitting)
+            {
+                Island.Say(new(why, CanShowFile: false));
+            }
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            _log.Fault(e);
+        }
+    });
+
+    private async Task ShowBoardsAsync()
+    {
+        try
+        {
+            using var limit = new CancellationTokenSource(OpeningLimit);
+            await _parts.ShowBoards(Island.Window.Monitor, limit.Token);
+            _log.Note(LogNote.BoardsOpened);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            _log.Fault(e);
+            Island.Say(new(Texts.Get(Text.BoardUnavailable), CanShowFile: false));
+        }
+    }
+
+    /// <param name="savedToo">The saved drawings and boards are to go as well.</param>
+    private async Task LetGoAsync(bool savedToo)
+    {
+        await Finish(_teacher.LetGoAsync, ForgettingLimit);
         await Finish(() => _saving, SavingLimit);
+        await Finish(savedToo ? _parts.ForgetBoards : _parts.KeepBoards, SavingLimit);
         await Finish(() => _parts.Speech.StopAsync(), ForgettingLimit);
 
         // Without an answer in time, the tutor forgets everything before it sends anything again.
@@ -288,6 +325,9 @@ internal sealed class SarvApp
                 break;
             case IslandAction.Save:
                 Save();
+                break;
+            case IslandAction.Boards:
+                _ = ShowBoardsAsync();
                 break;
             case IslandAction.ShowInFolder when _lastSaved is { } saved:
                 Build.ShowInFolder(saved);

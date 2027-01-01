@@ -123,6 +123,7 @@ public sealed partial class BoardStage
         IBoardSurface surface;
         Showing showing;
         List<Writing> writing;
+        string? toShow;
         bool hasMotion, lost, repaint, isFresh;
         lock (_gate)
         {
@@ -142,6 +143,7 @@ public sealed partial class BoardStage
 
             (state, look, surface) = (_state, new(_monitor!, _chalk, _state.Page), _surface!);
             (showing, hasMotion, lost, repaint, isFresh) = (_showing, _hasMotion, _lost, _repaint, _isFresh);
+            (toShow, _toShow) = (_toShow, null);
             (_lost, _repaint, _isFresh, _drawnFor) = (false, false, false, _opening);
 
             // Only those that are in this state, or have been taken from it.
@@ -160,6 +162,12 @@ public sealed partial class BoardStage
         }
 
         Place(state, look, surface, writing, hasMotion, isFresh, now);
+        if (View.Blocks.FirstOrDefault(b => b.Id == toShow) is { Id: not null, Area: var area })
+        {
+            View.FollowAgain();
+            View.Follow(area, ColumnOf(area, state.Page));
+        }
+
         var written = Write(writing, showing, state.Page, now);
         var frame = Frame(state, look, showing, written, hasMotion, now);
         if (written.Count > 0 || frame.IsMoving || _curtain.IsRunning(now) || frame.Blocks.Any(b => !b.IsSettled))

@@ -31,6 +31,12 @@ public interface IBoardStage : IDisposable
     /// </summary>
     bool OwnsEscape { get; }
 
+    /// <summary>
+    /// The teacher's: ends an answer that is still coming, and says when it is over. The stage waits for it before it puts
+    /// another board in the place of this one, or the answer would go on there.
+    /// </summary>
+    Func<Task>? EndsAnswer { set; }
+
     /// <summary>Shows the last board of this run, or a new one. Ends when it is on the screen.</summary>
     /// <param name="from">What the student saw when they asked.</param>
     Task OpenAsync(MonitorInfo monitor, ScreenPicture? from, CancellationToken ct);
@@ -54,6 +60,9 @@ public interface IBoardStage : IDisposable
 
     /// <summary>Starts a new board. The old one is kept.</summary>
     void StartNew();
+
+    /// <summary>Takes the list of boards away. False when it is not there.</summary>
+    bool HideList();
 
     void Close();
 }

@@ -8,6 +8,8 @@ namespace Sarv.Core.Scenes;
 /// <summary>Reads and writes .sarv files: a zip with drawing.json and one PNG per page.</summary>
 public static class SavedDrawingFile
 {
+    public const string Extension = ".sarv";
+
     private const int Version = 1;
     private const string Description = "drawing.json";
 
@@ -61,12 +63,7 @@ public static class SavedDrawingFile
             using var zip = new ZipArchive(from, ZipArchiveMode.Read, leaveOpen: true);
             using var description = JsonDocument.Parse(Bytes(zip, Description));
             var root = description.RootElement;
-            var version = root.GetProperty("version").GetInt32();
-            if (version != Version)
-            {
-                throw new NotSupportedException($"This drawing was saved in format {version}; this app reads format {Version}.");
-            }
-
+            CheckVersion(root);
             var parser = new ScriptParser();
             return new(
                 root.GetProperty("saved").GetDateTimeOffset(),
@@ -75,6 +72,32 @@ public static class SavedDrawingFile
         catch (Exception e) when (e is JsonException or KeyNotFoundException or FormatException or InvalidOperationException)
         {
             throw new InvalidDataException("This saved drawing is damaged.", e);
+        }
+    }
+
+    /// <summary>When it was saved, without reading its pictures.</summary>
+    /// <inheritdoc cref="Read"/>
+    public static DateTimeOffset ReadSavedAt(Stream from)
+    {
+        try
+        {
+            using var zip = new ZipArchive(from, ZipArchiveMode.Read, leaveOpen: true);
+            using var head = SavedFileHead.Read(zip, Description, "pages");
+            CheckVersion(head.RootElement);
+            return head.RootElement.GetProperty("saved").GetDateTimeOffset();
+        }
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or FormatException or InvalidOperationException)
+        {
+            throw new InvalidDataException("This saved drawing is damaged.", e);
+        }
+    }
+
+    private static void CheckVersion(JsonElement root)
+    {
+        var version = root.GetProperty("version").GetInt32();
+        if (version != Version)
+        {
+            throw new NotSupportedException($"This drawing was saved in format {version}; this app reads format {Version}.");
         }
     }
 

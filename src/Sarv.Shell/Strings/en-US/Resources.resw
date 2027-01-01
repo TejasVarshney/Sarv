@@ -131,14 +131,14 @@
   <data name="PenColour" xml:space="preserve"><value>Pen colour</value></data>
   <data name="PenColourHelp" xml:space="preserve"><value>The colour Sarv draws and writes with on your screen.</value></data>
   <data name="WhatIsSentTitle" xml:space="preserve"><value>What is sent</value></data>
-  <data name="SavedFiles" xml:space="preserve"><value>Saved drawings</value></data>
-  <data name="SavedFilesHelp" xml:space="preserve"><value>Drawings you save go to {0}. They stay on this PC.</value></data>
+  <data name="SavedFiles" xml:space="preserve"><value>Saved drawings and boards</value></data>
+  <data name="SavedFilesHelp" xml:space="preserve"><value>Drawings you save go to {0}. Boards save themselves in the folder Boards there. All of it stays on this PC.</value></data>
   <data name="OpenFolder" xml:space="preserve"><value>Open folder</value></data>
   <data name="DeleteAll" xml:space="preserve"><value>Delete everything</value></data>
   <data name="DeleteAllHelp" xml:space="preserve"><value>Removes your settings, the stored key, speech files and the log from this PC. Sarv then starts as on the first day.</value></data>
   <data name="DeleteAllAsk" xml:space="preserve"><value>Delete everything Sarv stored?</value></data>
   <data name="DeleteAllAskHelp" xml:space="preserve"><value>This can't be undone.</value></data>
-  <data name="DeleteDrawingsToo" xml:space="preserve"><value>Also delete my saved drawings ({0})</value></data>
+  <data name="DeleteDrawingsToo" xml:space="preserve"><value>Also delete my saved drawings and boards ({0})</value></data>
   <data name="DeleteNow" xml:space="preserve"><value>Delete</value></data>
   <data name="Cancel" xml:space="preserve"><value>Cancel</value></data>
   <data name="NotDeleted" xml:space="preserve"><value>Everything else is gone, but these are still there because another program or Windows holds them: {0}</value></data>
@@ -186,8 +186,19 @@
   <data name="DownloadDamaged" xml:space="preserve"><value>The download was damaged. Try again.</value></data>
   <data name="DownloadNoRoom" xml:space="preserve"><value>There is no room for the file on this PC's disk.</value></data>
   <data name="Board" xml:space="preserve"><value>Board</value></data>
+  <data name="Boards" xml:space="preserve"><value>Boards</value></data>
   <data name="GoDeeper" xml:space="preserve"><value>Go deeper</value></data>
   <data name="BoardTitle" xml:space="preserve"><value>Sarv's blackboard</value></data>
   <data name="BoardClose" xml:space="preserve"><value>Close the board</value></data>
   <data name="BoardScreen" xml:space="preserve"><value>What was on your screen</value></data>
+  <data name="BoardKeepScreen" xml:space="preserve"><value>Keep screenshot</value></data>
+  <data name="BoardDrawing" xml:space="preserve"><value>Saved drawing</value></data>
+  <data name="BoardMore" xml:space="preserve"><value>Show more</value></data>
+  <data name="BoardNone" xml:space="preserve"><value>Your boards save themselves. You will find them here.</value></data>
+  <data name="BoardCannotOpen" xml:space="preserve"><value>This one can't be opened. Its file is damaged, or another program is using it.</value></data>
+  <data name="BoardNotKept" xml:space="preserve"><value>The board couldn't be saved. Sarv will try again.</value></data>
+  <data name="BoardDiskFull" xml:space="preserve"><value>The disk is full, so the board isn't saved. Free some space, and Sarv will try again.</value></data>
+  <data name="BoardUntitled" xml:space="preserve"><value>Board of {0}</value></data>
+  <data name="Today" xml:space="preserve"><value>Today</value></data>
+  <data name="Yesterday" xml:space="preserve"><value>Yesterday</value></data>
 </root>

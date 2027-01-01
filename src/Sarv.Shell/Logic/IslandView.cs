@@ -49,6 +49,9 @@ public enum IslandAction
     /// <summary>Opens the blackboard without a question.</summary>
     Board,
 
+    /// <summary>Opens the blackboard with the list of boards to choose from.</summary>
+    Boards,
+
     /// <summary>The last question again, on the blackboard.</summary>
     GoDeeper,
 

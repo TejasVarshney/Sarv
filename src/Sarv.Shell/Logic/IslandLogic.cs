@@ -32,7 +32,7 @@ internal static class IslandLogic
             {
                 Text = notice.Text, GoesAwayAfter = MessageStays,
             },
-            _ when open => View(IslandKind.Open, null, [.. now, .. onBoard ? (IslandAction[])[] : [IslandAction.Board], IslandAction.Settings]) with { HasTextBox = true },
+            _ when open => View(IslandKind.Open, null, [.. now, .. onBoard ? (IslandAction[])[] : [IslandAction.Board, IslandAction.Boards], IslandAction.Settings]) with { HasTextBox = true },
             _ when fullScreen => View(IslandKind.Line, null),
             _ when hasDrawings => View(IslandKind.Drawings, null, now),
 
@@ -112,6 +112,7 @@ internal static class IslandLogic
         IslandAction.More => Text.More,
         IslandAction.ShowInFolder => Text.ShowInFolder,
         IslandAction.Board => Text.Board,
+        IslandAction.Boards => Text.Boards,
         IslandAction.GoDeeper => Text.GoDeeper,
         _ => Text.Dismiss,
     });

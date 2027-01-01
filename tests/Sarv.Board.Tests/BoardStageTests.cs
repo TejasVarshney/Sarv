@@ -17,7 +17,7 @@ public sealed class BoardStageTests : IDisposable
 {
     private static readonly MonitorInfo Screen = new(@"\\.\DISPLAY1", new(0, 0, 1920, 1200), 1.25, true);
     private static readonly MonitorInfo Other = new(@"\\.\DISPLAY2", new(1920, 0, 1000, 800), 1, false);
-    private static readonly BoardWords Words = new("Board", "Close", "Your screen");
+    private static readonly BoardWords Words = SomeWords.All;
     private static readonly TimeSpan Long = TimeSpan.FromSeconds(5);
 
     private readonly ManualTime _time = new();
@@ -873,20 +873,17 @@ public sealed class BoardStageTests : IDisposable
     }
 
     [Fact]
-    public async Task A_new_board_leaves_the_old_one_to_be_kept()
+    public async Task A_new_board_takes_the_place_of_the_old_one()
     {
         await Open();
         await Write(Note("One"));
         _stage.View.Pan(0, -500);
-        var (old, left) = (_stage.Sight.Id, new List<BoardState>());
-        _stage.Left += left.Add;
+        var old = _stage.Sight.Id;
         var writing = _stage.WriteAsync(_answer, Note("Two"), default);
         Eventually(() => _window.Shown?.Blocks.Count == 2);
         _stage.StartNew();
         await writing.WaitAsync(Long);
         Eventually(() => _window.Shown is { Blocks.Count: 0, Camera: { X: -120, Y: 0, Zoom: 1 } });
-        var kept = Assert.Single(left);
-        Assert.Equal((old, 2), (kept.Id, kept.Blocks.Count));
         Assert.NotEqual(old, _stage.Sight.Id);
         Assert.Empty(_stage.Sight.Blocks);
         await Write(Note("Three"));

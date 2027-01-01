@@ -33,12 +33,13 @@ internal static class BoardPictures
         }
 
         watch.Check(report);
-        Report.Info("folder", folder);
         if (app.Complaints.Length > 0)
         {
             Report.Info("complaints", app.Complaints);
         }
 
+        KeptBoardsProof.Run(monitor, folder, report);
+        Report.Info("folder", folder);
         return report.ExitCode;
     }
 
@@ -176,7 +177,7 @@ internal static class BoardPictures
     }
 
     /// <summary>Looks all the time whether anything of the program could be noticed.</summary>
-    private sealed class Watch : IDisposable
+    internal sealed class Watch : IDisposable
     {
         private readonly int _process;
         private readonly Thread _thread;

@@ -41,6 +41,7 @@ internal enum Text
     AllowMicrophone,
     SetUpSpeech,
     Board,
+    Boards,
     GoDeeper,
     More,
     Dismiss,
@@ -210,6 +211,16 @@ internal enum Text
     BoardTitle,
     BoardClose,
     BoardScreen,
+    BoardKeepScreen,
+    BoardDrawing,
+    BoardMore,
+    BoardNone,
+    BoardCannotOpen,
+    BoardNotKept,
+    BoardDiskFull,
+    BoardUntitled,
+    Today,
+    Yesterday,
 }
 
 internal static class Texts
