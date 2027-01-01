@@ -20,4 +20,14 @@ before Sarv is given to a student.
       each has to be checked before it is shown: does it fit the lesson and the age (`WikipediaPictures`).
 - [ ] **A contact address for Wikimedia.** Its rules want programs to say how their makers can be reached. Ours only says `teaching-app/1.0`
       (`WikipediaPictures.Program`). Put an address of the product there, never one of the owner's own.
+      On 2027-01-01 a check that asked for ten topics in a few seconds was refused after the fifth (429).
+- [ ] **A wrong picture under a right caption.** An article's picture is chosen by words alone, so a picture of something near can come (a painted
+      quasar for "the first image of a black hole", 1 of 10 topics). Decide whether the AI is shown the candidates, or names the picture it means (results/stage-2.md).
+- [ ] **The formulas' package and its fonts.** CSharpMath.Rendering 0.5.1, CSharpMath and CSharpMath.Editor are MIT and have to be named. Three fonts are
+      inside it: Latin Modern Math 1.959 is under the GUST Font License, which allows passing it on but has terms of its own. **AMS Capital Blackboard
+      Bold and Cyrillic Modern (nmr10) name no licence in their files:** find it out, or ship without these two. The code of Typography is in
+      the same DLL without a notice of its own; its licence was not looked up.
+- [ ] **What Wikipedia is told.** The title that the AI looks for goes to Wikipedia, so Wikipedia learns what is being taught. The settings say so, and
+      pictures can be switched off. Decide whether they start switched on for children.
+- [ ] **Sarv's own words in Hindi.** Buttons, settings and messages are English only, also on the board.
 - [ ] Everything else that the design names for stage 5: PIN, installer, rules of the AI providers.

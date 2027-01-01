@@ -3,8 +3,13 @@
 A teaching app for Windows. The student holds a key and asks aloud; the app looks at the screen and answers by speaking
 and by drawing live on it.
 
-This is stage 0: the risky parts, proved and measured. The results are in
-[docs/superpowers/results/stage-0.md](docs/superpowers/results/stage-0.md). The app itself is still an empty window.
+For longer explanations there is a blackboard over the whole screen. Sarv writes there while it speaks: notes, formulas, tables, sketches
+and pictures, in English and Hindi. The student can move and change everything, draw on it, ask for changes ("make the notes shorter"), and
+export it as pictures or as a PDF. Boards save themselves in `Documents\Sarv\Boards`.
+
+The app works and is being tried out. It is not ready for students yet: see [docs/before-shipping.md](docs/before-shipping.md).
+Results with numbers: [stage 0](docs/superpowers/results/stage-0.md), [stage 1](docs/superpowers/results/stage-1.md),
+[stage 2, the blackboard](docs/superpowers/results/stage-2.md).
 
 ## Set up
 
@@ -27,7 +32,7 @@ unmodified and never reads its sign-in.
 ```powershell
 dotnet build Sarv.slnx -c Release
 dotnet test Sarv.slnx -c Release
-.\artifacts\bin\Sarv.Shell\release_win-x64\Sarv.Shell.exe
+.\artifacts\bin\Sarv.Shell\release_win-x64\Sarv.exe
 ```
 
 Use Release for the tests: the page-following tests are slow in Debug. The speech test is skipped without the models.
@@ -46,12 +51,15 @@ $proof = ".\artifacts\bin\Sarv.Proof\release\Sarv.Proof.exe"
 & $proof speech                     # both speech models, needs recordings
 & $proof ask claude-sonnet-5-6      # a whole question, needs recordings; add --typed to do without
 & $proof circles claude-sonnet-5-6  # how exactly the AI circles things
+& $proof board --pictures           # the blackboard, beside the screen: nothing can be seen
+& $proof whole --board --apart      # a question to the blackboard and back, beside the screen, speaks aloud
 ```
 
 `ask` and `circles` use your Claude Code account. They only ever send the project's own plant cell picture: `ask` stops
 if anything else is on the screen.
 
-`.\tools\owner-check.ps1` leads a person through the checks that need eyes, hands and a voice.
+`.\tools\owner-check-stage-2.ps1` leads a person through the blackboard, and `owner-check-stage-1.ps1` through the rest: what needs eyes, hands
+and a voice.
 
 ## Folders
 
