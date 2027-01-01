@@ -9,7 +9,7 @@ internal static class KeysProof
     {
         using var key = new TalkKey { WatchEscape = true };
         key.Happened += e => Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff}  {e}");
-        key.EscapePressed += () => Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff}  Esc");
+        key.EscapePressed += _ => Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff}  Esc");
         Console.WriteLine($"Hold Ctrl+Alt. This goes on for {length.TotalSeconds:F0} s. No other key is shown or kept.");
         Thread.Sleep(length);
 

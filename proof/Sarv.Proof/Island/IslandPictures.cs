@@ -28,6 +28,8 @@ internal static class IslandPictures
                 back.Ask($"colour {colour}");
                 Thread.Sleep(150);
                 var crops = new List<Crop>();
+                var background = colour == "light" ? BackWindow.Light : BackWindow.Dark;
+                var empty = 0;
                 using (var capture = new ScreenCapture(m => new GraphicsCaptureFrameSource(m)))
                 {
                     foreach (var name in names)
@@ -49,6 +51,13 @@ internal static class IslandPictures
 
                         crop.Save(Path.Combine(folder, $"{scale}-{colour}-{name}.png"));
                         crops.Add(crop);
+
+                        // Another window can keep the island below the test window, and then every picture shows only that one.
+                        if (crop.IsPlain(background))
+                        {
+                            empty++;
+                            report.Check(name, false, "nothing of the island is in the picture");
+                        }
                     }
                 }
 
@@ -68,9 +77,9 @@ internal static class IslandPictures
                     return null;
                 }
 
-                var sheet = Crop.Sheet(crops, colour == "light" ? BackWindow.Light : BackWindow.Dark);
+                var sheet = Crop.Sheet(crops, background);
                 sheet.Save(Path.Combine(folder, $"sheet-{scale}-{colour}.png"));
-                report.Check($"{scale} {colour}", crops.Count == names.Length, $"{crops.Count} of {names.Length} pictures");
+                report.Check($"{scale} {colour}", crops.Count == names.Length && empty == 0, $"{crops.Count} of {names.Length} pictures, {empty} of them empty");
             }
         }
 

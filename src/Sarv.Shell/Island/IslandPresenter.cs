@@ -301,7 +301,8 @@ internal sealed class IslandPresenter : IDisposable
         _parts.Teacher.Ask(question);
     }
 
-    private void OnPressed(IslandAction action)
+    /// <summary>What a button of the island does. Checks call it in place of a click.</summary>
+    internal void OnPressed(IslandAction action)
     {
         switch (action)
         {

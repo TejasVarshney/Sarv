@@ -136,6 +136,15 @@ internal sealed class TestBoard
                     return gaps;
                 }
 
+            case "escape-costs":
+                // Every program waits for its keys while this is asked.
+                var costs = Enumerable.Range(0, 200).Select(i =>
+                {
+                    var from = Stopwatch.GetTimestamp();
+                    _ = _stage.OwnsEscape;
+                    return Stopwatch.GetElapsedTime(from).TotalMilliseconds;
+                }).Order().ToList();
+                return string.Create(CultureInfo.InvariantCulture, $"{costs[100]:F3} {costs[^1]:F3}");
             case "blocks":
                 return $"{_stage.Sight.Blocks.Count}";
             case "close":

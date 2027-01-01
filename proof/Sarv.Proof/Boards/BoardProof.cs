@@ -4,7 +4,6 @@ using Sarv.Core.Script;
 using Sarv.Proof.Island;
 using Sarv.Windows;
 using Windows.Win32;
-using Windows.Win32.Foundation;
 
 namespace Sarv.Proof.Boards;
 
@@ -24,16 +23,11 @@ internal static class BoardProof
         var monitor = Monitors.All().Single(m => m.IsPrimary);
         Report.Info("monitor", $"{monitor.Bounds.Width}x{monitor.Bounds.Height} at {monitor.Scale:P0}");
 
-        // First of all, because Windows lets a program come to the front only soon after somebody started it.
         var covered = Stopwatch.StartNew();
         using var back = new BackWindow.Remote();
         Thread.Sleep(500);
+        var keyboard = new BoardKeyboard(back);
         var front = PInvoke.GetForegroundWindow();
-        var canTakeFront = front == (HWND)back.Handle;
-        if (!canTakeFront)
-        {
-            Report.Info("front", $"{back.Ask("taker")} keeps the front, and Windows gives it to no program of ours. The board can only come above the others.");
-        }
 
         using var app = new RemoteBoard();
         var memory = app.Memory;
@@ -42,12 +36,10 @@ internal static class BoardProof
         app.WaitUntilStill(20);
         Report.Info("getting ready", $"{clock.ElapsedMilliseconds} ms, {(app.Memory - memory) / 1e6:F0} MB; nothing of it can be seen: {IslandNative.WindowsOf(app.ProcessId).Count == 0}");
 
-        back.Ask($"allow {app.ProcessId}");
         Opens(app, monitor, report);
         var board = IslandNative.WindowsOf(app.ProcessId).FirstOrDefault(w => IslandNative.VisiblePart(w.Window) == monitor.Bounds).Window;
-        var hasFront = PInvoke.GetForegroundWindow() == (HWND)board;
-        report.Check("covers", board != 0 && hasFront == canTakeFront && Pictures.IsOurs(monitor.Bounds, board, board),
-            $"exactly the monitor, and above every other window; it has the front: {hasFront}");
+        report.Check("covers", board != 0 && Pictures.IsOurs(monitor.Bounds, board, board), "exactly the monitor, and above every other window");
+        keyboard.CheckOpen(report, board);
 
         Writes(app, report);
         CostsNothing(app, report);
@@ -62,8 +54,8 @@ internal static class BoardProof
 
         var closed = closing.ElapsedMilliseconds;
         Thread.Sleep(100);
-        report.Check("close", PInvoke.GetForegroundWindow() == front && (!canTakeFront || IslandNative.Focus() == back.Edit) && closed < 2000,
-            $"gone after {closed} ms; the window that was in front before is in front{(canTakeFront ? " again, and has the keyboard" : ", as it was all the time")}");
+        report.Check("close", PInvoke.GetForegroundWindow() == front && closed < 2000, $"gone after {closed} ms; the window that was in front before is in front");
+        keyboard.CheckClosed(report);
 
         Report.Info("covered", $"the screen was covered for {covered.Elapsed.TotalSeconds:F1} s");
         if (app.Complaints.Length > 0)

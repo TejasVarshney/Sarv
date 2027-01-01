@@ -131,12 +131,12 @@ internal static class BackWindow
     }
 
     /// <summary>Its program and kind. Not its title, which can say what the owner is doing.</summary>
-    private static string Describe(HWND window)
+    internal static string Describe(HWND window)
     {
         IslandNative.GetWindowThreadProcessId(window, out var process);
         try
         {
-            return process == 0 ? "no window at all" : $"{Process.GetProcessById((int)process).ProcessName} {process}";
+            return process == 0 ? "no window at all" : $"{Process.GetProcessById((int)process).ProcessName} {process}{(PInvoke.IsWindowVisible(window) ? "" : ", hidden")}";
         }
         catch (ArgumentException)
         {
@@ -173,6 +173,21 @@ internal static class BackWindow
                 break;
             case ["allow", var process]:
                 return IslandNative.AllowSetForegroundWindow(int.Parse(process)) ? "yes" : "no";
+            case ["take-front"]:
+                // Only for checks that run while nobody is at the PC: it takes the keyboard from whoever has it.
+                var (ours, theirs) = (IslandNative.GetCurrentThreadId(), IslandNative.GetWindowThreadProcessId(PInvoke.GetForegroundWindow(), out _));
+                var isAttached = theirs != 0 && theirs != ours && IslandNative.AttachThreadInput(ours, theirs, true);
+                PInvoke.SetForegroundWindow(window);
+                PInvoke.BringWindowToTop(window);
+                if (isAttached)
+                {
+                    IslandNative.AttachThreadInput(ours, theirs, false);
+                }
+
+                // Windows refused it the front when it began, and since then its button in the taskbar asks for attention.
+                IslandNative.FlashWindow(window, false);
+                IslandNative.SetFocus(_edit);
+                return PInvoke.GetForegroundWindow() == window ? "yes" : "no";
         }
 
         return "done";

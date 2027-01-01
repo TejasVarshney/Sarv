@@ -29,6 +29,15 @@ internal static class IslandNative
     public static extern bool AllowSetForegroundWindow(int process);
 
     [DllImport("user32.dll")]
+    public static extern bool AttachThreadInput(uint thread, uint to, bool isAttached);
+
+    [DllImport("kernel32.dll")]
+    public static extern uint GetCurrentThreadId();
+
+    [DllImport("user32.dll")]
+    public static extern bool FlashWindow(nint window, bool isOn);
+
+    [DllImport("user32.dll")]
     public static extern int FillRect(nint dc, in Rect area, nint brush);
 
     [DllImport("user32.dll")]

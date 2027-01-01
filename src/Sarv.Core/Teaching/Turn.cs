@@ -35,6 +35,9 @@ internal sealed class Turn
     /// <summary>Whether it asks for the rest of the answer before.</summary>
     public bool GoesOn { get; set; }
 
+    /// <summary>Whether the same question was asked before, and this is another try, or asks for the rest.</summary>
+    public bool IsAgain { get; set; }
+
     /// <summary>Whether the question got as far as the tutor.</summary>
     public bool WasAsked { get; set; }
 

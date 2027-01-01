@@ -61,7 +61,7 @@ public sealed class ScreenReader : IScreenReader
         _close.Dispose();
     }
 
-    private MonitorInfo PointedAt()
+    public MonitorInfo PointedAt()
     {
         try
         {

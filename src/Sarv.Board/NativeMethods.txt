@@ -25,6 +25,11 @@ WM_STYLECHANGING
 WM_NCCALCSIZE
 WM_DISPLAYCHANGE
 WM_DPICHANGED
-GetWindow
+EnumWindows
 GetWindowRect
+AttachThreadInput
+BringWindowToTop
+IsHungAppWindow
+GetCurrentThreadId
+GetWindowThreadProcessId
 GetShellWindow

@@ -6,9 +6,14 @@ public sealed class FakeTalkKey : ITalkKey
 {
     public event Action<TalkKeyEvent>? Happened;
 
-    public event Action? EscapePressed;
+    public event Action<bool>? EscapePressed;
 
     public bool WatchEscape { get; set; }
+
+    public Func<bool>? KeepsEscape { get; set; }
+
+    /// <summary>How many of the presses did not reach the student's app.</summary>
+    public int KeptEscapes { get; private set; }
 
     public TalkShortcut Shortcut { get; set; }
 
@@ -21,7 +26,9 @@ public sealed class FakeTalkKey : ITalkKey
     {
         if (WatchEscape)
         {
-            EscapePressed?.Invoke();
+            var isKept = KeepsEscape?.Invoke() ?? false;
+            KeptEscapes += isKept ? 1 : 0;
+            EscapePressed?.Invoke(isKept);
         }
     }
 

@@ -11,13 +11,14 @@ namespace Sarv.Windows.Keys;
 
 /// <summary>
 /// Watches the keyboard for the talk key. Windows waits for the watching thread at every key the student presses, so
-/// that thread only writes the key down and always passes it on.
+/// that thread only writes the key down and passes it on. It keeps nothing but an Esc that <see cref="KeepsEscape"/> wants.
 /// </summary>
 public sealed class TalkKey : ITalkKey
 {
     private readonly BlockingCollection<KeyChange> _keys = [];
     private readonly BlockingCollection<Action> _events = [];
     private readonly TalkKeyLogic _logic;
+    private readonly EscapeKey _escape;
     private readonly long[] _times = new long[4096];
 
     /// <summary>Windows calls it for as long as the keyboard is watched, so it must not be collected.</summary>
@@ -36,7 +37,8 @@ public sealed class TalkKey : ITalkKey
         _onKey = OnKey;
         _logic = new TalkKeyLogic(time, isReallyDown);
         _logic.Happened += e => Raise(() => Happened?.Invoke(e));
-        _logic.EscapePressed += () => Raise(() => EscapePressed?.Invoke());
+        _escape = new(time, isReallyDown);
+        _escape.Pressed += isKept => Raise(() => EscapePressed?.Invoke(isKept));
         if (watchKeyboard)
         {
             var watching = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -50,12 +52,18 @@ public sealed class TalkKey : ITalkKey
 
     public event Action<TalkKeyEvent>? Happened;
 
-    public event Action? EscapePressed;
+    public event Action<bool>? EscapePressed;
 
     public bool WatchEscape
     {
-        get => _logic.WatchEscape;
-        set => _logic.WatchEscape = value;
+        get => _escape.IsWatched;
+        set => _escape.IsWatched = value;
+    }
+
+    public Func<bool>? KeepsEscape
+    {
+        get => _escape.Keeps;
+        set => _escape.Keeps = value;
     }
 
     public TalkShortcut Shortcut
@@ -67,7 +75,7 @@ public sealed class TalkKey : ITalkKey
     public bool Paused
     {
         get => _logic.Paused;
-        set => _logic.Paused = value;
+        set => _logic.Paused = _escape.Paused = value;
     }
 
     /// <summary>How long Windows had to wait for us at each of the latest keys, for reports.</summary>
@@ -92,12 +100,15 @@ public sealed class TalkKey : ITalkKey
     }
 
     /// <summary>What the hook does with a key. Tests and measurements call it in place of a keyboard.</summary>
-    internal void Feed(ushort key, bool down, bool extended, bool injected)
+    /// <returns>Whether the key is kept from everybody else.</returns>
+    internal bool Feed(ushort key, bool down, bool extended, bool injected)
     {
         var from = Stopwatch.GetTimestamp();
+        var isKept = key == EscapeKey.Code && !injected && _escape.Change(down);
         Add(_keys, new(key, down, extended, injected));
         _times[_timed % _times.Length] = Stopwatch.GetElapsedTime(from).Ticks;
         _timed++;
+        return isKept;
     }
 
     private static void Add<T>(BlockingCollection<T> to, T item)
@@ -145,11 +156,15 @@ public sealed class TalkKey : ITalkKey
         if (code >= 0)
         {
             var key = (KBDLLHOOKSTRUCT*)about.Value;
-            Feed(
+            var isKept = Feed(
                 (ushort)key->vkCode,
                 down: (key->flags & KBDLLHOOKSTRUCT_FLAGS.LLKHF_UP) == 0,
                 extended: (key->flags & KBDLLHOOKSTRUCT_FLAGS.LLKHF_EXTENDED) != 0,
                 injected: (key->flags & KBDLLHOOKSTRUCT_FLAGS.LLKHF_INJECTED) != 0);
+            if (isKept)
+            {
+                return new LRESULT(1);
+            }
         }
 
         return PInvoke.CallNextHookEx(null, code, message, about);

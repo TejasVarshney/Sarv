@@ -298,6 +298,8 @@ internal sealed class TestWhole
         {
         }
 
+        public MonitorInfo PointedAt() => monitor;
+
         public Task<ScreenPicture> TakeAsync(CancellationToken ct) => TakeAsync(monitor, ct);
 
         public Task<ScreenPicture> TakeAsync(MonitorInfo wanted, CancellationToken ct)

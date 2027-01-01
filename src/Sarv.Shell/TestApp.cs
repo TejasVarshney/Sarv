@@ -1,4 +1,5 @@
 using Sarv.Core.Settings;
+using Sarv.Shell.Logic;
 
 namespace Sarv.Shell;
 
@@ -26,6 +27,9 @@ internal static class TestApp
                 return string.Join(' ', app.Island.Window.Handle, app.Icon.Handle, Window(app));
             case "shown":
                 return $"{app.Island.View?.Kind}";
+            case "press-board":
+                app.Island.OnPressed(IslandAction.Board);
+                break;
             case "paused":
                 return $"{app.Icon.IsPaused}";
             case "settings":

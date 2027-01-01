@@ -24,6 +24,8 @@ public sealed class FakeScreenReader(CallLog? log = null) : IScreenReader
 
     public void Prepare() => log?.Add("screen prepare");
 
+    public MonitorInfo PointedAt() => Monitor;
+
     public Task<ScreenPicture> TakeAsync(CancellationToken ct) => TakeAsync(Monitor, ct);
 
     public Task<ScreenPicture> TakeAsync(MonitorInfo monitor, CancellationToken ct)

@@ -8,7 +8,7 @@ namespace Sarv.Windows.Keys;
 /// </summary>
 internal sealed class TalkKeyLogic : IDisposable
 {
-    private const ushort Shift = 0x10, Ctrl = 0x11, Alt = 0x12, Escape = 0x1B, LeftWin = 0x5B, RightWin = 0x5C;
+    private const ushort Shift = 0x10, Ctrl = 0x11, Alt = 0x12, LeftWin = 0x5B, RightWin = 0x5C;
     private const ushort LeftShift = 0xA0, RightShift = 0xA1, LeftCtrl = 0xA2, RightCtrl = 0xA3, LeftAlt = 0xA4, RightAlt = 0xA5;
 
     private static readonly TimeSpan CheckEvery = TimeSpan.FromMilliseconds(100);
@@ -59,10 +59,6 @@ internal sealed class TalkKeyLogic : IDisposable
     }
 
     public event Action<TalkKeyEvent>? Happened;
-
-    public event Action? EscapePressed;
-
-    public bool WatchEscape { get; set; }
 
     public TalkShortcut Shortcut
     {
@@ -145,11 +141,6 @@ internal sealed class TalkKeyLogic : IDisposable
         if (!_down.Add(key))
         {
             return;
-        }
-
-        if (key == Escape && WatchEscape && !_paused)
-        {
-            EscapePressed?.Invoke();
         }
 
         var ours = CtrlKeys.Contains(key) || Second.Contains(key);

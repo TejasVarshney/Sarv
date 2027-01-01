@@ -9,6 +9,7 @@ internal static class BoardCommands
     public static IReadOnlyList<ProofCommand> All { get; } =
     [
         new("board", "", "Open the blackboard, write on it and close it, timed (covers the screen for 20 s)", true, Now(_ => BoardProof.Run())),
+        new("board --app", "", "Open and close the blackboard in the program that students get (covers the screen for 10 s)", true, Now(_ => BoardAppProof.Run())),
         new("board --pictures", "", "Save pictures of the blackboard and lose its graphics card, beside the screen: nothing can be seen (about 30 s)", true,
             Now(_ => BoardPictures.Run())),
     ];

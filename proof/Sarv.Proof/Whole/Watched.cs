@@ -16,9 +16,11 @@ internal sealed class ScriptedKey : ITalkKey
 {
     public event Action<TalkKeyEvent>? Happened;
 
-    public event Action? EscapePressed;
+    public event Action<bool>? EscapePressed;
 
     public bool WatchEscape { get; set; }
+
+    public Func<bool>? KeepsEscape { get; set; }
 
     public TalkShortcut Shortcut { get; set; }
 
@@ -26,7 +28,7 @@ internal sealed class ScriptedKey : ITalkKey
 
     public void Raise(TalkKeyEvent what) => Happened?.Invoke(what);
 
-    public void Escape() => EscapePressed?.Invoke();
+    public void Escape() => EscapePressed?.Invoke(KeepsEscape?.Invoke() ?? false);
 
     public void Dispose()
     {
@@ -152,6 +154,8 @@ internal sealed class WatchedScreen(IScreenReader inner, Func<double> now) : ISc
     public double Ready { get; private set; }
 
     public void Prepare() => inner.Prepare();
+
+    public MonitorInfo PointedAt() => inner.PointedAt();
 
     public Task<ScreenPicture> TakeAsync(CancellationToken ct) => Noted(inner.TakeAsync(ct));
 

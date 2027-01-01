@@ -33,8 +33,14 @@ internal static class BoardWhole
         using var app = new App(isApart ? Png(monitor) : "-");
         Thread.Sleep(500);
         GetsReady(app, report);
+
+        // The window that gets the front back comes up with it. So it has to be the topmost one, as with a student.
+        // Its button in the taskbar takes a moment to become still.
+        var keyboard = back is null ? null : new BoardKeyboard(back);
+        Thread.Sleep(2000);
         var before = isApart ? null : AppProof.Picture(monitor);
         var front = PInvoke.GetForegroundWindow();
+        var had = BackWindow.Describe(front);
 
         // The first question of a day: the speech model is loaded while the student speaks.
         app.Ask($"talk {voice}");
@@ -45,6 +51,7 @@ internal static class BoardWhole
         if (!isApart)
         {
             OverTheBoard(app, board, monitor, report);
+            keyboard?.CheckOpen(report, board);
         }
 
         using (var pictures = new WindowPicture(board, monitor))
@@ -85,8 +92,10 @@ internal static class BoardWhole
                 changed = AppProof.Changed(before, now, monitor.Bounds with { X = 0, Y = 0 });
             }
 
-            report.Check("as-before", changed == 0 && PInvoke.GetForegroundWindow() == front, $"{changed} points of the screen differ from before{(changed > 0 ? $", within {Where(before, now)}" : "")}; the same window is in front: {PInvoke.GetForegroundWindow() == front}");
+            report.Check("as-before", changed == 0 && PInvoke.GetForegroundWindow() == front, $"{changed} points of the screen differ from before{(changed > 0 ? $", within {Where(before, now)}" : "")}; the same window is in front: {PInvoke.GetForegroundWindow() == front} ({had}, now {BackWindow.Describe(PInvoke.GetForegroundWindow())})");
         }
+
+        keyboard?.CheckClosed(report);
 
         // The AI for the screen sends this one to the board.
         app.Ask("ask How do cells live?");

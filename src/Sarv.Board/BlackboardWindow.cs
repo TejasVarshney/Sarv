@@ -99,13 +99,15 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
                 return true;
             }
 
-            var above = PInvoke.GetWindow(_window, GET_WINDOW_CMD.GW_HWNDPREV);
-            while (!above.IsNull && above != front)
+            // From the top down. Windows' own, such as the start menu, are not among them: they lie above all others.
+            var (hasSeenBoard, isBelow) = (false, false);
+            PInvoke.EnumWindows((window, _) =>
             {
-                above = PInvoke.GetWindow(above, GET_WINDOW_CMD.GW_HWNDPREV);
-            }
-
-            return PInvoke.GetWindowRect(front, out var r) && Hides(Monitor.Bounds, new(r.left, r.top, r.right - r.left, r.bottom - r.top), !above.IsNull);
+                hasSeenBoard |= window == _window;
+                isBelow = hasSeenBoard && window == front;
+                return window != front;
+            }, default);
+            return PInvoke.GetWindowRect(front, out var r) && Hides(Monitor.Bounds, new(r.left, r.top, r.right - r.left, r.bottom - r.top), !isBelow);
         }
     }
 
@@ -173,10 +175,9 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
         PlaceOnTop();
         PInvoke.ShowWindow(_window, SHOW_WINDOW_CMD.SW_SHOWNOACTIVATE);
 
-        // The student asked for the board. Windows may refuse all the same, and then it is at least above the others.
         if (_asksForFront)
         {
-            PInvoke.SetForegroundWindow(_window);
+            TakeFront();
         }
 
         Place(HWND.HWND_NOTOPMOST);
@@ -207,7 +208,7 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
         // Only while the front is ours to give. The student may have gone elsewhere.
         if (PInvoke.GetForegroundWindow() == _window && PInvoke.IsWindow(_before) && PInvoke.IsWindowVisible(_before))
         {
-            PInvoke.SetForegroundWindow(_before);
+            GiveFrontBack();
         }
 
         PInvoke.ShowWindow(_window, SHOW_WINDOW_CMD.SW_HIDE);
@@ -253,6 +254,52 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
         if (Interlocked.Exchange(ref _opacity, opacity) != opacity)
         {
             PInvoke.SetLayeredWindowAttributes(_window, default, (byte)Math.Round(opacity * 255), LAYERED_WINDOW_ATTRIBUTES_FLAGS.LWA_ALPHA);
+        }
+    }
+
+    /// <summary>
+    /// The student asked for the board, so what they type now is for it. Windows may refuse all the same, and then it is at
+    /// least above the others.
+    /// </summary>
+    private void TakeFront()
+    {
+        PInvoke.SetForegroundWindow(_window);
+        var front = PInvoke.GetForegroundWindow();
+        if (front != _window && !front.IsNull)
+        {
+            PutInFront(_window, front);
+        }
+    }
+
+    private void GiveFrontBack()
+    {
+        // Not the plain way first: when Windows refuses that, the button in the taskbar goes on asking for attention.
+        if (!PutInFront(_before, _before))
+        {
+            PInvoke.SetForegroundWindow(_before);
+        }
+    }
+
+    /// <summary>Windows listens to those who share the keyboard with the window that has the front, or is to get it.</summary>
+    /// <returns>Whether it could be shared.</returns>
+    private static bool PutInFront(HWND window, HWND sharer)
+    {
+        // One that hangs would hold us up too.
+        var (ours, theirs) = (PInvoke.GetCurrentThreadId(), PInvoke.GetWindowThreadProcessId(sharer, out _));
+        if (theirs == 0 || theirs == ours || PInvoke.IsHungAppWindow(sharer) || !PInvoke.AttachThreadInput(ours, theirs, true))
+        {
+            return false;
+        }
+
+        try
+        {
+            PInvoke.SetForegroundWindow(window);
+            PInvoke.BringWindowToTop(window);
+            return true;
+        }
+        finally
+        {
+            PInvoke.AttachThreadInput(ours, theirs, false);
         }
     }
 

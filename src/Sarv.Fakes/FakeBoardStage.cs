@@ -11,6 +11,7 @@ public sealed class FakeBoardStage(TimeProvider time, CallLog? log = null) : IBo
     private readonly object _gate = new();
     private Blackboard _board = Empty(time);
     private MonitorInfo? _monitor;
+    private TaskCompletionSource? _closing;
 
     public event Action? Changed;
 
@@ -72,7 +73,15 @@ public sealed class FakeBoardStage(TimeProvider time, CallLog? log = null) : IBo
         From = from;
         if (OpenDelay > TimeSpan.Zero)
         {
-            await Task.Delay(OpenDelay, time, ct);
+            // Closed in between, it ends without a fault, as the real one does.
+            var closing = _closing = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            var opening = Task.Delay(OpenDelay, time, ct);
+            if (await Task.WhenAny(opening, closing.Task) == closing.Task)
+            {
+                return;
+            }
+
+            await opening;
         }
 
         if (FailToOpen is { } failure)
@@ -161,6 +170,7 @@ public sealed class FakeBoardStage(TimeProvider time, CallLog? log = null) : IBo
             _monitor = null;
         }
 
+        _closing?.TrySetResult();
         Changed?.Invoke();
     }
 

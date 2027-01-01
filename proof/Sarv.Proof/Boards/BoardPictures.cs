@@ -49,6 +49,10 @@ internal static class BoardPictures
         app.WaitUntilStill(20);
         app.Ask($"open {PlantCell.File}");
         app.WaitUntilStill(5);
+
+        // The front belongs to another window here, so all windows are looked through.
+        var costs = app.Ask("escape-costs").Split(' ');
+        report.Check("whose-Esc", double.Parse(costs[0], System.Globalization.CultureInfo.InvariantCulture) < 2, $"at a press of Esc the keyboard waits {costs[0]} ms for the answer, at most {costs[1]}, goal 2");
         using var pictures = new WindowPicture(IslandNative.WindowsOf(app.ProcessId).Single().Window, monitor);
 
         FillsTwoPages();

@@ -62,6 +62,7 @@ public sealed class Teacher : IAsyncDisposable
         _parts = parts;
         parts.Key.Happened += OnKey;
         parts.Key.EscapePressed += OnEscape;
+        parts.Key.KeepsEscape = () => parts.Board.OwnsEscape;
         parts.Board.Changed += OnBoard;
         _loop = Task.Run(async () =>
         {
@@ -111,7 +112,7 @@ public sealed class Teacher : IAsyncDisposable
     {
         if (_lastQuestion is { } question)
         {
-            Begin(question.Text, goesOn: true, question.Wish);
+            Begin(question.Text, goesOn: true, question.Wish, isAgain: true);
         }
     });
 
@@ -150,6 +151,7 @@ public sealed class Teacher : IAsyncDisposable
     {
         _parts.Key.Happened -= OnKey;
         _parts.Key.EscapePressed -= OnEscape;
+        _parts.Key.KeepsEscape = null;
         _parts.Board.Changed -= OnBoard;
         Post(EndTurn);
         _inbox.Writer.TryComplete();
@@ -222,28 +224,28 @@ public sealed class Teacher : IAsyncDisposable
         }
     }
 
-    private void OnEscape()
+    /// <param name="isForBoard">
+    /// As it was when the key was pressed. By now the window that has the keyboard may have closed with this very key.
+    /// </param>
+    private void OnEscape(bool isForBoard) => Post(() =>
     {
-        // Not asked later on the loop: a window that has the keyboard may close with this very key.
-        var isForBoard = _parts.Board.OwnsEscape;
-        Post(() =>
+        if (_turn is not null)
         {
-            if (_turn is not null)
-            {
-                EndTurn();
-            }
-            else if (isForBoard)
-            {
-                _parts.Board.Close();
-            }
-        });
-    }
+            EndTurn();
+        }
+        else if (isForBoard)
+        {
+            _parts.Board.Close();
+        }
+    });
 
     private void OnBoard() => Post(FollowBoard);
 
     /// <summary>The board was opened or closed, by whomever.</summary>
     private void FollowBoard()
     {
+        // Also when nothing seems to have changed: it can have been open for a moment, and somebody looked just then.
+        WatchEscape();
         var isOpen = _parts.Board.IsOpen;
         if (!isOpen && _turn is { IsOnBoard: true })
         {
@@ -266,8 +268,6 @@ public sealed class Teacher : IAsyncDisposable
             _parts.Stage.Hidden = _wereDrawingsHidden;
             Guarded(() => BoardClosed?.Invoke());
         }
-
-        WatchEscape();
     }
 
     /// <summary>Only while something needs it.</summary>
@@ -353,9 +353,11 @@ public sealed class Teacher : IAsyncDisposable
 
     /// <param name="wish">Who wants the answer on the board, if that is known already.</param>
     /// <param name="picture">What to ask about. Null for the screen or the board as it is now.</param>
-    private void Begin(string question, bool goesOn, BoardWish? wish, ScreenPicture? picture = null)
+    /// <param name="isAgain">See <see cref="Turn.IsAgain"/>.</param>
+    private void Begin(string question, bool goesOn, BoardWish? wish, ScreenPicture? picture = null, bool isAgain = false)
     {
         var turn = NewTurn();
+        turn.IsAgain = isAgain;
         Think(turn, async () =>
         {
             if (AsCommand(question) is { } command)
@@ -388,7 +390,7 @@ public sealed class Teacher : IAsyncDisposable
         Post(turn, () =>
         {
             _lastQuestion = (question, goesOn, wish);
-            _again = () => Begin(question, goesOn, wish);
+            _again = () => Begin(question, goesOn, wish, isAgain: true);
         });
     }
 
@@ -407,7 +409,16 @@ public sealed class Teacher : IAsyncDisposable
         StartQuietly(() => _parts.Tutor.PrepareAsync(true, default));
         Start(turn, async () =>
         {
-            turn.Picture = await _parts.Screen.TakeAsync(turn.Token);
+            try
+            {
+                turn.Picture = await _parts.Screen.TakeAsync(turn.Token);
+            }
+            catch (ScreenUnavailableException e)
+            {
+                // Nobody asks about the screen. Only what was on it cannot be kept then.
+                Trace.TraceWarning($"The board opens without a picture of the screen: {e.Message}");
+            }
+
             Open(turn);
             await turn.Opening!;
             return new(TeacherState.Idle);
@@ -498,6 +509,14 @@ public sealed class Teacher : IAsyncDisposable
 
     private async Task<TeacherView?> AnswerAsync(Turn turn, ScreenPicture picture)
     {
+        if (turn.Wish is null && _parts.Board.IsOpen)
+        {
+            // It came although it was called off a moment ago. Now the student sees the board, not the screen.
+            (turn.IsOnBoard, turn.Wish) = (true, BoardWish.Asked);
+            RememberLast(turn);
+            picture = await TakePictureAsync(turn);
+        }
+
         turn.Picture = picture;
         var answer = Guid.NewGuid();
         var drawn = new List<ScriptCommand>();
@@ -578,7 +597,7 @@ public sealed class Teacher : IAsyncDisposable
             using var either = CancellationTokenSource.CreateLinkedTokenSource(turn.OverToken, limit.Token);
             try
             {
-                await board.OpenAsync(turn.Picture!.Monitor, turn.Picture, either.Token);
+                await board.OpenAsync(turn.Picture?.Monitor ?? _parts.Screen.PointedAt(), turn.Picture, either.Token);
             }
             catch (Exception e) when (!turn.IsOver && e is not OutOfMemoryException)
             {
@@ -617,7 +636,11 @@ public sealed class Teacher : IAsyncDisposable
             {
                 // In this order, for the question itself is not something said before.
                 var sight = _parts.Board.Sight;
-                turn.Do(() => _parts.Board.AddTalk(new(IsStudent: true, turn.Question!)));
+                if (!turn.IsAgain || sight.Talk.LastOrDefault(t => t.IsStudent)?.Text != turn.Question)
+                {
+                    turn.Do(() => _parts.Board.AddTalk(new(IsStudent: true, turn.Question!)));
+                }
+
                 await AskAsync(turn, question with { AlreadyDrawn = [], Board = sight }, arrived);
             }
         }

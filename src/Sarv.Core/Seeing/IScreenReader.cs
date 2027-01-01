@@ -17,6 +17,10 @@ public interface IScreenReader : IDisposable
     /// <summary>Called when the key goes down, so that the picture is quick later. It does not wait. Safe to call often.</summary>
     void Prepare();
 
+    /// <summary>The monitor under the pointer. It is known also when no picture can be taken.</summary>
+    /// <exception cref="ScreenUnavailableException">Windows does not say where the pointer is.</exception>
+    MonitorInfo PointedAt();
+
     /// <summary>The monitor under the pointer, without anything Sarv shows.</summary>
     /// <exception cref="ScreenUnavailableException">The screen cannot be read now. A later call may work.</exception>
     Task<ScreenPicture> TakeAsync(CancellationToken ct);

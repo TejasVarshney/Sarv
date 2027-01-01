@@ -7,19 +7,17 @@ namespace Sarv.Windows.Tests;
 
 public sealed class TalkKeyLogicTests : IDisposable
 {
-    private const ushort LeftCtrl = 0xA2, RightCtrl = 0xA3, LeftAlt = 0xA4, RightAlt = 0xA5, LeftShift = 0xA0, LeftWin = 0x5B, C = 0x43, Escape = 0x1B;
+    private const ushort LeftCtrl = 0xA2, RightCtrl = 0xA3, LeftAlt = 0xA4, RightAlt = 0xA5, LeftShift = 0xA0, LeftWin = 0x5B, C = 0x43;
 
     private readonly ManualTime _time = new();
     private readonly HashSet<ushort> _reallyDown = [];
     private readonly TalkKeyLogic _logic;
     private readonly List<TalkKeyEvent> _events = [];
-    private int _escapes;
 
     public TalkKeyLogicTests()
     {
         _logic = new TalkKeyLogic(_time, _reallyDown.Contains);
         _logic.Happened += _events.Add;
-        _logic.EscapePressed += () => _escapes++;
     }
 
     public void Dispose() => _logic.Dispose();
@@ -219,17 +217,13 @@ public sealed class TalkKeyLogicTests : IDisposable
     [Fact]
     public void Paused_gives_no_events()
     {
-        _logic.WatchEscape = true;
         _logic.Paused = true;
-        Down(Escape);
-        Up(Escape);
         Down(LeftCtrl, LeftAlt);
         Wait(1000);
         _logic.Paused = false;
         Wait(1000);
         Up(LeftAlt, LeftCtrl);
         Assert.Empty(_events);
-        Assert.Equal(0, _escapes);
 
         Down(LeftCtrl, LeftAlt);
         Assert.Equal([Pressed], _events);
@@ -282,30 +276,15 @@ public sealed class TalkKeyLogicTests : IDisposable
     }
 
     [Fact]
-    public void Escape_only_while_watched()
-    {
-        Down(Escape);
-        Up(Escape);
-        Assert.Equal(0, _escapes);
-        _logic.WatchEscape = true;
-        Down(Escape);
-        Down(Escape);
-        Up(Escape);
-        Assert.Equal(1, _escapes);
-    }
-
-    [Fact]
     public void Injected_keys_are_ignored()
     {
-        _logic.WatchEscape = true;
-        foreach (var key in new[] { LeftCtrl, LeftAlt, Escape })
+        foreach (var key in new[] { LeftCtrl, LeftAlt })
         {
             _logic.Key(key, down: true, extended: false, injected: true);
         }
 
         Wait(1000);
         Assert.Empty(_events);
-        Assert.Equal(0, _escapes);
 
         Down(LeftCtrl, LeftAlt);
         _logic.Key(C, down: true, extended: false, injected: true);
