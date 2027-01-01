@@ -95,6 +95,7 @@ public class BoardFileTests
     [InlineData("[1512,960]", $$"""{"id":"b1","answer":"{{Answer}}","by":"teacher","content":{"note":"x"},"strokes":[],"pin":[1]}""", "")]
     [InlineData("[1512,960]", $$"""{"id":"b1","answer":"{{Answer}}","by":"teacher","content":{"note":"x"},"picture":{"size":[1,1],"credit":"c"},"strokes":[]}""", "")]
     [InlineData("[1512,960]", "", """{"colour":"c","width":1,"points":[1,2,3]}""")]
+    [InlineData("[1512,960]", "", """{"colour":"c","width":1,"points":[1,2],"pressures":[1,1]}""")]
     public void One_mistake_in_the_description_is_enough(string page, string blocks, string strokes) =>
         Assert.Throws<InvalidDataException>(() => BoardFile.Read(Zip(Description(page, blocks, strokes))));
 
@@ -136,7 +137,7 @@ public class BoardFileTests
             .Append(new BoardText(BoardTextKind.Note, "यह केंद्रक है \"quoted\"\nline"))
             .Select((c, i) => new BoardBlock($"b{i + 1}", Guid.NewGuid(), i % 2 == 0 ? Writer.Teacher : Writer.Student, c)).ToList();
         PenStroke pen = new([new(1.25, -2), new(3, 4)], "#80FFFFFF", 2.5);
-        blocks[1] = blocks[1] with { PinnedAt = new(-10.5, 20), Strokes = [pen, pen with { Points = [] }] };
+        blocks[1] = blocks[1] with { PinnedAt = new(-10.5, 20), Strokes = [pen, pen with { Points = [] }, pen with { Pressures = [0.25, 1] }] };
         var picture = blocks.FindIndex(b => b.Content is Picture);
         blocks[picture] = blocks[picture] with { Picture = new([1, 2, 3], 900, 600, "नाम, CC BY-SA 4.0", "https://example.org/a") };
         blocks.Add(new("b50", Guid.NewGuid(), Writer.Teacher, new Picture("root", "A root")) { Picture = new([4], 1, 2, "", null) });
@@ -150,7 +151,7 @@ public class BoardFileTests
         $"{b.Id} {b.Answer} {b.By} {SceneTests.Describe(b.Content)} {b.PinnedAt} {string.Join(';', b.Strokes.Select(Describe))} "
         + (b.Picture is { } p ? $"{Convert.ToHexString(p.Png)} {p.Width}x{p.Height} {p.Credit} {p.Source ?? "none"}" : "no picture");
 
-    private static string Describe(PenStroke s) => $"{s.Colour} {s.Width} {string.Join(',', s.Points)}";
+    private static string Describe(PenStroke s) => $"{s.Colour} {s.Width} {string.Join(',', s.Points)} {(s.Pressures is { } p ? string.Join(',', p) : "none")}";
 
     private static MemoryStream Written(BoardState board)
     {

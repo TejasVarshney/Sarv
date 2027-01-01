@@ -7,6 +7,12 @@ using Box = Sarv.Core.Script.Box;
 
 namespace Sarv.Ink;
 
+/// <param name="Left">From the left edge of the block to its letters.</param>
+/// <param name="Top">From its upper edge to the first line.</param>
+/// <param name="Size">Of the letters.</param>
+/// <param name="Width">The room for a line. A longer text goes on in the next.</param>
+public readonly record struct TextPlace(double Left, double Top, double Size, double Width);
+
 /// <summary>
 /// Turns blocks of a blackboard into ink. Use one for each graphics device, and make a new one when that changes. All
 /// that a block needs is made here, so that drawing it is quick.
@@ -20,6 +26,12 @@ public sealed class BlockMaker(ID2D1DeviceContext context, Chalk chalk) : IDispo
     private const double Pen = 0.6;
     private const double FinePen = 0.4;
     private const float Faint = 0.4f;
+
+    private const double HeadingSize = 38;
+    private const double NoteSize = 24, NoteIndent = 26;
+    private const double FactSize = 25, FactAcross = 18, FactDown = 9, FactLine = 6;
+    private const double TermSize = 26;
+    private const double StepSize = 24, StepIndent = 44, StepTop = 2;
 
     private readonly ID2D1DeviceContext1 _context = context.QueryInterface<ID2D1DeviceContext1>();
 
@@ -36,6 +48,22 @@ public sealed class BlockMaker(ID2D1DeviceContext context, Chalk chalk) : IDispo
     /// do it.
     /// </summary>
     public static void GetReady() => _ = new FormulaInk(@"\frac{a}{b}", 32);
+
+    /// <summary>Where a text box over the block has to be. Null for a block that is more than its words.</summary>
+    /// <param name="width">As for <see cref="Make"/>.</param>
+    public static TextPlace? TextOf(ScriptCommand content, double width = BoardLayout.Column)
+    {
+        var inner = width - (2 * Edge);
+        return content switch
+        {
+            BoardText { Kind: BoardTextKind.Heading } => new(Edge, 0, HeadingSize, inner),
+            BoardText { Kind: BoardTextKind.Fact } => new(Edge + FactAcross, FactLine + FactDown, FactSize, inner - (2 * FactAcross)),
+            BoardText => new(Edge + NoteIndent, 0, NoteSize, inner - NoteIndent),
+            Definition => new(Edge, 0, TermSize, inner),
+            Steps => new(Edge + StepIndent, StepTop, StepSize, inner - StepIndent),
+            _ => null,
+        };
+    }
 
     /// <summary>
     /// The same block always gives the same ink. One that has no place in the width or the height is made smaller as a
@@ -131,7 +159,7 @@ public sealed class BlockMaker(ID2D1DeviceContext context, Chalk chalk) : IDispo
 
     private void Heading(Page page, string text)
     {
-        if (page.Text(text, chalk.Heading, 38, page.Inner) is { } heading)
+        if (page.Text(text, chalk.Heading, HeadingSize, page.Inner) is { } heading)
         {
             page.Put(heading, Edge, 0);
             var y = heading.Area.Height + 2;
@@ -141,29 +169,27 @@ public sealed class BlockMaker(ID2D1DeviceContext context, Chalk chalk) : IDispo
 
     private void Note(Page page, string text)
     {
-        const double size = 24, indent = 26;
-        if (page.Text(text, chalk.Text, size, page.Inner - indent) is { } note)
+        if (page.Text(text, chalk.Text, NoteSize, page.Inner - NoteIndent) is { } note)
         {
-            var y = Middle(size);
+            var y = Middle(NoteSize);
             page.Line(new(Edge, y), new(Edge + 13, y), chalk.Heading, Pen);
-            page.Put(note, Edge + indent, 0);
+            page.Put(note, Edge + NoteIndent, 0);
         }
     }
 
     private void Fact(Page page, string text)
     {
-        const double across = 18, down = 9, line = 6;
-        if (page.Text(text, chalk.Fact, 25, page.Inner - (2 * across)) is { } fact)
+        if (page.Text(text, chalk.Fact, FactSize, page.Inner - (2 * FactAcross)) is { } fact)
         {
-            page.Put(fact, Edge + across, line + down);
-            page.Shape(new Box(new(Edge, line, fact.Area.Width + (2 * across), fact.Area.Height + (2 * down)), false, null, null), chalk.Fact, Pen);
+            page.Put(fact, Edge + FactAcross, FactLine + FactDown);
+            page.Shape(new Box(new(Edge, FactLine, fact.Area.Width + (2 * FactAcross), fact.Area.Height + (2 * FactDown)), false, null, null), chalk.Fact, Pen);
         }
     }
 
     private void Define(Page page, Definition definition)
     {
         const double indent = 26;
-        if (page.Text(definition.Term, chalk.Term, 26, page.Inner) is { } term)
+        if (page.Text(definition.Term, chalk.Term, TermSize, page.Inner) is { } term)
         {
             page.Put(term, Edge, 0);
         }
@@ -194,16 +220,16 @@ public sealed class BlockMaker(ID2D1DeviceContext context, Chalk chalk) : IDispo
 
     private void Write(Page page, Steps steps)
     {
-        const double size = 24, radius = 14, indent = 44, between = 8;
-        var y = 2.0;
+        const double radius = 14, between = 8;
+        var y = StepTop;
         for (var i = 0; i < steps.Items.Count; i++)
         {
-            var middle = new Pt(Edge + radius + 1, y + Middle(size));
+            var middle = new Pt(Edge + radius + 1, y + Middle(StepSize));
             page.Number(i + 1, middle, radius);
-            var item = page.Text(steps.Items[i], chalk.Text, size, page.Inner - indent);
+            var item = page.Text(steps.Items[i], chalk.Text, StepSize, page.Inner - StepIndent);
             if (item is not null)
             {
-                page.Put(item, Edge + indent, y);
+                page.Put(item, Edge + StepIndent, y);
             }
 
             y = Math.Max(y + (item?.Area.Height ?? 0), middle.Y + radius) + between;

@@ -66,6 +66,29 @@ public sealed class BlockTests : IDisposable
         }
     }
 
+    /// <summary>A text box over a block must have its letters where the block has them, or they would jump when it opens.</summary>
+    [Fact]
+    public void Says_where_the_text_of_a_block_begins()
+    {
+        ScriptCommand[] contents =
+        [
+            new BoardText(BoardTextKind.Heading, "HHH"), new BoardText(BoardTextKind.Note, "HHH"), new BoardText(BoardTextKind.Fact, "HHH"),
+            new Definition("HHH", "HHH"), new Steps(["HHH"]),
+        ];
+        foreach (var content in contents)
+        {
+            var place = BlockMaker.TextOf(content)!.Value;
+            using var ink = Make(content);
+            Assert.Contains(place.Size, ink.TextSizes);
+            var (left, top) = (Corner.X + place.Left, Corner.Y + place.Top);
+            var beside = _paper.Ink(Paint(ink, Later)).Where(p => p.X > left - 6 && p.Y > top + (place.Size * 0.5) && p.Y < top + (place.Size * 0.9)).ToList();
+            Assert.InRange(beside.Min(p => p.X), left, left + 5);
+        }
+
+        Assert.Null(BlockMaker.TextOf(Cell));
+        Assert.Null(BlockMaker.TextOf(new Formula("a", "b")));
+    }
+
     [Fact]
     public void A_table_of_40_rows_is_shrunk_to_a_page()
     {

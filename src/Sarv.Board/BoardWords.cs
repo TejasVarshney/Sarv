@@ -17,6 +17,16 @@ public sealed record BoardWords
 
     public required string KeepScreen { get; init; }
 
+    public required string Pen { get; init; }
+
+    public required string Undo { get; init; }
+
+    /// <summary>The button for an empty board.</summary>
+    public required string New { get; init; }
+
+    /// <summary>In an empty text box on the board, and its name for screen readers.</summary>
+    public required string WriteHere { get; init; }
+
     /// <summary>In place of a title in the list.</summary>
     public required string Drawing { get; init; }
 

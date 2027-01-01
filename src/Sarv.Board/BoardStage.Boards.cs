@@ -46,6 +46,19 @@ public sealed partial class BoardStage
 
         try
         {
+            await OnUiAsync(() =>
+            {
+                _tools.Finish();
+                return Task.CompletedTask;
+            }).ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException)
+        {
+            // The thread of the windows has ended, and with it the text box.
+        }
+
+        try
+        {
             await Task.WhenAll(screens).WaitAsync(ScreensLimit, _time).ConfigureAwait(false);
         }
         catch (TimeoutException)
@@ -126,6 +139,7 @@ public sealed partial class BoardStage
 
         Later(async () =>
         {
+            _tools.Finish();
             _most = most;
             var boards = await Task.Run(async () =>
             {

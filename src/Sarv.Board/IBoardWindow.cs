@@ -24,6 +24,9 @@ internal interface IBoardWindow : IDisposable
 
     event Action? KeepScreenAsked;
 
+    /// <summary>The student wants an empty board.</summary>
+    event Action? NewAsked;
+
     nint Handle { get; }
 
     MonitorInfo Monitor { get; }
@@ -47,6 +50,12 @@ internal interface IBoardWindow : IDisposable
     /// <summary>What the list over the board has. Null takes it away.</summary>
     BoardList? List { set; }
 
+    /// <summary>The student's hand on the board that is open: it gets the pointer and the keys, and says what text box to show.</summary>
+    BoardTools Tools { set; }
+
+    /// <summary>A hand is writing just now, so what stands beside the board steps back.</summary>
+    bool TeacherWrites { set; }
+
     /// <summary>Does what is slow the first time. Nothing of it can be seen.</summary>
     Task GetReadyAsync(MonitorInfo monitor);
 
@@ -56,8 +65,8 @@ internal interface IBoardWindow : IDisposable
     /// </summary>
     Task ShowAsync(MonitorInfo monitor);
 
-    /// <summary>Comes above all other windows again, and leaves the front and the keyboard where they are.</summary>
-    void Raise();
+    /// <summary>Comes above all other windows again, with the keyboard.</summary>
+    void ComeToFront();
 
     /// <summary>Takes it from the screen, and gives the front back to the window that had it.</summary>
     void Hide();
@@ -94,34 +103,45 @@ internal sealed record BoardLook(MonitorInfo Monitor, Chalk Chalk, SizeD Page)
 {
     /// <summary>A block must have a place in a column.</summary>
     public SizeD Most => new(BoardLayout.Column, Math.Max(100, Page.Height - (2 * BoardLayout.Margin)));
+
+    /// <summary>Whether two states of a block have the same ink. A place and the strokes on it change nothing of that.</summary>
+    public static bool IsSameInk(BoardBlock one, BoardBlock other) =>
+        one.Id == other.Id && one.By == other.By && ReferenceEquals(one.Content, other.Content) && ReferenceEquals(one.Picture, other.Picture);
 }
 
 /// <summary>Everything that is on the screen at a moment.</summary>
 /// <param name="Opacity">Of the whole window.</param>
 /// <param name="Settling">How large the content is while the board opens. Its middle stays in its place.</param>
 /// <param name="IsMoving">The next frame will have another camera or size, so keeping a picture of this one is no use.</param>
+/// <param name="Chosen">The block with a frame round it.</param>
+/// <param name="Trail">What the student is drawing.</param>
 internal sealed record BoardFrame(
     BoardLook Look, Camera Camera, double Opacity, double Settling, bool IsMoving,
-    IReadOnlyList<ShownBlock> Blocks, IReadOnlyList<PenStroke> Strokes)
+    IReadOnlyList<ShownBlock> Blocks, IReadOnlyList<PenStroke> Strokes, string? Chosen, ShownTrail? Trail)
 {
     public bool Shows(BoardFrame? other) =>
         other is not null && Look == other.Look && Camera == other.Camera && Opacity.Equals(other.Opacity) && Settling.Equals(other.Settling)
-        && IsMoving == other.IsMoving && ReferenceEquals(Strokes, other.Strokes) && Blocks.SequenceEqual(other.Blocks);
+        && IsMoving == other.IsMoving && Chosen == other.Chosen && Trail == other.Trail && ReferenceEquals(Strokes, other.Strokes) && Blocks.SequenceEqual(other.Blocks);
 }
+
+/// <param name="Count">How many of its points there are to draw.</param>
+/// <param name="At">What its points count from.</param>
+internal readonly record struct ShownTrail(PenTrail Trail, int Count, Pt At);
 
 /// <param name="Block">The same object for as long as nothing in it changes.</param>
 /// <param name="At">Its top left corner on the board.</param>
 /// <param name="Since">How long the hand has been writing it. Null when it is finished.</param>
 /// <param name="IsMoving">It is on its way to another place.</param>
 /// <param name="Found">How far a picture that was found has come in place of its empty frame, from 0 to 1.</param>
-internal readonly record struct ShownBlock(BoardBlock Block, Pt At, TimeSpan? Since, bool IsMoving, double Found)
+/// <param name="IsOpen">Its text stands in a text box now, so only the strokes on it are drawn.</param>
+internal readonly record struct ShownBlock(BoardBlock Block, Pt At, TimeSpan? Since, bool IsMoving, double Found, bool IsOpen)
 {
     /// <summary>It looks the same in the next frame, if nobody touches it.</summary>
     public bool IsSettled => Since is null && !IsMoving && Found >= 1;
 
     public bool Equals(ShownBlock other) =>
         ReferenceEquals(Block, other.Block) && At == other.At && Since == other.Since && IsMoving == other.IsMoving
-        && Found.Equals(other.Found);
+        && Found.Equals(other.Found) && IsOpen == other.IsOpen;
 
-    public override int GetHashCode() => HashCode.Combine(Block.Id, At, Since, IsMoving, Found);
+    public override int GetHashCode() => HashCode.Combine(Block.Id, At, Since, IsMoving, Found, IsOpen);
 }

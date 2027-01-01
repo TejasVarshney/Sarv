@@ -382,6 +382,21 @@ public class TeacherBoardTests
     }
 
     [Fact]
+    public async Task Escape_leaves_an_open_text_box_before_the_list()
+    {
+        await using var lesson = new Lesson();
+        await lesson.OpenBoardAsync();
+        (lesson.Board.HasTextBox, lesson.Board.HasList) = (true, true);
+        lesson.Key.Escape();
+        await lesson.UntilAsync(() => !lesson.Board.HasTextBox);
+        await Lesson.SettleAsync();
+        Assert.True(lesson.Board.HasList);
+        lesson.Key.Escape();
+        await lesson.UntilAsync(() => !lesson.Board.HasList);
+        Assert.True(lesson.Board.IsOpen);
+    }
+
+    [Fact]
     public async Task Before_another_board_comes_the_answer_is_over()
     {
         await using var lesson = new Lesson();
@@ -610,11 +625,25 @@ public class TeacherBoardTests
         Assert.Empty(lesson.Board.Sight.Talk);
         await lesson.UntilAsync(() => lesson.Key.WatchEscape);
 
-        // A second click changes nothing.
+        // A second click only brings it back, if it is behind another window by now.
         var opened = lesson.Log.Count("board open");
         lesson.Teacher.OpenBoard();
-        await Lesson.SettleAsync();
+        await lesson.UntilAsync(() => lesson.Log.Count("board to front") == 1);
         Assert.Equal(opened, lesson.Log.Count("board open"));
+    }
+
+    /// <summary>They may have gone to another window, and an answer alone must not cover that.</summary>
+    [Theory]
+    [InlineData("What is this?", 0)]
+    [InlineData("Explain this in detail", 1)]
+    public async Task An_open_board_comes_to_the_front_only_for_who_wants_it(string question, int times)
+    {
+        await using var lesson = new Lesson();
+        await lesson.OpenBoardAsync();
+        lesson.Tutor.Answers.Enqueue(new([Small]));
+        lesson.Teacher.Ask(question);
+        await lesson.RunAsync(() => lesson.Board.Sight.Blocks.Count == 2 && lesson.Teacher.View.State == TeacherState.Idle);
+        Assert.Equal(times, lesson.Log.Count("board to front"));
     }
 
     [Fact]

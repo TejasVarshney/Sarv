@@ -118,12 +118,15 @@ internal sealed class BoardSurface(IPanel panel) : IBoardSurface
         private readonly ID2D1StrokeStyle _round;
         private readonly Dictionary<string, ID2D1SolidColorBrush> _colours = [];
         private readonly Dictionary<string, (BoardBlock Block, SizeD Most, BlockInk? Ink)> _inks = [];
-        private readonly Dictionary<PenStroke, ID2D1PathGeometry> _strokes = new(ReferenceEqualityComparer.Instance);
+        private readonly PenInk _pen;
         private BlockMaker? _maker;
         private Chalk? _chalk;
         private ID2D1GeometryRealization? _dots;
         private (int Across, int Down) _dotCount;
         private double _panelScale;
+
+        /// <summary>The frame round the block that the student has chosen last.</summary>
+        private (SizeD Size, ID2D1PathGeometry Shape)? _frame;
 
         /// <summary>What <see cref="_finished"/> shows.</summary>
         private (BoardLook Look, Camera Camera, IReadOnlyList<PenStroke> Strokes, List<ShownBlock> Blocks)? _kept;
@@ -180,6 +183,7 @@ internal sealed class BoardSurface(IPanel panel) : IBoardSurface
                 {
                     StartCap = CapStyle.Round, EndCap = CapStyle.Round, LineJoin = LineJoin.Round,
                 }));
+                _pen = Own(new PenInk(_shapes, _context, _round));
             }
             catch
             {
@@ -205,7 +209,7 @@ internal sealed class BoardSurface(IPanel panel) : IBoardSurface
 
             if (_inks.TryGetValue(block.Id, out var known))
             {
-                if (ReferenceEquals(known.Block, block) && known.Most == look.Most)
+                if (BoardLook.IsSameInk(known.Block, block) && known.Most == look.Most)
                 {
                     return known.Ink;
                 }
@@ -242,6 +246,11 @@ internal sealed class BoardSurface(IPanel panel) : IBoardSurface
                 InkOf(block.Block, frame.Look);
             }
 
+            if (frame.Trail is null)
+            {
+                _pen.LetGoOfTrail();
+            }
+
             if (!frame.IsMoving)
             {
                 KeepFinished(frame);
@@ -263,6 +272,7 @@ internal sealed class BoardSurface(IPanel panel) : IBoardSurface
                 {
                     DrawBoard(frame);
                     DrawBlocks(frame, frame.Blocks);
+                    DrawHand(frame);
                     return;
                 }
 
@@ -271,6 +281,7 @@ internal sealed class BoardSurface(IPanel panel) : IBoardSurface
                 _context.DrawBitmap(_finished, 1, Vortice.Direct2D1.BitmapInterpolationMode.NearestNeighbor);
                 _context.PrimitiveBlend = PrimitiveBlend.SourceOver;
                 DrawBlocks(frame, frame.Blocks.Where(b => !b.IsSettled));
+                DrawHand(frame);
             });
             _swapChain.Present(1, PresentFlags.None).CheckError();
             panel.SetOpacity(frame.Opacity);
@@ -279,11 +290,7 @@ internal sealed class BoardSurface(IPanel panel) : IBoardSurface
         public void Dispose()
         {
             ForgetInk();
-            foreach (var stroke in _strokes.Values)
-            {
-                stroke.Dispose();
-            }
-
+            _frame?.Shape.Dispose();
             _dots?.Dispose();
             if (_context is not null)
             {
@@ -357,12 +364,7 @@ internal sealed class BoardSurface(IPanel panel) : IBoardSurface
         /// <summary>Lets go of strokes that were taken back, or are on another board.</summary>
         private void ForgetStrokes(BoardFrame frame)
         {
-            var here = frame.Blocks.SelectMany(b => b.Block.Strokes).Concat(frame.Strokes).ToHashSet<PenStroke>(ReferenceEqualityComparer.Instance);
-            foreach (var gone in _strokes.Keys.Where(s => !here.Contains(s)).ToList())
-            {
-                _strokes[gone].Dispose();
-                _strokes.Remove(gone);
-            }
+            _pen.Keep(frame.Blocks.SelectMany(b => b.Block.Strokes).Concat(frame.Strokes).ToHashSet<PenStroke>(ReferenceEqualityComparer.Instance));
         }
 
         private void Draw(ID2D1Bitmap1 on, Action draw)
@@ -458,7 +460,11 @@ internal sealed class BoardSurface(IPanel panel) : IBoardSurface
                 }
 
                 _context.Transform = transform;
-                ink.Draw(_context, shown.At, shown.Since ?? Later, 1, shown.Found);
+                if (!shown.IsOpen)
+                {
+                    ink.Draw(_context, shown.At, shown.Since ?? Later, 1, shown.Found);
+                }
+
                 _context.Transform = Matrix3x2.CreateTranslation((float)shown.At.X, (float)shown.At.Y) * transform;
                 DrawStrokes(shown.Block.Strokes, frame.Look.Chalk);
             }
@@ -466,36 +472,69 @@ internal sealed class BoardSurface(IPanel panel) : IBoardSurface
 
         private void DrawStrokes(IReadOnlyList<PenStroke> strokes, Chalk chalk)
         {
-            foreach (var stroke in strokes.Where(s => s.Points.Count > 0))
+            foreach (var stroke in strokes)
             {
-                if (!_strokes.TryGetValue(stroke, out var line))
-                {
-                    _strokes[stroke] = line = Line(stroke.Points);
-                }
-
-                // The student's own chalk changes with the board, or it could hardly be seen on the other one.
-                var isOwn = stroke.Colour == Chalk.Dark.Student || stroke.Colour == Chalk.Light.Student;
-                _context.DrawGeometry(line, Brush(isOwn ? chalk.Student : stroke.Colour), (float)stroke.Width, _round);
+                _pen.Draw(stroke, OfStudent(stroke.Colour, chalk));
             }
         }
 
-        /// <summary>A smooth line: each point bends it from the middle before it to the middle after it.</summary>
-        private ID2D1PathGeometry Line(IReadOnlyList<Pt> points)
+        /// <summary>The student's own chalk changes with the board, or it could hardly be seen on the other one.</summary>
+        private ID2D1SolidColorBrush OfStudent(string colour, Chalk chalk) =>
+            Brush(colour == Chalk.Dark.Student || colour == Chalk.Light.Student ? chalk.Student : colour);
+
+        /// <summary>What the student does just now: the frame round the chosen block, and the trail of the pen.</summary>
+        private void DrawHand(BoardFrame frame)
         {
-            static Vector2 At(Pt p) => new((float)p.X, (float)p.Y);
-            var line = _shapes.CreatePathGeometry();
-            using var sink = line.Open();
-            sink.BeginFigure(At(points[0]), FigureBegin.Hollow);
-            for (var i = 1; i < points.Count - 1; i++)
+            var transform = Transform(frame);
+            if (frame.Chosen is { } chosen && frame.Blocks.FirstOrDefault(b => b.Block.Id == chosen) is { Block: not null } shown && _inks[chosen].Ink is { } ink)
             {
-                sink.AddQuadraticBezier(new QuadraticBezierSegment { Point1 = At(points[i]), Point2 = (At(points[i]) + At(points[i + 1])) / 2 });
+                // As thin in a closer view as from far away.
+                const double thin = 1.5;
+                _context.Transform = Matrix3x2.CreateTranslation((float)shown.At.X, (float)shown.At.Y) * transform;
+                _context.DrawGeometry(Frame(ink.Size), Brush(frame.Look.Chalk.Student), (float)(thin / frame.Camera.Zoom), _round);
             }
 
-            // A line without any length is a dot, because its ends are round.
-            sink.AddLine(At(points[^1]));
-            sink.EndFigure(FigureEnd.Open);
-            sink.Close();
-            return line;
+            if (frame.Trail is { } trail)
+            {
+                _context.Transform = Matrix3x2.CreateTranslation((float)trail.At.X, (float)trail.At.Y) * transform;
+                _pen.Draw(trail, OfStudent(trail.Trail.Colour, frame.Look.Chalk));
+            }
+        }
+
+        /// <summary>Four strokes of a quick hand, which run a little over the corners.</summary>
+        private ID2D1PathGeometry Frame(SizeD size)
+        {
+            if (_frame is { } known && known.Size == size)
+            {
+                return known.Shape;
+            }
+
+            const float away = 9, over = 5, bend = 2.2f;
+            _frame?.Shape.Dispose();
+            _frame = null;
+            var (left, top, right, bottom) = (-away, -away, (float)size.Width + away, (float)size.Height + away);
+            var shape = _shapes.CreatePathGeometry();
+            using (var sink = shape.Open())
+            {
+                Side(new(left - over, top + 1), new(right + (over * 0.4f), top - 1), new(0, -bend));
+                Side(new(right - 1, top - over), new(right + 1, bottom + (over * 0.6f)), new(bend * 0.8f, 0));
+                Side(new(right + over, bottom - 0.5f), new(left - (over * 0.5f), bottom + 1), new(0, bend));
+                Side(new(left + 0.5f, bottom + over), new(left - 0.5f, top - (over * 0.3f)), new(-bend * 0.6f, 0));
+                sink.Close();
+
+                void Side(Vector2 from, Vector2 to, Vector2 outwards)
+                {
+                    sink.BeginFigure(from, FigureBegin.Hollow);
+                    sink.AddBezier(new BezierSegment
+                    {
+                        Point1 = Vector2.Lerp(from, to, 0.3f) + outwards, Point2 = Vector2.Lerp(from, to, 0.7f) - (outwards * 0.5f), Point3 = to,
+                    });
+                    sink.EndFigure(FigureEnd.Open);
+                }
+            }
+
+            _frame = (size, shape);
+            return shape;
         }
 
         private ID2D1SolidColorBrush Brush(string colour)

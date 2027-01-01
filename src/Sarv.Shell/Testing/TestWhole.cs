@@ -294,7 +294,9 @@ internal sealed class TestWhole
 
         public void StartNew() => _inner.StartNew();
 
-        public bool HideList() => _inner.HideList();
+        public bool Escape() => _inner.Escape();
+
+        public void ComeToFront() => _inner.ComeToFront();
 
         public void Close() => _inner.Close();
 

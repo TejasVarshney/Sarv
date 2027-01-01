@@ -20,6 +20,9 @@ public static class BoardFile
     /// <summary>Older files do not have it, and in those nobody gave one.</summary>
     private const string GivenTitle = "titleGiven";
 
+    /// <summary>Only a pen that can tell has it, and older files never do.</summary>
+    private const string Pressures = "pressures";
+
     public static void Write(Stream to, BoardState board)
     {
         using var zip = new ZipArchive(to, ZipArchiveMode.Create, leaveOpen: true);
@@ -177,6 +180,11 @@ public static class BoardFile
             json.WriteString("colour", stroke.Colour);
             json.WriteNumber("width", stroke.Width);
             ScriptWriter.Numbers(json, "points", [.. stroke.Points.SelectMany(p => new[] { p.X, p.Y })]);
+            if (stroke.Pressures is { } pressures)
+            {
+                ScriptWriter.Numbers(json, Pressures, [.. pressures]);
+            }
+
             json.WriteEndObject();
         }
 
@@ -221,9 +229,16 @@ public static class BoardFile
                 picture.TryGetProperty("source", out _) ? Text(picture, "source") : null)
             : throw new FormatException("A picture needs a size.");
 
-    private static List<PenStroke> ReadStrokes(JsonElement from) =>
-        [.. from.GetProperty("strokes").EnumerateArray().Select(s => new PenStroke(
-            ReadPoints(s.GetProperty("points")), Text(s, "colour"), Finite(s.GetProperty("width"))))];
+    private static List<PenStroke> ReadStrokes(JsonElement from) => [.. from.GetProperty("strokes").EnumerateArray().Select(ReadStroke)];
+
+    private static PenStroke ReadStroke(JsonElement stroke)
+    {
+        var points = ReadPoints(stroke.GetProperty("points"));
+        var pressures = stroke.TryGetProperty(Pressures, out var all) ? all.EnumerateArray().Select(Finite).ToList() : null;
+        return pressures is null || pressures.Count == points.Count
+            ? new(points, Text(stroke, "colour"), Finite(stroke.GetProperty("width"))) { Pressures = pressures }
+            : throw new FormatException("Every point needs a pressure, or none.");
+    }
 
     private static Pt ReadPoint(JsonElement numbers) =>
         ReadPoints(numbers) is [var point] ? point : throw new FormatException("A place needs two numbers.");

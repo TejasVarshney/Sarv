@@ -192,6 +192,9 @@
   <data name="BoardClose" xml:space="preserve"><value>Close the board</value></data>
   <data name="BoardScreen" xml:space="preserve"><value>What was on your screen</value></data>
   <data name="BoardKeepScreen" xml:space="preserve"><value>Keep screenshot</value></data>
+  <data name="BoardPen" xml:space="preserve"><value>Pen</value></data>
+  <data name="BoardNew" xml:space="preserve"><value>New</value></data>
+  <data name="BoardWriteHere" xml:space="preserve"><value>Write here</value></data>
   <data name="BoardDrawing" xml:space="preserve"><value>Saved drawing</value></data>
   <data name="BoardMore" xml:space="preserve"><value>Show more</value></data>
   <data name="BoardNone" xml:space="preserve"><value>Your boards save themselves. You will find them here.</value></data>

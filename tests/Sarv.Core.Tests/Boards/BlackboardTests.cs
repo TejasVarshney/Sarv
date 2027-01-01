@@ -393,6 +393,69 @@ public class BlackboardTests
         Assert.Equal((Wanted("leaf"), Leaf), (Only.Content, Only.Picture));
     }
 
+    [Fact]
+    public void A_block_can_be_put_somewhere_in_the_same_step()
+    {
+        var block = _board.Add(default, Writer.Student, Note("mine"), new(5, 6));
+        Assert.Equal((new Pt(5, 6), Writer.Student), (block.PinnedAt, Only.By));
+        Assert.Equal(1, _changes);
+        _board.Undo();
+        Assert.Empty(_board.State.Blocks);
+    }
+
+    [Fact]
+    public void Whoever_writes_a_block_anew_is_its_writer()
+    {
+        Add("one");
+        _board.Replace("b1", Note("two"), Writer.Student);
+        Assert.Equal(Writer.Student, Only.By);
+        _board.Undo();
+        Assert.Equal((Note("one"), Writer.Teacher), (Only.Content, Only.By));
+    }
+
+    [Fact]
+    public void Says_whether_there_is_something_to_take_back()
+    {
+        Assert.False(_board.CanUndo);
+        Add("one");
+        Assert.True(_board.CanUndo);
+        _board.Undo();
+        Assert.False(_board.CanUndo);
+    }
+
+    /// <summary>A block that no pen can write is not to come back, and taking back must not need two tries.</summary>
+    [Fact]
+    public void A_forgotten_block_is_in_no_step_any_more()
+    {
+        Add("one");
+        Add("impossible");
+        _board.Pin("b1", new(5, 6));
+        _board.Pin("b2", new(7, 8));
+        Assert.True(_board.Forget("b2"));
+        Assert.Equal(("b1", new Pt(5, 6)), (Only.Id, Only.PinnedAt));
+
+        _board.Undo();
+        Assert.Equal(("b1", null), (Only.Id, Only.PinnedAt));
+        _board.Undo();
+        Assert.Empty(_board.State.Blocks);
+        Assert.False(_board.CanUndo);
+        Assert.Equal("b3", Add("three").Id);
+    }
+
+    [Fact]
+    public void Also_one_that_was_removed_can_be_forgotten()
+    {
+        Add("one");
+        Add("impossible");
+        _board.Remove("b2");
+        var changes = _changes;
+        Assert.True(_board.Forget("b2"));
+        Assert.False(_board.Forget("b9"));
+        Assert.Equal(changes + 1, _changes);
+        _board.Undo();
+        Assert.Empty(_board.State.Blocks);
+    }
+
     private void AddPicture(string search) => _board.Add(Answer, Writer.Teacher, Wanted(search));
 
     private static Picture Wanted(string search) => new(search, "A caption");

@@ -15,12 +15,20 @@ using Pictures = Sarv.Proof.Island.Pictures;
 /// </summary>
 internal static class BoardPictures
 {
-    public static int Run()
+    /// <param name="onlyHand">Leaves out everything but <see cref="HandPictures"/>.</param>
+    public static int Run(bool onlyHand)
     {
         var report = new Report();
         var monitor = Monitors.All().Single(m => m.IsPrimary);
         Report.Info("monitor", $"{monitor.Bounds.Width}x{monitor.Bounds.Height} at {monitor.Scale:P0}");
         var folder = Pictures.Folder("board");
+        if (onlyHand)
+        {
+            HandPictures.Run(monitor, folder, report);
+            Report.Info("folder", folder);
+            return report.ExitCode;
+        }
+
         using var app = new RemoteBoard("--apart");
         using var watch = new Watch(app.ProcessId);
         try
@@ -39,6 +47,7 @@ internal static class BoardPictures
         }
 
         KeptBoardsProof.Run(monitor, folder, report);
+        HandPictures.Run(monitor, folder, report);
         Report.Info("folder", folder);
         return report.ExitCode;
     }

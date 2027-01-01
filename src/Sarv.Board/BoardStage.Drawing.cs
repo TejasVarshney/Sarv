@@ -26,9 +26,13 @@ public sealed partial class BoardStage
     private readonly Dictionary<string, Glide> _coming = [];
     private BoardState? _placed;
 
+    /// <summary>The block that the student had in hand when the others were placed.</summary>
+    private string? _held;
+
     /// <summary>The block that the view went to last.</summary>
     private string? _followed;
     private BoardFrame? _last;
+    private bool _teacherWrites;
 
     /// <summary>The opening that the frame being drawn is for. A newer one can come meanwhile, for another place.</summary>
     private object? _drawnFor;
@@ -124,6 +128,7 @@ public sealed partial class BoardStage
         Showing showing;
         List<Writing> writing;
         string? toShow;
+        BoardHand hand;
         bool hasMotion, lost, repaint, isFresh;
         lock (_gate)
         {
@@ -133,6 +138,7 @@ public sealed partial class BoardStage
                 // does not follow them.
                 FinishWriting();
                 _writing.FindAll(w => w.Id is not null).ForEach(w => w.Started ??= now);
+                SayWhoWrites(false);
                 return false;
             }
 
@@ -143,7 +149,7 @@ public sealed partial class BoardStage
 
             (state, look, surface) = (_state, new(_monitor!, _chalk, _state.Page), _surface!);
             (showing, hasMotion, lost, repaint, isFresh) = (_showing, _hasMotion, _lost, _repaint, _isFresh);
-            (toShow, _toShow) = (_toShow, null);
+            (toShow, _toShow, hand) = (_toShow, null, _hand);
             (_lost, _repaint, _isFresh, _drawnFor) = (false, false, false, _opening);
 
             // Only those that are in this state, or have been taken from it.
@@ -161,15 +167,16 @@ public sealed partial class BoardStage
             (_curtainFor, _curtain, _opacityFrom, _opacityTo) = (Showing.Closed, default, 0, 0);
         }
 
-        Place(state, look, surface, writing, hasMotion, isFresh, now);
+        Place(state, look, surface, writing, hand.Held, hasMotion, isFresh, now);
         if (View.Blocks.FirstOrDefault(b => b.Id == toShow) is { Id: not null, Area: var area })
         {
             View.FollowAgain();
             View.Follow(area, ColumnOf(area, state.Page));
         }
 
-        var written = Write(writing, showing, state.Page, now);
-        var frame = Frame(state, look, showing, written, hasMotion, now);
+        var written = Write(writing, showing, hand.Text?.Block, state.Page, now);
+        SayWhoWrites(written.Count > 0);
+        var frame = Frame(state, look, showing, written, hand, hasMotion, now);
         if (written.Count > 0 || frame.IsMoving || _curtain.IsRunning(now) || frame.Blocks.Any(b => !b.IsSettled))
         {
             next = now + NextLook;
@@ -188,7 +195,8 @@ public sealed partial class BoardStage
     }
 
     /// <summary>Makes the ink of new blocks, and finds the place of all.</summary>
-    private void Place(BoardState state, BoardLook look, IBoardSurface surface, List<Writing> writing, bool hasMotion, bool isFresh, TimeSpan now)
+    /// <param name="held">This one stays where it is for now.</param>
+    private void Place(BoardState state, BoardLook look, IBoardSurface surface, List<Writing> writing, string? held, bool hasMotion, bool isFresh, TimeSpan now)
     {
         if (_placed?.Id != state.Id)
         {
@@ -198,7 +206,7 @@ public sealed partial class BoardStage
             _followed = null;
         }
 
-        if (ReferenceEquals(_placed, state))
+        if (ReferenceEquals(_placed, state) && _held == held)
         {
             return;
         }
@@ -206,8 +214,9 @@ public sealed partial class BoardStage
         var saysOther = false;
         foreach (var block in state.Blocks)
         {
-            if (_made.TryGetValue(block.Id, out var known) && ReferenceEquals(known.Block, block) && known.Most == look.Most)
+            if (_made.TryGetValue(block.Id, out var known) && BoardLook.IsSameInk(known.Block, block) && known.Most == look.Most)
             {
+                _made[block.Id] = known with { Block = block };
                 continue;
             }
 
@@ -245,6 +254,10 @@ public sealed partial class BoardStage
             {
                 _spots[block.Id] = new(to, to, default);
             }
+            else if (block.Id == held)
+            {
+                _spots[block.Id] = new(spot.To, spot.To, default);
+            }
             else if (spot.To != to)
             {
                 // One that the student puts somewhere must not lag behind their hand.
@@ -259,8 +272,8 @@ public sealed partial class BoardStage
             _coming.Remove(gone);
         }
 
-        View.Blocks = [.. drawn.Select(b => (b.Id, areas[b.Id]))];
-        _placed = state;
+        View.Blocks = [.. drawn.Select(b => (b.Id, areas[b.Id] with { X = _spots[b.Id].To.X, Y = _spots[b.Id].To.Y }))];
+        (_placed, _held) = (state, held);
         if (saysOther && _followed is { } last && areas.TryGetValue(last, out var place))
         {
             // It may need less room now, and then what came after it goes back to the page before.
@@ -269,7 +282,8 @@ public sealed partial class BoardStage
     }
 
     /// <summary>Moves the pen. Gives how long it has been at each block that is not finished.</summary>
-    private Dictionary<string, TimeSpan> Write(List<Writing> writing, Showing showing, SizeD page, TimeSpan now)
+    /// <param name="open">In this one the student types now, so no other hand writes it any more.</param>
+    private Dictionary<string, TimeSpan> Write(List<Writing> writing, Showing showing, string? open, SizeD page, TimeSpan now)
     {
         var since = new Dictionary<string, TimeSpan>();
         foreach (var block in writing)
@@ -279,7 +293,7 @@ public sealed partial class BoardStage
             lock (_gate)
             {
                 // Without a place, it was taken back meanwhile.
-                isFinished = block.IsFinished || showing == Showing.Closing || area == default;
+                isFinished = block.IsFinished || showing == Showing.Closing || area == default || block.Id == open;
             }
 
             if (block.Started is null)
@@ -322,7 +336,7 @@ public sealed partial class BoardStage
         return block.Y >= column.Y && block.Bottom <= column.Bottom ? column : block;
     }
 
-    private BoardFrame Frame(BoardState state, BoardLook look, Showing showing, Dictionary<string, TimeSpan> since, bool hasMotion, TimeSpan now)
+    private BoardFrame Frame(BoardState state, BoardLook look, Showing showing, Dictionary<string, TimeSpan> since, BoardHand hand, bool hasMotion, TimeSpan now)
     {
         var target = showing == Showing.Closing ? Showing.Closing : Showing.Open;
         if (_curtainFor != target)
@@ -337,10 +351,26 @@ public sealed partial class BoardStage
         var settling = _curtain.Between(_settlingFrom, 1, now);
         return new(
             look, View.Camera, _curtain.Between(_opacityFrom, _opacityTo, now), settling, View.IsMoving || settling < 1,
-            [.. state.Blocks.Where(b => _spots.ContainsKey(b.Id)).Select(b => new ShownBlock(
-                b, _spots[b.Id].At(now), since.TryGetValue(b.Id, out var spent) ? spent : null, _spots[b.Id].Glide.IsRunning(now),
-                _coming.GetValueOrDefault(b.Id).Share(now)))],
-            state.Strokes);
+            [.. state.Blocks.Where(b => _spots.ContainsKey(b.Id)).Select(Shown)],
+            state.Strokes, hand.Text is null ? hand.Chosen : null,
+            hand.Trail is { } trail ? new(trail, hand.Points, trail.Home is { } home && _spots.TryGetValue(home, out var spot) ? spot.To : default) : null);
+
+        ShownBlock Shown(BoardBlock block)
+        {
+            var (spot, moved) = (_spots[block.Id], hand.Moving is { } moving && moving.Id == block.Id ? moving.At : (Pt?)null);
+            return new(
+                block, moved ?? spot.At(now), since.TryGetValue(block.Id, out var spent) ? spent : null, moved is not null || spot.Glide.IsRunning(now),
+                _coming.GetValueOrDefault(block.Id).Share(now), block.Id == hand.Text?.Block);
+        }
+    }
+
+    private void SayWhoWrites(bool isTeacher)
+    {
+        if (_teacherWrites != isTeacher)
+        {
+            _teacherWrites = isTeacher;
+            OnUi(() => _window?.TeacherWrites = isTeacher);
+        }
     }
 
     /// <summary>A frame is on the screen.</summary>

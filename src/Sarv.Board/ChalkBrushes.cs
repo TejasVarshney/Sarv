@@ -1,6 +1,6 @@
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 using Sarv.Ink;
@@ -57,12 +57,18 @@ internal sealed class ChalkBrushes
 
     /// <summary>Gives a button these colours in every state.</summary>
     /// <param name="ground">While nothing happens to it.</param>
-    public void Dress(Button button, Brush? ground = null)
+    public void Dress(ButtonBase button, Brush? ground = null)
     {
-        foreach (var (state, brush) in new[] { ("", ground ?? new SolidColorBrush(Colors.Transparent)), ("PointerOver", Hover), ("Pressed", Pressed) })
+        var rest = ground ?? new SolidColorBrush(Colors.Transparent);
+        var kind = button is ToggleButton ? "ToggleButton" : "Button";
+        foreach (var (state, brush) in new[]
         {
-            button.Resources[$"ButtonBackground{state}"] = brush;
-            button.Resources[$"ButtonForeground{state}"] = Writing;
+            ("", rest), ("PointerOver", Hover), ("Pressed", Pressed), ("Disabled", rest), ("Checked", Hover), ("CheckedPointerOver", Pressed), ("CheckedPressed", Pressed),
+        })
+        {
+            button.Resources[$"{kind}Background{state}"] = brush;
+            button.Resources[$"{kind}Foreground{state}"] = Writing;
+            button.Resources[$"{kind}BorderBrush{state}"] = rest;
         }
 
         button.BorderThickness = default;

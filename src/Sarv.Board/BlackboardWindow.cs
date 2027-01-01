@@ -1,16 +1,22 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 using Sarv.Core.Geometry;
+using Sarv.Core.Script;
 using Sarv.Ink;
 using Sarv.Windows;
 using Vortice.DXGI;
+using Windows.System;
+using Windows.UI.Core;
 using Windows.UI.ViewManagement;
 using Windows.Win32;
 using Windows.Win32.Foundation;
@@ -42,11 +48,16 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
     };
 
     private readonly ChalkBrushes _brushes = new();
-    private readonly BoardToolbar _tools;
+    private readonly BoardPaper _paper;
+    private readonly BoardToolbar _toolbar;
+    private readonly ToolbarRest _rest = new(TimeProvider.System);
     private readonly BoardListPanel _list;
     private readonly Grid _everything;
     private readonly TaskCompletionSource _loaded = new();
     private readonly UISettings _windows = new();
+    private BoardTools? _hand;
+    private string? _said;
+    private global::Windows.Foundation.Point _pointer;
     private HWND _before;
     private bool _isShown;
     private bool _mayClose;
@@ -61,19 +72,29 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
         _onMessage = OnMessage;
         PrepareWindow();
 
-        _tools = new(words, _brushes);
-        _tools.ListAsked += () => ListAsked?.Invoke();
-        _tools.KeepScreenAsked += () => KeepScreenAsked?.Invoke();
+        _paper = new(words, _brushes);
+        _paper.TextBoxChanged += TakeKeyboard;
+        _paper.Pressed += TakeKeyboard;
+        _toolbar = new(words, _brushes);
+        _toolbar.PenAsked += () => _hand!.Tool = _hand.Tool == BoardTool.Pen ? BoardTool.Select : BoardTool.Pen;
+        _toolbar.UndoAsked += () => _hand!.Undo();
+        _toolbar.NewAsked += () => NewAsked?.Invoke();
+        _toolbar.ListAsked += () => ListAsked?.Invoke();
+        _toolbar.KeepScreenAsked += () => KeepScreenAsked?.Invoke();
+        _toolbar.PointerEntered += (_, _) => FollowUse(isOnToolbar: true);
+        _toolbar.PointerExited += (_, _) => FollowUse(isOnToolbar: false);
+        _rest.Changed += () => DispatcherQueue.TryEnqueue(() => _toolbar.StepBack(_rest.IsAway, HasMotion));
         _list = new(words, _brushes);
         _list.LeaveAsked += () => ListAsked?.Invoke();
         _list.MoreAsked += () => MoreAsked?.Invoke();
         _list.Chosen += chosen => Chosen?.Invoke(chosen);
 
         // The list lies over the writing, but both ways out of it stay in reach.
-        _everything = new() { Background = _brushes.Board, Children = { _panel, _list, CloseButton(words.Close), _tools } };
+        _everything = new() { Background = _brushes.Board, Children = { _panel, _paper, _list, CloseButton(words.Close), _toolbar } };
         _sheet.Content = _everything;
         AutomationProperties.SetName(_sheet, words.Title);
         Content = _sheet;
+        ListenToKeys();
         _panel.CompositionScaleChanged += (_, _) => FitScale();
         _panel.Loaded += (_, _) =>
         {
@@ -100,6 +121,8 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
     public event Action<KeptBoard>? Chosen;
 
     public event Action? KeepScreenAsked;
+
+    public event Action? NewAsked;
 
     public nint Handle => _window;
 
@@ -144,7 +167,7 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
 
     public bool CanKeepScreen
     {
-        set => _tools.CanKeepScreen = value;
+        set => _toolbar.CanKeepScreen = value;
     }
 
     public BoardList? List
@@ -153,13 +176,29 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
         {
             var wasThere = _list.IsThere;
             _list.Show(value, HasMotion);
-            if (_asksForFront && _list.IsThere != wasThere)
+            if (_list.IsThere != wasThere)
             {
-                // The arrow keys are for the list while it is there.
-                Control target = _list.IsThere ? _list.Entries : _sheet;
-                target.Focus(FocusState.Programmatic);
+                FollowUse(isOnToolbar: false);
+                TakeKeyboard();
             }
         }
+    }
+
+    public BoardTools Tools
+    {
+        set
+        {
+            _hand?.Changed -= FollowHand;
+            _hand = value;
+            value.Changed += FollowHand;
+            _paper.Tools = value;
+            FollowHand();
+        }
+    }
+
+    public bool TeacherWrites
+    {
+        set => _rest.TeacherWrites = value;
     }
 
     public bool AsksForFront
@@ -214,21 +253,26 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
         }
 
         Place(HWND.HWND_NOTOPMOST);
+        _rest.Stir();
         await _loaded.Task;
-        if (_asksForFront)
-        {
-            // Otherwise the close button would have the keyboard, and the space bar would close the board.
-            _sheet.Focus(FocusState.Programmatic);
-        }
+        TakeKeyboard();
     }
 
-    public void Raise()
+    public void ComeToFront()
     {
-        if (_isShown)
+        if (!_isShown)
         {
-            PlaceOnTop();
-            Place(HWND.HWND_NOTOPMOST);
+            return;
         }
+
+        PlaceOnTop();
+        if (_asksForFront)
+        {
+            TakeFront();
+        }
+
+        Place(HWND.HWND_NOTOPMOST);
+        TakeKeyboard();
     }
 
     public void Hide()
@@ -252,6 +296,7 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
     public void Dispose()
     {
         _mayClose = true;
+        _rest.Dispose();
         Hide();
         Close();
     }
@@ -364,6 +409,95 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
         }
     }
 
+    private static bool IsDown(VirtualKey key) => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
+
+    /// <summary>What a screen reader says of a block.</summary>
+    private static string WordsOf(ScriptCommand content) => content switch
+    {
+        BoardText text => text.Text,
+        Definition definition => $"{definition.Term}: {definition.Meaning}",
+        Steps steps => string.Join(". ", steps.Items),
+        Formula formula => string.Join(". ", new[] { formula.Latex, formula.Note }.OfType<string>()),
+        Table table => string.Join(", ", table.Rows.Prepend(table.Columns).SelectMany(r => r)),
+        Core.Script.Picture picture => picture.Caption,
+        Sketch sketch => string.Join(", ", sketch.Commands.Select(c => c switch { WrittenText t => t.Text, PointedLabel l => l.Text, _ => null }).OfType<string>()),
+        _ => "",
+    };
+
+    /// <summary>
+    /// The keys are for the text box, else for the list, else for the board. With none of them the close button would have
+    /// them, and the space bar would close the board.
+    /// </summary>
+    private void TakeKeyboard()
+    {
+        if (_asksForFront)
+        {
+            (_paper.TextBox ?? (_list.IsThere ? _list.Entries : _sheet)).Focus(FocusState.Programmatic);
+        }
+    }
+
+    private void FollowUse(bool isOnToolbar) => _rest.IsUsed = isOnToolbar || _list.IsThere;
+
+    private void FollowHand()
+    {
+        _toolbar.Show(_hand!.Tool == BoardTool.Pen, _hand.CanUndo);
+        if (_said == _hand.Chosen)
+        {
+            return;
+        }
+
+        // The frame round it is drawn, and a screen reader cannot see it.
+        _said = _hand.Chosen;
+        if (_hand.ChosenContent is { } content && (FrameworkElementAutomationPeer.FromElement(_sheet) ?? FrameworkElementAutomationPeer.CreatePeerForElement(_sheet)) is { } peer)
+        {
+            peer.RaiseNotificationEvent(AutomationNotificationKind.Other, AutomationNotificationProcessing.ImportantMostRecent, WordsOf(content), "chosen");
+        }
+    }
+
+    private void ListenToKeys()
+    {
+        _sheet.PreviewKeyDown += (_, _) => _rest.Stir();
+        _sheet.KeyDown += (_, e) => e.Handled = e.Handled || OnKey(e);
+        _sheet.KeyUp += (_, e) => _hand?.KeyUp(e.Key);
+        _everything.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, e) =>
+        {
+            // WinUI tells of a movement also when something below a resting pointer changes.
+            var at = e.GetCurrentPoint(_everything).Position;
+            if (at != _pointer)
+            {
+                _pointer = at;
+                _rest.Stir();
+            }
+        }), true);
+        _everything.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => _rest.Stir()), true);
+        _everything.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler((_, _) => _rest.Stir()), true);
+    }
+
+    /// <returns>Whether the key meant something for the board.</returns>
+    private bool OnKey(KeyRoutedEventArgs e)
+    {
+        var with = (IsDown(VirtualKey.Control) ? VirtualKeyModifiers.Control : 0) | (IsDown(VirtualKey.Shift) ? VirtualKeyModifiers.Shift : 0)
+            | (IsDown(VirtualKey.Menu) ? VirtualKeyModifiers.Menu : 0);
+        var isLetter = e.Key is >= VirtualKey.A and <= VirtualKey.Z;
+        if (_hand is not { Text: null } hand || with.HasFlag(VirtualKeyModifiers.Menu) || (isLetter && e.Key != VirtualKey.Z && e.KeyStatus.WasKeyDown))
+        {
+            return false;
+        }
+
+        if (_list.IsThere)
+        {
+            return e.Key == VirtualKey.B && with == 0 && _toolbar.Press(e.Key, false);
+        }
+
+        if (e.Key is VirtualKey.Tab or VirtualKey.Enter && !ReferenceEquals(e.OriginalSource, _sheet))
+        {
+            // On the buttons they do what they do everywhere.
+            return false;
+        }
+
+        return hand.Key(e.Key, with) || (with is 0 or VirtualKeyModifiers.Control && _toolbar.Press(e.Key, with != 0));
+    }
+
     private Button CloseButton(string name)
     {
         var button = new Button
@@ -382,7 +516,9 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
         _brushes.Dress(button, _brushes.Raised);
 
         AutomationProperties.SetName(button, name);
-        ToolTipService.SetToolTip(button, name);
+        AutomationProperties.SetAcceleratorKey(button, "Esc");
+        ToolTipService.SetToolTip(button, $"{name} (Esc)");
+        button.AllowFocusOnInteraction = false;
         button.Click += (_, _) => CloseAsked?.Invoke();
         return button;
     }

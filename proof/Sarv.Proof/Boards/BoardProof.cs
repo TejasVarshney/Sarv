@@ -126,8 +126,22 @@ internal static class BoardProof
         app.WaitUntilStill(5);
         var gaps = app.Frames();
         Report.Info("going down", $"95% of the gaps within {At(gaps, .95):F1} ms, longest {At(gaps, 1):F1}, while the view goes to the 60th block and it is written");
+        Moves("pen", "drawing a long stroke");
+        Moves("drag", "dragging a block");
         var more = (app.Memory - memory) / 1e6;
         report.Check("memory", app.Ask("blocks") == "60" && more < 250, $"{more:F0} MB more with the board open and 60 blocks, goal 250");
+
+        void Moves(string what, string said)
+        {
+            app.Ask("page 1");
+            Thread.Sleep(300);
+            app.Ask("frames");
+            app.Ask($"hand-goes {what}");
+            app.WaitUntilStill(6);
+            var gaps = app.Frames();
+            report.Check(what, gaps.Count > 100 && At(gaps, .95) <= 17.5,
+                $"95% of the gaps between frames within {At(gaps, .95):F1} ms, goal 17.5; median {At(gaps, .5):F1}, longest {At(gaps, 1):F1}, {gaps.Count} frames while {said} on a board of 60 blocks");
+        }
     }
 
     private static double At(List<double> of, double share) => of.Count == 0 ? double.NaN : of.Order().ElementAt((int)((of.Count - 1) * share));

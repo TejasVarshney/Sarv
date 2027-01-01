@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.Accessibility;
@@ -20,10 +21,47 @@ internal sealed class Reader(nint window)
     {
         foreach (var (element, name) in All())
         {
-            if (name.StartsWith(beginning, StringComparison.Ordinal)
-                && element.GetCurrentPattern(UIA_PATTERN_ID.UIA_InvokePatternId) is IUIAutomationInvokePattern button)
+            if (!name.StartsWith(beginning, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (element.GetCurrentPattern(UIA_PATTERN_ID.UIA_InvokePatternId) is IUIAutomationInvokePattern button)
             {
                 button.Invoke();
+                return true;
+            }
+
+            // One that stays pressed.
+            if (element.GetCurrentPattern(UIA_PATTERN_ID.UIA_TogglePatternId) is IUIAutomationTogglePattern toggle)
+            {
+                toggle.Toggle();
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Puts a text into a text box, in place of what stands there.</summary>
+    /// <returns>False when nothing of this name takes a text.</returns>
+    public unsafe bool Write(string beginning, string text)
+    {
+        foreach (var (element, name) in All())
+        {
+            if (name.StartsWith(beginning, StringComparison.Ordinal)
+                && element.GetCurrentPattern(UIA_PATTERN_ID.UIA_ValuePatternId) is IUIAutomationValuePattern box)
+            {
+                var value = (BSTR)Marshal.StringToBSTR(text);
+                try
+                {
+                    box.SetValue(value);
+                }
+                finally
+                {
+                    Marshal.FreeBSTR((nint)value.Value);
+                }
+
                 return true;
             }
         }

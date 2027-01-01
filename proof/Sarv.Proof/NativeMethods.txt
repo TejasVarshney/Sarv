@@ -54,5 +54,7 @@ CUIAutomation8
 IUIAutomation2
 IUIAutomationElementArray
 IUIAutomationInvokePattern
+IUIAutomationTogglePattern
+IUIAutomationValuePattern
 UIA_PROPERTY_ID
 UIA_PATTERN_ID

@@ -828,17 +828,21 @@ public sealed class BoardStageTests : IDisposable
         Assert.False(_stage.OwnsEscape);
     }
 
-    /// <summary>The student may have asked from another window, and could not see what is written.</summary>
+    /// <summary>The student may type in another window by now, and would not see what they type.</summary>
     [Fact]
-    public async Task A_new_answer_brings_the_board_above_the_other_windows()
+    public async Task Writing_never_brings_the_board_above_another_window()
     {
-        await _stage.WriteAsync(_answer, Note("While closed"), default).WaitAsync(Long);
         await Open();
-        Assert.Equal(0, _ui.Get(() => _window.Raised));
-        var next = Guid.NewGuid();
-        await _stage.WriteAsync(next, Note("One"), Soon());
-        await _stage.WriteAsync(next, Note("Two"), Soon());
-        Assert.Equal(1, _ui.Get(() => _window.Raised));
+        await _stage.WriteAsync(Guid.NewGuid(), Note("One"), Soon());
+        await _stage.WriteAsync(Guid.NewGuid(), Note("Two"), Soon());
+        Assert.Equal(0, _ui.Get(() => _window.TimesInFront));
+        _stage.ComeToFront();
+        Assert.Equal(1, _ui.Get(() => _window.TimesInFront));
+
+        // A closed one is not opened by that.
+        _stage.Close();
+        _stage.ComeToFront();
+        Assert.Equal(1, _ui.Get(() => _window.TimesInFront));
     }
 
     [Theory]

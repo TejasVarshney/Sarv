@@ -31,6 +31,7 @@ public sealed partial class BoardStage : IBoardStage
 
     // Only the thread of the windows changes these. Any may read which board and which window there are.
     private volatile Blackboard _board;
+    private BoardTools _tools;
     private volatile IBoardWindow? _window;
     private bool _isInSteps;
 
@@ -55,6 +56,9 @@ public sealed partial class BoardStage : IBoardStage
     private bool _hasMotion = true;
     private Chalk _chalk;
     private ScreenPicture? _from;
+
+    /// <summary>What the student is doing, always of the same moment as the state of the board.</summary>
+    private BoardHand _hand;
 
     /// <summary>The newest call that opens the board, until it is open. An older one has no say any more.</summary>
     private object? _opening;
@@ -83,9 +87,11 @@ public sealed partial class BoardStage : IBoardStage
 
         // Nobody knows the size of the window yet. An empty board gets it when it is opened.
         _board = Fresh(new(1536, 960));
-        _board.Changed += OnBoardChanged;
         _state = _board.State;
         View = new(time);
+        _tools = Equip(_board, BoardTool.Select);
+        _hand = _tools.Hand;
+        _board.Changed += OnBoardChanged;
         View.StartAt(_state.Page);
         View.Changed += Wake;
         _settings.Changed += OnSettingsChanged;
@@ -277,7 +283,6 @@ public sealed partial class BoardStage : IBoardStage
         }
 
         var writing = new Writing();
-        var isInSight = true;
         lock (_gate)
         {
             if (_stopping)
@@ -288,18 +293,11 @@ public sealed partial class BoardStage : IBoardStage
             if (_answer != answer)
             {
                 _answer = answer;
-                isInSight = _showing != Showing.Open;
                 FinishWriting();
                 View.FollowAgain();
             }
 
             _writing.Add(writing);
-        }
-
-        if (!isInSight)
-        {
-            // By now the student may have gone to another window and asked from there.
-            OnUi(() => _window!.Raise());
         }
 
         var cancelling = ct.Register(() =>
@@ -364,7 +362,11 @@ public sealed partial class BoardStage : IBoardStage
         }
 
         HideAfterDrawing();
-        OnUi(KeepNow);
+        OnUi(() =>
+        {
+            _tools.Finish();
+            KeepNow();
+        });
         Tell();
     }
 
@@ -592,9 +594,11 @@ public sealed partial class BoardStage : IBoardStage
         window.MoreAsked += () => ShowList(_most + ListedAtFirst);
         window.Chosen += chosen => Later(() => ChooseAsync(chosen));
         window.KeepScreenAsked += KeepScreen;
+        window.NewAsked += () => Later(StartNewAsync);
         window.Surface.Lost += LoseGraphics;
         window.Chalk = _chalk;
         window.AsksForFront = AsksForFront;
+        window.Tools = _tools;
         lock (_gate)
         {
             _surface = window.Surface;
@@ -698,6 +702,8 @@ public sealed partial class BoardStage : IBoardStage
     /// <summary>Puts another board in the place of this one.</summary>
     private void Show(Blackboard board)
     {
+        // What the student is doing belongs to the board they do it on.
+        _tools.Finish();
         var left = _board;
         if (board.State.Id != left.State.Id)
         {
@@ -707,6 +713,9 @@ public sealed partial class BoardStage : IBoardStage
 
         left.Changed -= OnBoardChanged;
         _board = board;
+        _tools.Changed -= OnHandChanged;
+        _tools = Equip(board, _tools.Tool);
+        _window?.Tools = _tools;
         board.Changed += OnBoardChanged;
         View.StartAt(board.State.Page);
         Publish(() =>
@@ -744,7 +753,7 @@ public sealed partial class BoardStage : IBoardStage
         lock (_gate)
         {
             together?.Invoke();
-            _state = _board.State;
+            (_state, _hand) = (_board.State, _tools.Hand);
         }
 
         Keeper?.Keep(_board.State);
@@ -775,7 +784,7 @@ public sealed partial class BoardStage : IBoardStage
         {
             // Without its writing, the block would be shown whole first.
             BoardBlock? block = null;
-            InOne(() => block = _board.Add(answer, Writer.Teacher, content), () => (writing.Id, writing.After) = (block?.Id, _board.State));
+            InOne(() => block = _board.Add(answer, Writer.Teacher, content), () => (writing.Id, writing.Board) = (block?.Id, _board.State.Id));
             if (content is Picture picture)
             {
                 _ = FindAsync(block!.Id, picture, _searching.Token);
@@ -831,16 +840,12 @@ public sealed partial class BoardStage : IBoardStage
         });
     }
 
-    /// <summary>The AI must not be told of a block that nobody sees.</summary>
+    /// <summary>The AI must not be told of a block that nobody sees, and no undo may bring it back.</summary>
     private void TakeBack(Writing writing)
     {
-        if (ReferenceEquals(_board.State, writing.After))
+        if (_board.State.Id == writing.Board)
         {
-            _board.Undo();
-        }
-        else if (_board.State.Id == writing.After!.Id)
-        {
-            _board.Remove(writing.Id!);
+            _board.Forget(writing.Id!);
         }
 
         writing.Done.TrySetResult();
@@ -932,8 +937,8 @@ public sealed partial class BoardStage : IBoardStage
         /// <summary>Its name, once it is on the board.</summary>
         public string? Id { get; set; }
 
-        /// <summary>The board when it had just got this block.</summary>
-        public BoardState? After { get; set; }
+        /// <summary>The board that it is on.</summary>
+        public Guid Board { get; set; }
 
         /// <summary>It is to be whole at once.</summary>
         public bool IsFinished { get; set; }

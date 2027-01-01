@@ -12,6 +12,7 @@ using Sarv.Core.Tracking;
 using Sarv.Fakes;
 using Sarv.Shell.Logic;
 using Sarv.Windows;
+using Windows.System;
 
 namespace Sarv.Shell.Testing;
 
@@ -124,6 +125,31 @@ internal sealed class TestBoard
                 _stage.Current.AddStroke(new(wave, "#FFB3C7", 3), _stage.Current.State.Blocks[0].Id);
                 _stage.Current.AddStroke(new([.. wave.Select(p => new Pt(p.X + 640, p.Y - 16))], "#FFB3C7", 5), null);
                 break;
+            case "hand":
+                Hand(rest.Split(' '));
+                break;
+            case "key":
+                _stage.Tools.Key(Enum.Parse<VirtualKey>(rest));
+                _stage.Tools.KeyUp(Enum.Parse<VirtualKey>(rest));
+                break;
+            case "tool":
+                return $"{_stage.Tools.Tool}";
+            case "typed":
+                return $"{_stage.Tools.Text?.Typed}";
+            case "strokes":
+                return $"{_stage.Current.State.Blocks.Sum(b => b.Strokes.Count)}";
+            case "where":
+                // The first is 0.
+                var area = _stage.View.Blocks[int.Parse(rest, CultureInfo.InvariantCulture)].Area;
+                return string.Create(CultureInfo.InvariantCulture, $"{area.X} {area.Y} {area.Width} {area.Height}");
+            case "undo":
+                _stage.Tools.Undo();
+                break;
+            case "hand-costs":
+                return HandCosts();
+            case "hand-goes":
+                _going = HandGoes(rest == "drag");
+                break;
             case "keep":
                 _stage.KeepScreen();
                 break;
@@ -180,6 +206,136 @@ internal sealed class TestBoard
         }
 
         return "done";
+    }
+
+    /// <summary>What the pointer does, in places on the board. Nothing of the real one is touched.</summary>
+    private void Hand(string[] words)
+    {
+        switch (words)
+        {
+            case ["pen"]:
+                _stage.Tools.Tool = BoardTool.Pen;
+                return;
+            case ["select"]:
+                _stage.Tools.Tool = BoardTool.Select;
+                return;
+            case ["keep"]:
+                _stage.Tools.KeepText();
+                return;
+            case ["leave"]:
+                _stage.Tools.LeaveText();
+                return;
+        }
+
+        var numbers = words.Skip(1).Select(w => double.Parse(w, CultureInfo.InvariantCulture)).ToList();
+        var at = _stage.View.ToWindow(new(numbers[0], numbers[1]));
+        var (kind, pressure) = numbers.Count > 2 ? (PointerKind.Pen, numbers[2]) : (PointerKind.Mouse, (double?)null);
+        switch (words[0])
+        {
+            case "down":
+                _stage.Tools.Down(at, kind, 0, pressure);
+                break;
+            case "move":
+                _stage.Tools.Move(at, kind, 0, pressure);
+                break;
+            case "up":
+                _stage.Tools.Up(at);
+                break;
+            case "double":
+                _stage.Tools.DoubleClick(at);
+                break;
+        }
+    }
+
+    /// <summary>A quick hand for three seconds: it draws, or drags the third block.</summary>
+    private async Task HandGoes(bool drags)
+    {
+        var (tools, from) = (_stage.Tools, _stage.View.Blocks[2].Area);
+        tools.Tool = drags ? BoardTool.Select : BoardTool.Pen;
+        Pt At(double seconds)
+        {
+            var (x, y) = (Math.Cos(seconds * 5) * 200, Math.Sin(seconds * 7) * 150);
+            return _stage.View.ToWindow(drags ? new(from.X + 210 + x, from.Y + 10 + y) : new(700 + (x * 2), 450 + (y * 2)));
+        }
+
+        var clock = Stopwatch.StartNew();
+        tools.Down(At(0));
+        for (var at = 0.0; at < 3; at = clock.Elapsed.TotalSeconds)
+        {
+            tools.Move(At(at));
+            await Task.Delay(1);
+        }
+
+        tools.Up(At(3));
+        tools.Tool = BoardTool.Select;
+    }
+
+    /// <summary>
+    /// How long it takes until a movement of the hand is drawn, in ms: the middle one and the longest of the first and of
+    /// the last hundred of a long stroke, its end, a block that is dragged, and its end.
+    /// </summary>
+    private string HandCosts()
+    {
+        using var painted = new AutoResetEvent(false);
+        void Paint() => painted.Set();
+        _stage.Painted += Paint;
+        try
+        {
+            var tools = _stage.Tools;
+            tools.Tool = BoardTool.Pen;
+            List<double> drawing = [], dragging = [];
+            Time(() => tools.Down(Around(0), PointerKind.Pen, 0, 0.5));
+            for (var i = 1; i < 4000; i++)
+            {
+                // Most are fed as a quick hand does. Only those that count wait until all before them is drawn.
+                var (at, pressure) = (Around(i), 0.5 + (0.3 * Math.Sin(i / 40.0)));
+                if (i is < 100 or >= 3900)
+                {
+                    drawing.Add(Time(() => tools.Move(at, PointerKind.Pen, 0, pressure)));
+                }
+                else
+                {
+                    tools.Move(at, PointerKind.Pen, 0, pressure);
+                    if (i % 4 == 0)
+                    {
+                        painted.WaitOne(50);
+                    }
+                }
+            }
+
+            var penUp = Time(() => tools.Up(Around(4000)));
+            tools.Tool = BoardTool.Select;
+            var block = _stage.View.Blocks[2].Area;
+            var from = _stage.View.ToWindow(new(block.X + 10, block.Y + 10));
+            Time(() => tools.Down(from));
+            for (var i = 1; i < 100; i++)
+            {
+                dragging.Add(Time(() => tools.Move(new(from.X + (i * 5), from.Y + (i * 3)))));
+            }
+
+            var drop = Time(() => tools.Up(new(from.X + 500, from.Y + 300)));
+            return string.Create(CultureInfo.InvariantCulture,
+                $"{Middle(drawing[..99]):F1} {drawing[..99].Max():F1} {Middle(drawing[99..]):F1} {drawing[99..].Max():F1} {penUp:F1} {Middle(dragging):F1} {dragging.Max():F1} {drop:F1}");
+        }
+        finally
+        {
+            _stage.Painted -= Paint;
+        }
+
+        static double Middle(IEnumerable<double> of) => of.Order().ElementAt(of.Count() / 2);
+
+        static Pt Around(int i) => new(760 + ((100 + (i * 0.07)) * Math.Cos(i / 60.0)), 470 + ((100 + (i * 0.07)) * Math.Sin(i / 60.0)));
+
+        double Time(Action move)
+        {
+            while (painted.WaitOne(30))
+            {
+            }
+
+            var from = Stopwatch.GetTimestamp();
+            move();
+            return painted.WaitOne(1000) ? Stopwatch.GetElapsedTime(from).TotalMilliseconds : 1000;
+        }
     }
 
     private MonitorInfo Place()

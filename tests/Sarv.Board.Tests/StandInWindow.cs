@@ -26,6 +26,8 @@ internal sealed class StandInWindow : IBoardWindow, IBoardSurface
 
     public event Action? KeepScreenAsked;
 
+    public event Action? NewAsked;
+
     public event Action? Lost;
 
     public bool CanKeepScreen { get; set; }
@@ -51,9 +53,16 @@ internal sealed class StandInWindow : IBoardWindow, IBoardSurface
 
     public bool OwnsEscape { get; set; } = true;
 
-    public int Raised { get; private set; }
+    public int TimesInFront { get; private set; }
 
-    public void Raise() => Raised++;
+    public void ComeToFront() => TimesInFront++;
+
+    public BoardTools Tools { get; set; } = null!;
+
+    public bool TeacherWrites { get; set; }
+
+    /// <summary>How often ink was made.</summary>
+    public int Inks { get; private set; }
 
     public bool IsShown { get; private set; }
 
@@ -130,6 +139,7 @@ internal sealed class StandInWindow : IBoardWindow, IBoardSurface
             return null;
         }
 
+        Inks++;
         return new(new(500, block.Picture is not null ? 40 : Heights.GetValueOrDefault(block.Id, 100)), TimeSpan.FromSeconds(1));
     }
 
@@ -160,6 +170,8 @@ internal sealed class StandInWindow : IBoardWindow, IBoardSurface
     public void AskForMore() => MoreAsked?.Invoke();
 
     public void Choose(KeptBoard board) => Chosen?.Invoke(board);
+
+    public void AskForNew() => NewAsked?.Invoke();
 
     public void AskToKeepScreen() => KeepScreenAsked?.Invoke();
 

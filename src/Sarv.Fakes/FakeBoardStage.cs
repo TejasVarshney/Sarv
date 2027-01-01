@@ -34,6 +34,9 @@ public sealed class FakeBoardStage(TimeProvider time, CallLog? log = null) : IBo
     /// <summary>Whether the list of boards is over the board.</summary>
     public bool HasList { get; set; }
 
+    /// <summary>Whether the student is typing on it.</summary>
+    public bool HasTextBox { get; set; }
+
     public bool IsOpen => Monitor is not null;
 
     public MonitorInfo? Monitor
@@ -166,7 +169,14 @@ public sealed class FakeBoardStage(TimeProvider time, CallLog? log = null) : IBo
         Changed?.Invoke();
     }
 
-    public bool HideList() => HasList && !(HasList = false);
+    public bool Escape()
+    {
+        var hadOne = HasTextBox || HasList;
+        (HasTextBox, HasList) = (false, HasTextBox && HasList);
+        return hadOne;
+    }
+
+    public void ComeToFront() => log?.Add("board to front");
 
     public void Close()
     {

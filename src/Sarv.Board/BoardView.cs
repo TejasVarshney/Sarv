@@ -27,6 +27,7 @@ public sealed class BoardView(TimeProvider time)
     private Camera _to = new(0, 0, 1);
     private Glide _glide;
     private bool _looksElsewhere;
+    private bool _isHeld;
     private IReadOnlyList<(string Id, RectD Area)> _blocks = [];
 
     /// <summary>Another part is to be seen.</summary>
@@ -59,10 +60,47 @@ public sealed class BoardView(TimeProvider time)
     internal bool HasMotion { get; set; } = true;
 
     /// <summary>Where the blocks are, the topmost last.</summary>
-    internal IReadOnlyList<(string Id, RectD Area)> Blocks
+    public IReadOnlyList<(string Id, RectD Area)> Blocks
     {
         get => Volatile.Read(ref _blocks);
-        set => Volatile.Write(ref _blocks, value);
+        internal set => Volatile.Write(ref _blocks, value);
+    }
+
+    /// <summary>
+    /// Set while the student types, draws or moves something: what is under their hand must not run away, whatever the
+    /// teacher writes. They look at that place then, until the next answer begins.
+    /// </summary>
+    internal bool IsHeld
+    {
+        set
+        {
+            lock (_gate)
+            {
+                if (_isHeld == value)
+                {
+                    return;
+                }
+
+                _isHeld = value;
+                if (value)
+                {
+                    (_to, _glide, _looksElsewhere) = (Seen, default, true);
+                }
+            }
+
+            Changed?.Invoke();
+        }
+    }
+
+    internal SizeD Window
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _window;
+            }
+        }
     }
 
     private TimeSpan Now => time.GetElapsedTime(0);
@@ -100,7 +138,7 @@ public sealed class BoardView(TimeProvider time)
     {
         lock (_gate)
         {
-            if (_looksElsewhere)
+            if (_looksElsewhere || _isHeld)
             {
                 return;
             }
@@ -124,20 +162,36 @@ public sealed class BoardView(TimeProvider time)
                 return;
             }
 
-            (_from, _to, _glide) = (Seen, to, HasMotion ? new(Now, Following) : default);
+            Glide(to);
+        }
+
+        Changed?.Invoke();
+    }
+
+    /// <summary>The student wants to see this block, wherever they look now.</summary>
+    internal void GoTo(RectD block)
+    {
+        lock (_gate)
+        {
+            _looksElsewhere = true;
+            Glide(_to with
+            {
+                X = Along(_to.X, _window.Width / _to.Zoom, block.X, block.Width),
+                Y = Along(_to.Y, _window.Height / _to.Zoom, block.Y, block.Height),
+            });
         }
 
         Changed?.Invoke();
     }
 
     /// <summary>
-    /// Makes everything larger by this factor, or smaller, and keeps the place at this point of the window. When all columns
-    /// have room, they are in the middle, and only the height of the place is kept.
+    /// Makes everything larger by this factor, or smaller, and keeps the place at this point of the window. Only when it
+    /// becomes smaller and all columns have room, they go to the middle, and just the height of the place is kept.
     /// </summary>
     public void Zoom(double by, Pt around) => Look(seen =>
     {
         var zoom = Math.Clamp(seen.Zoom * by, Farthest, Nearest);
-        var x = HasAllColumns(zoom) ? Middle(zoom) : seen.X + (around.X / seen.Zoom) - (around.X / zoom);
+        var x = zoom < seen.Zoom && HasAllColumns(zoom) ? Middle(zoom) : seen.X + (around.X / seen.Zoom) - (around.X / zoom);
         return new(x, seen.Y + (around.Y / seen.Zoom) - (around.Y / zoom), zoom);
     });
 
@@ -200,6 +254,9 @@ public sealed class BoardView(TimeProvider time)
 
         Changed?.Invoke();
     }
+
+    /// <summary>Call it with the lock.</summary>
+    private void Glide(Camera to) => (_from, _to, _glide) = (Seen, to, HasMotion ? new(Now, Following) : default);
 
     private bool HasAllColumns(double zoom) => BoardLayout.ColumnsWidth(_page) <= _window.Width / zoom;
 

@@ -232,6 +232,63 @@ public class BoardViewTests
         Assert.NotEqual(new Pt(0, 0), _view.ToBoard(default));
     }
 
+    /// <summary>As after looking at it from far away, and dragging it to the side.</summary>
+    [Fact]
+    public void Only_zooming_out_pulls_a_dragged_board_to_the_middle()
+    {
+        _view.Zoom(0.5, default);
+        _view.Pan(250, 0);
+        var pointer = new Pt(900, 321);
+        var before = _view.ToBoard(pointer);
+        _view.Zoom(1.2, pointer);
+        Assert.Equal(before.X, _view.ToBoard(pointer).X, 0.01);
+        Assert.Equal(before.Y, _view.ToBoard(pointer).Y, 0.01);
+        _view.Zoom(0.9, pointer);
+        InTheMiddle(Page, 1536);
+    }
+
+    [Fact]
+    public void While_it_is_held_nothing_but_the_student_moves_it()
+    {
+        _view.Follow(Below);
+        _time.Advance(TimeSpan.FromMilliseconds(100));
+        _view.IsHeld = true;
+        var seen = _view.ToBoard(default);
+        _time.Advance(Soon);
+        Assert.Equal(seen, _view.ToBoard(default));
+        _view.FollowAgain();
+        _view.Follow(Below);
+        _time.Advance(Soon);
+        Assert.Equal(seen, _view.ToBoard(default));
+        _view.Pan(0, -10);
+        Assert.Equal(seen.Y + 10, _view.ToBoard(default).Y, 0.01);
+
+        // The next block is followed again.
+        _view.FollowAgain();
+        _view.IsHeld = false;
+        _view.Follow(Below);
+        _time.Advance(Soon);
+        Assert.Equal(504, _view.ToBoard(default).Y, 0.01);
+    }
+
+    [Fact]
+    public void Who_works_at_one_place_looks_there_until_the_next_answer()
+    {
+        _view.IsHeld = true;
+        _view.IsHeld = false;
+        _view.Follow(Below);
+        Assert.False(_view.IsMoving);
+    }
+
+    [Fact]
+    public void Goes_to_a_block_also_while_the_student_looks_elsewhere()
+    {
+        _view.Pan(0, -10);
+        _view.GoTo(Below);
+        _time.Advance(Soon);
+        Assert.InRange(_view.ToWindow(new(64, Below.Y)).Y, 0, 760);
+    }
+
     [Fact]
     public void Zoom_stays_between_its_limits()
     {

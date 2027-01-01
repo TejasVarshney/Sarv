@@ -242,7 +242,7 @@ public sealed class Teacher : IAsyncDisposable
     /// </param>
     private void OnEscape(bool isForBoard) => Post(() =>
     {
-        if (isForBoard && _parts.Board.HideList())
+        if (isForBoard && _parts.Board.Escape())
         {
             // It lies over everything else on the board, so it is what the student means.
             return;
@@ -417,6 +417,7 @@ public sealed class Teacher : IAsyncDisposable
     {
         if (_parts.Board.IsOpen)
         {
+            _parts.Board.ComeToFront();
             return;
         }
 
@@ -634,6 +635,11 @@ public sealed class Teacher : IAsyncDisposable
             }
 
             Guarded(() => BoardOpened?.Invoke(turn.Wish!.Value, _parts.Time.GetElapsedTime(from)));
+        }
+        else if (turn.Question is { } question && DepthWish.IsIn(question))
+        {
+            // Who asks for it by name wants to see it. Any other answer must not cover the window they went to.
+            board.ComeToFront();
         }
     }
 

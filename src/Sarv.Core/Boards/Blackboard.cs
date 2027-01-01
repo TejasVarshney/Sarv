@@ -10,7 +10,12 @@ public enum Writer
     Student,
 }
 
-public sealed record PenStroke(IReadOnlyList<Pt> Points, string Colour, double Width);
+/// <param name="Width">In units of the board. Where the pen was pressed harder or less, it is wider or narrower.</param>
+public sealed record PenStroke(IReadOnlyList<Pt> Points, string Colour, double Width)
+{
+    /// <summary>How hard the pen was pressed at each point, from 0 to 1. Null when whatever drew it cannot tell.</summary>
+    public IReadOnlyList<double>? Pressures { get; init; }
+}
 
 /// <param name="Credit">Who made it and under which licence, as shown below it.</param>
 /// <param name="Source">The address of the page it is from.</param>
@@ -70,10 +75,11 @@ public sealed class Blackboard(BoardState state)
         content is BoardText or Definition or Formula or Table or Steps or Sketch or Picture;
 
     /// <summary>Its name is never used again, so that the AI cannot change another block than it means.</summary>
+    /// <param name="pinnedAt">See <see cref="BoardBlock.PinnedAt"/>.</param>
     /// <exception cref="ArgumentException">The content is nothing for a board, or a part that it needs is empty.</exception>
-    public BoardBlock Add(Guid answer, Writer by, ScriptCommand content)
+    public BoardBlock Add(Guid answer, Writer by, ScriptCommand content, Pt? pinnedAt = null)
     {
-        var block = new BoardBlock($"b{++_lastId}", answer, by, Checked(content));
+        var block = new BoardBlock($"b{++_lastId}", answer, by, Checked(content)) { PinnedAt = pinnedAt };
         Step(State with { Blocks = [.. State.Blocks, block] });
         return block;
     }
@@ -82,11 +88,15 @@ public sealed class Blackboard(BoardState state)
     /// Writes a block anew at its place, with its strokes. Its picture stays only if the same one is still wanted.
     /// False when there is no such block, as with the others below.
     /// </summary>
+    /// <param name="by">Who wrote it anew, when it is theirs from now on.</param>
     /// <exception cref="ArgumentException">The content is nothing for a board, or a part that it needs is empty.</exception>
-    public bool Replace(string id, ScriptCommand content)
+    public bool Replace(string id, ScriptCommand content, Writer? by = null)
     {
         Checked(content);
-        return Step(id, b => b with { Content = content, Picture = SearchOf(b.Content) == SearchOf(content) ? b.Picture : null });
+        return Step(id, b => b with
+        {
+            By = by ?? b.By, Content = content, Picture = SearchOf(b.Content) == SearchOf(content) ? b.Picture : null,
+        });
     }
 
     /// <summary>
@@ -105,6 +115,34 @@ public sealed class Blackboard(BoardState state)
 
     /// <summary>Keeps a block at this place, with its top left corner there.</summary>
     public bool Pin(string id, Pt at) => Step(id, b => b with { PinnedAt = at });
+
+    /// <summary>
+    /// Removes a block as if it had never been there: no <see cref="Undo"/> brings it back. For one that no pen can write.
+    /// False when it is neither on the board nor in a step.
+    /// </summary>
+    public bool Forget(string id)
+    {
+        var all = _before.Append(State).ToList();
+        if (!all.Any(s => s.Blocks.Any(b => b.Id == id)))
+        {
+            return false;
+        }
+
+        // A step in which nothing else happened is none any more. Else Undo would seem to do nothing once.
+        var kept = new List<BoardState>();
+        foreach (var state in all.Select(s => s with { Blocks = [.. s.Blocks.Where(b => b.Id != id)] }))
+        {
+            if (kept.Count == 0 || !kept[^1].Blocks.SequenceEqual(state.Blocks) || !ReferenceEquals(kept[^1].Strokes, state.Strokes))
+            {
+                kept.Add(state);
+            }
+        }
+
+        _before.Clear();
+        _before.AddRange(kept.Take(kept.Count - 1));
+        Show(kept[^1] with { Talk = State.Talk });
+        return true;
+    }
 
     public bool Remove(string id)
     {
@@ -150,6 +188,8 @@ public sealed class Blackboard(BoardState state)
 
     /// <summary>Talk is not a step for <see cref="Undo"/>: it was said, whatever becomes of the board.</summary>
     public void AddTalk(TalkLine line) => Show(State with { Talk = [.. State.Talk, line] });
+
+    public bool CanUndo => _before.Count > 0;
 
     /// <summary>Takes back the last step. False when there is none.</summary>
     public bool Undo()

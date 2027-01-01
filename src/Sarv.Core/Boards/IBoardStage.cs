@@ -61,8 +61,17 @@ public interface IBoardStage : IDisposable
     /// <summary>Starts a new board. The old one is kept.</summary>
     void StartNew();
 
-    /// <summary>Takes the list of boards away. False when it is not there.</summary>
-    bool HideList();
+    /// <summary>
+    /// Takes away what lies over the board: an open text box, which then leaves everything as it was, or else the list of
+    /// boards. False when there is neither.
+    /// </summary>
+    bool Escape();
+
+    /// <summary>
+    /// The student wants to see the open board, which may be behind another window by now. By itself it never comes above
+    /// one, also when an answer is written.
+    /// </summary>
+    void ComeToFront();
 
     void Close();
 }
