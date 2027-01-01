@@ -28,6 +28,13 @@ internal sealed class StandInWindow : IBoardWindow, IBoardSurface
 
     public Chalk Chalk { get; set; } = Chalk.Dark;
 
+    public bool? AsksForFront { get; private set; }
+
+    bool IBoardWindow.AsksForFront
+    {
+        set => AsksForFront = value;
+    }
+
     public bool IsShown { get; private set; }
 
     public bool IsDisposed { get; private set; }

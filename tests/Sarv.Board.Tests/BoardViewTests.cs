@@ -1,3 +1,4 @@
+using Sarv.Core.Boards;
 using Sarv.Core.Geometry;
 using Sarv.Fakes;
 
@@ -21,8 +22,88 @@ public class BoardViewTests
     [Fact]
     public void At_first_the_window_shows_the_page()
     {
-        Assert.Equal(new Pt(0, 0), _view.ToBoard(default));
-        Assert.Equal(new Pt(1536, 960), _view.ToBoard(new(1536, 960)));
+        Assert.Equal(new Pt(-120, 0), _view.ToBoard(default));
+        Assert.Equal(new Pt(1416, 960), _view.ToBoard(new(1536, 960)));
+    }
+
+    [Theory]
+    [InlineData(2560)]
+    [InlineData(1920)]
+    [InlineData(1536)]
+    [InlineData(800)]
+    [InlineData(600)]
+    public void The_columns_are_in_the_middle(double width)
+    {
+        var page = new SizeD(width, 960);
+        _view.StartAt(page);
+        InTheMiddle(page, width);
+
+        // Also in the last column and on the next page.
+        var last = BoardLayout.Margin + BoardLayout.ColumnsWidth(page) - BoardLayout.Column;
+        foreach (var block in new RectD[] { new(last, 300, 560, 100), new(64, 1200, 560, 100), new(last, 1300, 560, 100) })
+        {
+            _view.Follow(block);
+            _time.Advance(Soon);
+            InTheMiddle(page, width);
+        }
+
+        foreach (var by in new[] { 0.8, 0.7, 0.1 })
+        {
+            _view.Zoom(by, new(width - 10, 300));
+            InTheMiddle(page, width);
+        }
+    }
+
+    [Fact]
+    public void In_another_window_the_columns_stay_in_the_middle()
+    {
+        _view.Resize(new(768, 480));
+        InTheMiddle(Page, 768);
+
+        // So wide that the board cannot become as wide.
+        _view.Resize(new(6000, 3000));
+        InTheMiddle(Page, 6000);
+    }
+
+    [Fact]
+    public void Of_a_column_wider_than_the_window_the_beginning_is_shown()
+    {
+        _view.StartAt(new(400, 960));
+        Assert.Equal(0, _view.ToWindow(new(64, 0)).X, 0.01);
+    }
+
+    [Fact]
+    public void The_next_answer_brings_the_columns_back_to_the_middle()
+    {
+        _view.Pan(150, 0);
+        _view.FollowAgain();
+        _view.Follow(new(64, 300, 560, 100));
+        _time.Advance(Soon);
+        InTheMiddle(Page, 1536);
+    }
+
+    [Fact]
+    public void Leaves_the_middle_only_for_a_block_that_would_not_be_in_sight()
+    {
+        // Where a student can put one.
+        _view.Follow(new(1300, 300, 560, 100));
+        _time.Advance(Soon);
+        Assert.Equal(1536 - 64, _view.ToWindow(new(1860, 0)).X, 0.01);
+        _view.Follow(new(672, 300, 560, 100));
+        _time.Advance(Soon);
+        InTheMiddle(Page, 1536);
+    }
+
+    [Fact]
+    public void In_a_closer_view_it_moves_sideways_only_as_far_as_needed()
+    {
+        _view.Zoom(2, default);
+        _view.Pan(-100, 0);
+        var before = _view.ToBoard(default);
+        _view.FollowAgain();
+        _view.Follow(new(64, 100, 560, 100));
+        _time.Advance(Soon);
+        Assert.Equal(before.X, _view.ToBoard(default).X, 0.01);
     }
 
     [Fact]
@@ -32,7 +113,7 @@ public class BoardViewTests
         _time.Advance(Soon);
         Assert.Equal(960 - 64, _view.ToWindow(new(64, Below.Bottom)).Y, 0.01);
         Assert.Equal(960 - 64 - 200, _view.ToWindow(new(64, Below.Y)).Y, 0.01);
-        Assert.Equal(64, _view.ToWindow(new(64, Below.Y)).X, 0.01);
+        Assert.Equal(184, _view.ToWindow(new(64, Below.Y)).X, 0.01);
     }
 
     [Fact]
@@ -42,14 +123,14 @@ public class BoardViewTests
         _time.Advance(Soon);
         _view.Follow(new(672, 960 + 64, 560, 100));
         _time.Advance(Soon);
-        Assert.Equal(new Pt(0, 960), _view.ToBoard(default));
+        Assert.Equal(new Pt(-120, 960), _view.ToBoard(default));
     }
 
     [Fact]
     public void What_can_be_seen_already_moves_nothing()
     {
         _view.Follow(new(64, 64, 560, 832));
-        Assert.Equal(new Pt(0, 0), _view.ToBoard(default));
+        Assert.Equal(new Pt(-120, 0), _view.ToBoard(default));
         Assert.False(_view.IsMoving);
     }
 
@@ -59,7 +140,7 @@ public class BoardViewTests
         var page = new RectD(64, 960 + 64, 560, 960 - 128);
         _view.Follow(new(64, 960 + 64, 560, 40), page);
         _time.Advance(Soon);
-        Assert.Equal(new Pt(0, 960), _view.ToBoard(default));
+        Assert.Equal(new Pt(-120, 960), _view.ToBoard(default));
 
         // In a closer view the block alone counts.
         _view.Zoom(2, default);
@@ -102,7 +183,7 @@ public class BoardViewTests
     {
         _view.Pan(0, -100);
         var before = _view.ToBoard(default);
-        Assert.Equal(new Pt(0, 100), before);
+        Assert.Equal(new Pt(-120, 100), before);
         _view.Follow(Below);
         _time.Advance(Soon);
         Assert.Equal(before, _view.ToBoard(default));
@@ -137,8 +218,17 @@ public class BoardViewTests
         var before = _view.ToBoard(pointer);
         _view.Zoom(by, pointer);
         var after = _view.ToBoard(pointer);
-        Assert.Equal(before.X, after.X, 0.01);
         Assert.Equal(before.Y, after.Y, 0.01);
+        if (by > 1)
+        {
+            Assert.Equal(before.X, after.X, 0.01);
+        }
+        else
+        {
+            // All columns have room, and are in the middle then.
+            InTheMiddle(Page, 1536);
+        }
+
         Assert.NotEqual(new Pt(0, 0), _view.ToBoard(default));
     }
 
@@ -157,8 +247,8 @@ public class BoardViewTests
     {
         _view.Pan(0, -500);
         _view.Resize(new(768, 480));
-        Assert.Equal(new Pt(0, 500), _view.ToBoard(default));
-        Assert.Equal(1536, _view.ToBoard(new(768, 0)).X, 0.01);
+        Assert.Equal(new Pt(-120, 500), _view.ToBoard(default));
+        Assert.Equal(1416, _view.ToBoard(new(768, 0)).X, 0.01);
     }
 
     [Fact]
@@ -168,5 +258,13 @@ public class BoardViewTests
         Assert.Equal("b1", _view.BlockAt(new(10, 10)));
         Assert.Equal("b2", _view.BlockAt(new(75, 75)));
         Assert.Null(_view.BlockAt(new(300, 10)));
+    }
+
+    private void InTheMiddle(SizeD page, double window)
+    {
+        var left = _view.ToWindow(new(BoardLayout.Margin, 0)).X;
+        var right = window - _view.ToWindow(new(BoardLayout.Margin + BoardLayout.ColumnsWidth(page), 0)).X;
+        Assert.Equal(left, right, 0.01);
+        Assert.True(left >= 0);
     }
 }

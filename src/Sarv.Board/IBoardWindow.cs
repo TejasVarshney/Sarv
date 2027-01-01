@@ -22,6 +22,9 @@ internal interface IBoardWindow : IDisposable
 
     Chalk Chalk { set; }
 
+    /// <summary>Set it before the window is shown. When false, it never takes the front or the keyboard.</summary>
+    bool AsksForFront { set; }
+
     /// <summary>Does what is slow the first time. Nothing of it can be seen.</summary>
     Task GetReadyAsync(MonitorInfo monitor);
 

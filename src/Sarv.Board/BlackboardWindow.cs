@@ -52,6 +52,7 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
     private HWND _before;
     private bool _isShown;
     private bool _mayClose;
+    private bool _asksForFront = true;
     private double _scale = 1;
     private double _opacity = -1;
 
@@ -104,6 +105,17 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
         }
     }
 
+    public bool AsksForFront
+    {
+        set
+        {
+            _asksForFront = value;
+            var more = PInvoke.GetWindowLongPtr(_window, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE);
+            var never = (nint)(uint)WINDOW_EX_STYLE.WS_EX_NOACTIVATE;
+            PInvoke.SetWindowLongPtr(_window, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE, value ? more & ~never : more | never);
+        }
+    }
+
     double IPanel.Scale => Volatile.Read(ref _scale);
 
     public async Task GetReadyAsync(MonitorInfo monitor)
@@ -140,12 +152,18 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
         PInvoke.ShowWindow(_window, SHOW_WINDOW_CMD.SW_SHOWNOACTIVATE);
 
         // The student asked for the board. Windows may refuse all the same, and then it is at least above the others.
-        PInvoke.SetForegroundWindow(_window);
+        if (_asksForFront)
+        {
+            PInvoke.SetForegroundWindow(_window);
+        }
+
         Place(HWND.HWND_NOTOPMOST);
         await _loaded.Task;
-
-        // Otherwise the close button would have the keyboard, and the space bar would close the board.
-        _sheet.Focus(FocusState.Programmatic);
+        if (_asksForFront)
+        {
+            // Otherwise the close button would have the keyboard, and the space bar would close the board.
+            _sheet.Focus(FocusState.Programmatic);
+        }
     }
 
     public void Hide()

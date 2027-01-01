@@ -34,14 +34,10 @@ internal sealed class TestBoard
     public TestBoard(bool isApart)
     {
         _isApart = isApart;
-        if (isApart)
-        {
-            Apart.NeverTakeTheFront();
-        }
-
         _stage = new(_keep.DispatcherQueue, _settings, TimeProvider.System)
         {
             Words = new(Texts.Get(Text.BoardTitle), Texts.Get(Text.BoardClose), Texts.Get(Text.BoardScreen)),
+            AsksForFront = !isApart,
         };
         _stage.Painted += () =>
         {
@@ -124,7 +120,7 @@ internal sealed class TestBoard
             case "page":
                 // The first is 1.
                 var top = _stage.View.ToWindow(new(0, (int.Parse(rest, CultureInfo.InvariantCulture) - 1) * _stage.Current.State.Page.Height));
-                _stage.View.Pan(-top.X, -top.Y);
+                _stage.View.Pan(0, -top.Y);
                 break;
             case "zoom":
                 _stage.View.Zoom(double.Parse(rest, CultureInfo.InvariantCulture), default);

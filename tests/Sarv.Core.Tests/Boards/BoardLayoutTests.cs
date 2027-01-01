@@ -18,6 +18,13 @@ public class BoardLayoutTests
     public void As_many_columns_as_fit_and_at_least_one(double width, int columns) =>
         Assert.Equal(columns, BoardLayout.Columns(new(width, 960)));
 
+    [Theory]
+    [InlineData(300, 560)]
+    [InlineData(1536, 1168)]
+    [InlineData(1920, 1776)]
+    public void Knows_how_wide_the_columns_are_together(double width, double together) =>
+        Assert.Equal(together, BoardLayout.ColumnsWidth(new(width, 960)));
+
     [Fact]
     public void Flows_down_then_right_then_to_the_next_page() => Assert.Equal(
         [new(64, 64), new(64, 488), new(672, 64), new(672, 488), new(64, 1024)],

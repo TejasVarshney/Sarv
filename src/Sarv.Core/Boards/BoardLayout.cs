@@ -27,6 +27,12 @@ public static class BoardLayout
     public static int Columns(SizeD page) => Math.Max(1, (int)((page.Width - (2 * Margin) + Gap) / (Column + Gap)));
 
     /// <summary>
+    /// How wide all columns of a page are together, with the gaps between them. They begin at <see cref="Margin"/>, and what
+    /// is left of the page is at their right. Whoever shows a page puts them in the middle with this.
+    /// </summary>
+    public static double ColumnsWidth(SizeD page) => (Columns(page) * (Column + Gap)) - Gap;
+
+    /// <summary>
     /// The area of every block, by its id. Pinned ones are where the student put them, also on top of each other. No
     /// flowing one touches any other.
     /// </summary>

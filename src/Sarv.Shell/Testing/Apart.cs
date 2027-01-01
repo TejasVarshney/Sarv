@@ -1,10 +1,7 @@
-using System.ComponentModel;
-using System.Runtime.InteropServices;
 using Sarv.Core.Geometry;
 using Sarv.Windows;
 using Windows.Win32;
 using Windows.Win32.Foundation;
-using Windows.Win32.System.Memory;
 using Windows.Win32.UI.Shell;
 using Windows.Win32.UI.WindowsAndMessaging;
 
@@ -46,30 +43,6 @@ internal sealed class Apart
     {
         Bounds = monitor.Bounds with { X = Monitors.All().Max(m => m.Bounds.Right) + Gap }, IsPrimary = false,
     };
-
-    /// <summary>
-    /// Makes Windows' functions for it do nothing, in this program only. The board asks for the front and the keyboard as it
-    /// does for students, and Windows sometimes agrees; then what the owner types would go to a window nobody sees.
-    /// </summary>
-    public static unsafe void NeverTakeTheFront()
-    {
-        // xor eax, eax; ret: "no" to whoever asks.
-        ReadOnlySpan<byte> no = [0x31, 0xC0, 0xC3];
-        var windows = NativeLibrary.Load("user32.dll");
-
-        // The first focus of a new program brings its window to the front too.
-        foreach (var name in new[] { "SetForegroundWindow", "SetActiveWindow", "SetFocus" })
-        {
-            var function = (void*)NativeLibrary.GetExport(windows, name);
-            if (!PInvoke.VirtualProtect(function, (nuint)no.Length, PAGE_PROTECTION_FLAGS.PAGE_EXECUTE_READWRITE, out var before))
-            {
-                throw new Win32Exception(Marshal.GetLastPInvokeError(), "The test could take the front from the owner.");
-            }
-
-            no.CopyTo(new(function, no.Length));
-            PInvoke.VirtualProtect(function, (nuint)no.Length, before, out _);
-        }
-    }
 
     private unsafe LRESULT OnMessage(HWND window, uint message, WPARAM wParam, LPARAM lParam, nuint id, nuint data)
     {

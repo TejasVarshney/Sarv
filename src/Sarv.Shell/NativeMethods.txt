@@ -83,4 +83,3 @@ EnumThreadWindows
 GetWindowText
 WM_WINDOWPOSCHANGING
 WINDOWPOS
-VirtualProtect

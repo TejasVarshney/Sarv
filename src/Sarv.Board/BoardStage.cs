@@ -102,6 +102,9 @@ public sealed partial class BoardStage : IBoardStage
 
     public required BoardWords Words { get; init; }
 
+    /// <summary>Whether the window asks for the front and the keyboard. Only checks leave that out, while the owner works.</summary>
+    public bool AsksForFront { get; init; } = true;
+
     public bool IsOpen
     {
         get
@@ -551,6 +554,7 @@ public sealed partial class BoardStage : IBoardStage
         window.CloseAsked += Close;
         window.Surface.Lost += LoseGraphics;
         window.Chalk = _chalk;
+        window.AsksForFront = AsksForFront;
         lock (_gate)
         {
             _surface = window.Surface;

@@ -1,3 +1,4 @@
+using Sarv.Core.Boards;
 using Sarv.Core.Geometry;
 
 namespace Sarv.Board;
@@ -21,6 +22,7 @@ public sealed class BoardView(TimeProvider time)
 
     private readonly object _gate = new();
     private SizeD _window;
+    private SizeD _page;
     private Camera _from = new(0, 0, 1);
     private Camera _to = new(0, 0, 1);
     private Glide _glide;
@@ -87,7 +89,8 @@ public sealed class BoardView(TimeProvider time)
     }
 
     /// <summary>
-    /// Brings a block into sight, moving as little as possible. It does nothing while the student looks elsewhere, which
+    /// Brings a block into sight, moving as little as possible. When all columns have room in the window, they are in the
+    /// middle of it, unless the block is not in sight there, as one that the student put beside them. It does nothing while the student looks elsewhere, which
     /// they do from a <see cref="Pan"/> or <see cref="Zoom"/> until the next answer begins.
     /// </summary>
     public void Follow(RectD block) => Follow(block, block);
@@ -108,9 +111,12 @@ public sealed class BoardView(TimeProvider time)
             }
 
             // Where the view is going, not where it is: two blocks in a row are one movement.
+            var (width, middle) = (_window.Width / _to.Zoom, Middle(_to.Zoom));
             var to = _to with
             {
-                X = Along(_to.X, _window.Width / _to.Zoom, block.X, block.Width),
+                X = HasAllColumns(_to.Zoom) && block.X >= middle && block.Right <= middle + width
+                    ? middle
+                    : Along(_to.X, width, block.X, block.Width),
                 Y = Along(_to.Y, _window.Height / _to.Zoom, block.Y, block.Height),
             };
             if (to == _to)
@@ -124,11 +130,15 @@ public sealed class BoardView(TimeProvider time)
         Changed?.Invoke();
     }
 
-    /// <summary>Makes everything larger by this factor, or smaller, and keeps the place at this point of the window.</summary>
+    /// <summary>
+    /// Makes everything larger by this factor, or smaller, and keeps the place at this point of the window. When all columns
+    /// have room, they are in the middle, and only the height of the place is kept.
+    /// </summary>
     public void Zoom(double by, Pt around) => Look(seen =>
     {
         var zoom = Math.Clamp(seen.Zoom * by, Farthest, Nearest);
-        return new(seen.X + (around.X / seen.Zoom) - (around.X / zoom), seen.Y + (around.Y / seen.Zoom) - (around.Y / zoom), zoom);
+        var x = HasAllColumns(zoom) ? Middle(zoom) : seen.X + (around.X / seen.Zoom) - (around.X / zoom);
+        return new(x, seen.Y + (around.Y / seen.Zoom) - (around.Y / zoom), zoom);
     });
 
     /// <summary>Moves the board by this much in the window, as a hand would drag it.</summary>
@@ -151,13 +161,16 @@ public sealed class BoardView(TimeProvider time)
     {
         lock (_gate)
         {
-            (_window, _to, _glide, _looksElsewhere) = (page, new(0, 0, 1), default, false);
+            (_window, _page) = (page, page);
+
+            // Of a column wider than the window, the beginning is shown.
+            (_to, _glide, _looksElsewhere) = (new(Math.Min(Middle(1), BoardLayout.Margin), 0, 1), default, false);
         }
 
         Changed?.Invoke();
     }
 
-    /// <summary>Another window shows the same width of the board, from the same place on.</summary>
+    /// <summary>Another window shows the same width of the board, with the same place in the middle.</summary>
     internal void Resize(SizeD window)
     {
         lock (_gate)
@@ -168,7 +181,9 @@ public sealed class BoardView(TimeProvider time)
             }
 
             var seen = Seen;
-            (_to, _glide) = (seen with { Zoom = Math.Clamp(seen.Zoom * window.Width / _window.Width, Farthest, Nearest) }, default);
+            var zoom = Math.Clamp(seen.Zoom * window.Width / _window.Width, Farthest, Nearest);
+            var x = seen.X + (((_window.Width / seen.Zoom) - (window.Width / zoom)) / 2);
+            (_to, _glide) = (new(x, seen.Y, zoom), default);
             _window = window;
         }
 
@@ -185,6 +200,11 @@ public sealed class BoardView(TimeProvider time)
 
         Changed?.Invoke();
     }
+
+    private bool HasAllColumns(double zoom) => BoardLayout.ColumnsWidth(_page) <= _window.Width / zoom;
+
+    /// <summary>Where the window has to begin so that the columns are in the middle of it.</summary>
+    private double Middle(double zoom) => BoardLayout.Margin + ((BoardLayout.ColumnsWidth(_page) - (_window.Width / zoom)) / 2);
 
     /// <summary>Where the window has to begin so that the block is in it. Of one that is too large, the beginning is shown.</summary>
     private static double Along(double at, double window, double block, double size)

@@ -43,6 +43,18 @@ public sealed class BoardStageTests : IDisposable
         Assert.Equal(new SizeD(1536, 960), _stage.Current.State.Page);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Asks_for_the_front_unless_a_check_leaves_it_out(bool asks)
+    {
+        using var stage = asks
+            ? new BoardStage(_ui.Queue, _settings, _time, _ => _window) { Words = Words }
+            : new BoardStage(_ui.Queue, _settings, _time, _ => _window) { Words = Words, AsksForFront = false };
+        await stage.OpenAsync(Screen, null, default).WaitAsync(Long);
+        Assert.Equal(asks, _window.AsksForFront);
+    }
+
     [Fact]
     public async Task Fades_in_and_settles_in_400_ms()
     {
@@ -169,11 +181,11 @@ public sealed class BoardStageTests : IDisposable
             await Write(Note($"{i}"));
         }
 
-        Assert.Equal(new Pt(0, 0), _stage.View.ToBoard(default));
+        Assert.Equal(new Pt(-120, 0), _stage.View.ToBoard(default));
         for (var i = 0; i < 12; i++)
         {
             await Write(Note($"{i}"));
-            Eventually(() => Advanced(0.5) && _stage.View.ToBoard(default) == new Pt(0, 960));
+            Eventually(() => Advanced(0.5) && _stage.View.ToBoard(default) == new Pt(-120, 960));
         }
     }
 
@@ -628,7 +640,7 @@ public sealed class BoardStageTests : IDisposable
         Eventually(() => _window.Shown?.Blocks.Count == 2);
         _stage.StartNew();
         await writing.WaitAsync(Long);
-        Eventually(() => _window.Shown is { Blocks.Count: 0, Camera: { X: 0, Y: 0, Zoom: 1 } });
+        Eventually(() => _window.Shown is { Blocks.Count: 0, Camera: { X: -120, Y: 0, Zoom: 1 } });
         var kept = Assert.Single(left);
         Assert.Equal((old, 2), (kept.Id, kept.Blocks.Count));
         Assert.NotEqual(old, _stage.Sight.Id);
