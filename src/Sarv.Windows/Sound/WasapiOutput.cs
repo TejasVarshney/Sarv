@@ -10,20 +10,39 @@ internal sealed class WasapiOutput : ISoundOutput
     public static readonly TimeSpan Ahead = TimeSpan.FromMilliseconds(100);
 
     private readonly WasapiPlayer _player;
+    private readonly Later _sound;
 
-    private WasapiOutput(WasapiPlayer player)
+    private WasapiOutput(WasapiPlayer player, WaveFormat format)
     {
-        _player = player;
+        (_player, _sound) = (player, new(format));
         player.PlaybackStopped += (_, stopped) => Stopped?.Invoke(stopped.Exception);
     }
 
     public event Action<Exception?>? Stopped;
 
     /// <summary>Windows' default device; when the student changes that, or unplugs it, Windows goes on with the new one.</summary>
-    public static async Task<ISoundOutput> OpenAsync() => new WasapiOutput(await new WasapiPlayerBuilder()
-        .WithSharedMode().WithDefaultDeviceStreamRouting().WithLatency((int)Ahead.TotalMilliseconds).BuildAsync().ConfigureAwait(false));
+    /// <remarks>Setting it up takes 120 ms. It asks for the sound only when it starts, so this can be done before there is any.</remarks>
+    public static async Task<ISoundOutput> OpenAsync(WaveFormat format)
+    {
+        var output = new WasapiOutput(
+            await new WasapiPlayerBuilder().WithSharedMode().WithDefaultDeviceStreamRouting().WithLatency((int)Ahead.TotalMilliseconds).BuildAsync().ConfigureAwait(false),
+            format);
+        try
+        {
+            output._player.Init(output._sound);
+            return output;
+        }
+        catch
+        {
+            output.Dispose();
+            throw;
+        }
+    }
 
-    /// <summary>A stream that is never started. See <see cref="KeptReady"/>.</summary>
+    /// <summary>
+    /// A stream without any sound in it. It is started all the same: after five seconds in which nothing plays, the
+    /// loudspeaker falls asleep, and then takes half a second to wake up. See <see cref="KeptReady"/>.
+    /// </summary>
     public static IDisposable Hold(string? deviceId)
     {
         using var devices = new MMDeviceEnumerator();
@@ -31,6 +50,7 @@ internal sealed class WasapiOutput : ISoundOutput
         try
         {
             client.Initialize(AudioClientShareMode.Shared, AudioClientStreamFlags.None, Ahead.Ticks, 0, client.MixFormat, Guid.Empty);
+            client.Start();
             return client;
         }
         catch
@@ -42,7 +62,7 @@ internal sealed class WasapiOutput : ISoundOutput
 
     public void Start(IWaveProvider sound)
     {
-        _player.Init(sound);
+        _sound.Source = sound;
         _player.Play();
     }
 
@@ -50,5 +70,15 @@ internal sealed class WasapiOutput : ISoundOutput
     {
         _player.Stop();
         _ = Task.Run(_player.Dispose);
+    }
+
+    /// <summary>Stands for the sound that is not made yet.</summary>
+    private sealed class Later(WaveFormat format) : IWaveProvider
+    {
+        public IWaveProvider? Source { get; set; }
+
+        public WaveFormat WaveFormat => format;
+
+        public int Read(Span<byte> buffer) => Source?.Read(buffer) ?? 0;
     }
 }

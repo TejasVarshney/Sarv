@@ -82,6 +82,32 @@ public class KokoroVoicesTests
         Assert.Equal(2, loaded.Count);
     }
 
+    /// <summary>It would have to wait for the other language otherwise, which it may not even need.</summary>
+    [Fact]
+    public async Task Getting_ready_gives_way_to_a_sentence()
+    {
+        using var folder = new Folder("af_heart", "hf_alpha");
+        using var goOn = new ManualResetEventSlim();
+        var begun = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var model = new Model
+        {
+            Before = () =>
+            {
+                begun.TrySetResult();
+                goOn.Wait(5000);
+            },
+        };
+        using var voices = new KokoroVoices(() => folder.Path, TimeProvider.System, _ => model);
+        var ready = voices.WarmUpAsync();
+        await begun.Task.WaitAsync(Stop);
+        var sentence = voices.SpeakAsync("One.", "af_heart", 1, Stop);
+        goOn.Set();
+        await sentence;
+        await ready;
+        Assert.Equal("af_heart: One.", model.Said[1]);
+        Assert.Equal(2, model.Said.Count);
+    }
+
     /// <summary>With empty files.</summary>
     internal sealed class Folder : IDisposable
     {
@@ -105,6 +131,9 @@ public class KokoroVoicesTests
 
         public bool IsBroken { get; set; }
 
+        /// <summary>Called while it makes a sentence.</summary>
+        public Action? Before { get; init; }
+
         public bool IsGone { get; private set; }
 
         public int CountSounds(string text, string voice) => text.Length;
@@ -116,6 +145,7 @@ public class KokoroVoicesTests
                 throw new InvalidOperationException("The model is broken.");
             }
 
+            Before?.Invoke();
             Said.Add($"{voice}: {text}");
             return [.. Enumerable.Repeat(0.5f, KokoroVoices.SamplesPerSecond)];
         }

@@ -234,8 +234,12 @@ internal sealed class TestWhole
 
         public void Prepare() => inner.Prepare();
 
-        public async Task<ISpokenSentence> PrepareAsync(string text, SpeakingOptions options, CancellationToken ct) =>
-            new Sentence(await inner.PrepareAsync(text, options, ct), times);
+        public async Task<ISpokenSentence> PrepareAsync(string text, SpeakingOptions options, CancellationToken ct)
+        {
+            var made = await inner.PrepareAsync(text, options, ct);
+            times.Note("voiced");
+            return new Sentence(made, times);
+        }
 
         public void Dispose() => inner.Dispose();
 
@@ -243,11 +247,15 @@ internal sealed class TestWhole
         {
             public TimeSpan Length => inner.Length;
 
-            public Task PlayAsync(Action started, CancellationToken ct) => inner.PlayAsync(() =>
+            public Task PlayAsync(Action started, CancellationToken ct)
             {
-                times.Note("sound");
-                started();
-            }, ct);
+                times.Note("play");
+                return inner.PlayAsync(() =>
+                {
+                    times.Note("sound");
+                    started();
+                }, ct);
+            }
 
             public void Dispose() => inner.Dispose();
         }

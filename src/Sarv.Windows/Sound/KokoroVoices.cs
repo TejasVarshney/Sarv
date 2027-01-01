@@ -44,6 +44,9 @@ public sealed class KokoroVoices : IDisposable
     private readonly Func<string, IVoiceModel> _load;
     private readonly ITimer _idle;
     private IVoiceModel? _model;
+
+    /// <summary>How many sentences are wanted now, without those for getting ready.</summary>
+    private int _wanted;
     private bool _disposed;
 
     /// <param name="findFolder">Where the model is, or null when it is not on this PC.</param>
@@ -68,7 +71,7 @@ public sealed class KokoroVoices : IDisposable
     public static IReadOnlyList<VoiceInfo> In(string folder) =>
         File.Exists(Path.Combine(folder, ModelFile)) && File.Exists(Path.Combine(folder, SignsFile)) ? [.. Known.Where(v => File.Exists(FileOf(folder, v.Id)))] : [];
 
-    /// <summary>Loads it and has it speak once, unheard, for both languages. The first real sentence is not slowed down then.</summary>
+    /// <summary>Loads it and has it speak once, unheard, for both languages. The first real sentence is not slowed down then. It gives way to one.</summary>
     public async Task WarmUpAsync()
     {
         if (_model is not null)
@@ -78,9 +81,9 @@ public sealed class KokoroVoices : IDisposable
 
         foreach (var (language, text) in new[] { ("en", "This is the first one."), ("hi", "यह पहला है।") })
         {
-            if (Voices.FirstOrDefault(v => v.Language.StartsWith(language, StringComparison.Ordinal)) is { } voice)
+            if (Volatile.Read(ref _wanted) == 0 && Voices.FirstOrDefault(v => v.Language.StartsWith(language, StringComparison.Ordinal)) is { } voice)
             {
-                await SpeakAsync(text, voice.Id, 1, default).ConfigureAwait(false);
+                await MakeAsync(text, voice.Id, 1, default).ConfigureAwait(false);
             }
         }
     }
@@ -90,21 +93,14 @@ public sealed class KokoroVoices : IDisposable
     /// <param name="speed">1 is the voice's own speed.</param>
     public async Task<byte[]> SpeakAsync(string text, string voice, double speed, CancellationToken ct)
     {
-        await _oneAtATime.WaitAsync(ct).ConfigureAwait(false);
+        Interlocked.Increment(ref _wanted);
         try
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            _idle.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-            return await Task.Run(() => Speak(SpokenText.For(text), voice, (float)speed, ct), ct).ConfigureAwait(false);
+            return await MakeAsync(text, voice, speed, ct).ConfigureAwait(false);
         }
         finally
         {
-            if (!_disposed)
-            {
-                _idle.Change(IdleFor, Timeout.InfiniteTimeSpan);
-            }
-
-            _oneAtATime.Release();
+            Interlocked.Decrement(ref _wanted);
         }
     }
 
@@ -159,6 +155,26 @@ public sealed class KokoroVoices : IDisposable
         }
 
         return tidy;
+    }
+
+    private async Task<byte[]> MakeAsync(string text, string voice, double speed, CancellationToken ct)
+    {
+        await _oneAtATime.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            _idle.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            return await Task.Run(() => Speak(SpokenText.For(text), voice, (float)speed, ct), ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (!_disposed)
+            {
+                _idle.Change(IdleFor, Timeout.InfiniteTimeSpan);
+            }
+
+            _oneAtATime.Release();
+        }
     }
 
     private static int Samples(TimeSpan length) => (int)(length.TotalSeconds * SamplesPerSecond);

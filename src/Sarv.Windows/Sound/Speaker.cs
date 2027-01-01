@@ -24,8 +24,9 @@ public sealed class Speaker : ISpeaker
 
     private readonly SemaphoreSlim _oneAtATime = new(1, 1);
     private readonly SpeechSynthesizer _voice = new();
-    private readonly Func<Task<ISoundOutput>> _open;
+    private readonly Func<WaveFormat, Task<ISoundOutput>> _open;
     private readonly KeptReady _ready;
+    private readonly SpareOutput _spare;
     private readonly KokoroVoices _kokoro;
     private bool _disposed;
 
@@ -35,13 +36,14 @@ public sealed class Speaker : ISpeaker
     {
     }
 
-    /// <param name="open">Opens the loudspeaker for one sentence.</param>
+    /// <param name="open">Sets up the loudspeaker for one sentence in this format.</param>
     /// <param name="hold">Gets it ready without a sound, until it is disposed.</param>
-    internal Speaker(Func<Task<ISoundOutput>> open, Func<string?, IDisposable> hold, TimeProvider time, KokoroVoices? kokoro = null)
+    internal Speaker(Func<WaveFormat, Task<ISoundOutput>> open, Func<string?, IDisposable> hold, TimeProvider time, KokoroVoices? kokoro = null)
     {
         _open = open;
         _kokoro = kokoro ?? new(() => null, time);
         _ready = new KeptReady(hold, ReadyFor, time);
+        _spare = new SpareOutput(() => open(KokoroFormat), ReadyFor, time);
 
         // Sentences follow each other, so half a second of silence after each would be heard as a gap.
         _voice.Options.AppendedSilence = SpeechAppendedSilence.Min;
@@ -82,9 +84,11 @@ public sealed class Speaker : ISpeaker
             {
                 try
                 {
+                    // Meanwhile, for both take a while.
+                    _spare.Keep();
                     var speed = double.IsFinite(options.Speed) ? Math.Clamp(options.Speed, Slowest, FastestKokoro) : Normal;
                     var made = await _kokoro.SpeakAsync(text, chosen.Id, speed, ct).ConfigureAwait(false);
-                    return new SpokenSentence(made, KokoroFormat, OpenAsync);
+                    return new SpokenSentence(made, KokoroFormat, OpenForKokoroAsync);
                 }
                 catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException))
                 {
@@ -108,7 +112,8 @@ public sealed class Speaker : ISpeaker
             using var wave = new WaveFileReader(stream.AsStreamForRead());
             var samples = new byte[wave.Length];
             await wave.ReadExactlyAsync(samples, ct).ConfigureAwait(false);
-            return new SpokenSentence(samples, wave.WaveFormat, OpenAsync);
+            var format = wave.WaveFormat;
+            return new SpokenSentence(samples, format, () => OpenAsync(format));
         }
         finally
         {
@@ -119,6 +124,7 @@ public sealed class Speaker : ISpeaker
     public void Dispose()
     {
         _ready.Dispose();
+        _spare.Dispose();
         _oneAtATime.Wait();
         if (!_disposed)
         {
@@ -130,9 +136,15 @@ public sealed class Speaker : ISpeaker
         _oneAtATime.Release();
     }
 
-    private Task<ISoundOutput> OpenAsync()
+    private Task<ISoundOutput> OpenForKokoroAsync()
     {
         _ready.Keep(null);
-        return _open();
+        return _spare.Take() ?? _open(KokoroFormat);
+    }
+
+    private Task<ISoundOutput> OpenAsync(WaveFormat format)
+    {
+        _ready.Keep(null);
+        return _open(format);
     }
 }

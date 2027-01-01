@@ -39,7 +39,7 @@ public class SpeakerTests
     public async Task The_loudspeaker_is_got_ready_with_the_first_sentence_and_let_go_after_the_last()
     {
         var (time, log) = (new ManualTime(), new CallLog());
-        using var speaker = new Speaker(() => throw new InvalidOperationException(), _ => new Ready(log), time);
+        using var speaker = new Speaker(_ => throw new InvalidOperationException(), _ => new Ready(log), time);
         using var first = await speaker.PrepareAsync("One.", Normal, Stop);
         Assert.True(SpinWait.SpinUntil(() => log.Calls.Count == 1, 2000));
         time.Advance(TimeSpan.FromSeconds(15));
@@ -54,7 +54,7 @@ public class SpeakerTests
     public void The_loudspeaker_can_be_got_ready_before_any_sentence()
     {
         var (time, log) = (new ManualTime(), new CallLog());
-        using var speaker = new Speaker(() => throw new InvalidOperationException(), _ => new Ready(log), time);
+        using var speaker = new Speaker(_ => throw new InvalidOperationException(), _ => new Ready(log), time);
         speaker.Prepare();
         Assert.True(SpinWait.SpinUntil(() => log.Calls.Count == 1, 2000));
         time.Advance(TimeSpan.FromSeconds(20));
@@ -182,7 +182,7 @@ public class SpeakerTests
     {
         using var folder = new KokoroVoicesTests.Folder("af_heart", "hf_alpha");
         var model = new KokoroVoicesTests.Model();
-        using var speaker = new Speaker(() => throw new InvalidOperationException(), _ => throw new InvalidOperationException(), TimeProvider.System,
+        using var speaker = new Speaker(_ => throw new InvalidOperationException(), _ => throw new InvalidOperationException(), TimeProvider.System,
             new(() => folder.Path, TimeProvider.System, _ => model));
         Assert.True(speaker.CanSpeak("यह केंद्रक है।"));
         using (await speaker.PrepareAsync("यह केंद्रक है।", Normal, Stop))
@@ -195,13 +195,42 @@ public class SpeakerTests
         Assert.InRange(sentence.Length, TimeSpan.FromSeconds(0.5), TimeSpan.FromSeconds(4));
     }
 
+    /// <summary>Setting it up takes 120 ms, and a sentence 300. The one is done while the other goes on.</summary>
+    [Fact]
+    public async Task The_loudspeaker_is_set_up_while_the_voice_makes_the_sentence()
+    {
+        using var folder = new KokoroVoicesTests.Folder("af_heart");
+        var (time, setUp, outputs) = (new ManualTime(), new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously), new List<FakeOutput>());
+        var model = new KokoroVoicesTests.Model { Before = () => Assert.True(setUp.Task.Wait(5000)) };
+        Task<ISoundOutput> Open()
+        {
+            outputs.Add(new());
+            setUp.TrySetResult();
+            return Task.FromResult<ISoundOutput>(outputs[^1]);
+        }
+
+        using var speaker = new Speaker(_ => Open(), _ => throw new InvalidOperationException(), time, new(() => folder.Path, time, _ => model));
+        using var first = await speaker.PrepareAsync("One.", Normal, Stop);
+        var playing = first.PlayAsync(() => { }, Stop);
+        await outputs[0].Opened();
+        outputs[0].PlayAll();
+        await playing;
+        Assert.Single(outputs);
+
+        // One that nobody used is not kept for ever.
+        using var second = await speaker.PrepareAsync("Two.", Normal, Stop);
+        Assert.Equal(2, outputs.Count);
+        time.Advance(TimeSpan.FromSeconds(20));
+        Assert.True(SpinWait.SpinUntil(() => outputs[1].IsOff, 2000));
+    }
+
     private static Speaker SpeakerWith(params FakeOutput[] outputs)
     {
         var next = 0;
         return SpeakerWith(() => Task.FromResult<ISoundOutput>(outputs[next++]));
     }
 
-    private static Speaker SpeakerWith(Func<Task<ISoundOutput>> open) => new(open, _ => throw new InvalidOperationException(), TimeProvider.System);
+    private static Speaker SpeakerWith(Func<Task<ISoundOutput>> open) => new(_ => open(), _ => throw new InvalidOperationException(), TimeProvider.System);
 
     private sealed class Ready : IDisposable
     {

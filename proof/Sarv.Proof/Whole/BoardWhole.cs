@@ -120,7 +120,7 @@ internal static class BoardWhole
         var quits = app.Process.WaitForExit(9000);
         var kept = Kept().Select(b => $"{b.Blocks.Count}").ToList();
         report.Check("kept", quits && kept.Contains(blocks), $"blocks on the board when the app was told to quit: {blocks}; in the files after it: {string.Join(", ", kept)}");
-        var log = File.ReadAllText(Path.Combine(Folder, "private", "log.txt"));
+        var log = LogOf(Path.Combine(Folder, "private", "log.txt"));
         var tells = new[] { "cells", "depth", "nucleus" }.Any(w => log.Contains(w, StringComparison.OrdinalIgnoreCase));
         report.Check("log", quits && log.Contains("Board opened Asked", StringComparison.Ordinal) && log.Contains("Board opened ByAi", StringComparison.Ordinal)
             && log.Contains("BoardClosed", StringComparison.Ordinal) && !tells, $"says who opened it and that it closed; any word of the question or the answer: {tells}; the app quits: {quits}");
@@ -223,10 +223,17 @@ internal static class BoardWhole
         Thread.Sleep(1500);
         var before = app.Memory;
         var log = Path.Combine(Folder, "private", "log.txt");
-        var ready = WholeRun.WaitUntil(() => File.ReadAllText(log).Contains("BoardIsReady", StringComparison.Ordinal), TimeSpan.FromSeconds(20));
+        var ready = WholeRun.WaitUntil(() => LogOf(log).Contains("BoardIsReady", StringComparison.Ordinal), TimeSpan.FromSeconds(20));
         Thread.Sleep(1000);
         var more = (app.Memory - before) / 1e6;
         report.Check("ready", ready && more <= 60, $"gets ready by itself: {ready}; that costs {more:F0} MB while the board was never opened, goal 60");
+    }
+
+    /// <summary>The app may be writing to it just now, and holds it open for that.</summary>
+    internal static string LogOf(string file)
+    {
+        using var log = new StreamReader(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+        return log.ReadToEnd();
     }
 
     private static void Judge(Report report, string name, string times, string opened, double? goal)
