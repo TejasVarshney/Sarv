@@ -233,7 +233,7 @@ public sealed class FirstStartLogicTests : IDisposable
         prepare?.Invoke(gate);
         await using var teacher = new Teacher(new(
             new FakeTalkKey(), new FakeMicrophone(time), new FakeRecognizer(time), new FakeScreenReader(), new FakeElementFinder(),
-            speaker, stage, gate, _store, time));
+            speaker, stage, new FakeBoardStage(time), gate, _store, time));
         var end = new TaskCompletionSource<TeacherView>();
         teacher.Changed += v => _ = v.State is TeacherState.Idle or TeacherState.Problem && end.TrySetResult(v);
         teacher.Ask("What is this?");

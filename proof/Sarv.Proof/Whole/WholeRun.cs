@@ -5,6 +5,7 @@ using Sarv.Core.Scenes;
 using Sarv.Core.Script;
 using Sarv.Core.Settings;
 using Sarv.Core.Teaching;
+using Sarv.Fakes;
 using Sarv.Shell;
 using Sarv.Shell.Logic;
 using Sarv.Windows;
@@ -40,7 +41,7 @@ internal sealed class WholeRun : IAsyncDisposable
         Texts.Source = name => name;
         Monitor = Monitors.All().Single(m => m.IsPrimary);
         Settings = new(new() { Age = AgeBand.Adult, Quick = ai, DrawingsFollow = true });
-        var made = Parts.Real(folders, Settings, _key, _voice, Captures.Of);
+        var made = Parts.Real(folders, Settings, new FakeBoardStage(TimeProvider.System), _key, _voice, Captures.Of);
         double Now() => _clock.Elapsed.TotalMilliseconds;
         Tutor = new(tutor ?? made.Tutor, Now);
         Speaker = new(made.Speaker, Now);

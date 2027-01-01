@@ -25,8 +25,14 @@ public interface IWindowTracker : IDisposable
 
     /// <summary>
     /// What our own windows cover now in a picture of the screen, in screen pixels, but not the drawings, which cover
-    /// nothing. Windows that are left out of pictures, as all of Sarv's are, do not count: the picture shows the page
-    /// beneath them. <see cref="Changed"/> does not tell when they move.
+    /// nothing. Windows that are left out of pictures, as all of Sarv's but the blackboard are, do not count: the picture
+    /// shows the page beneath them. <see cref="Changed"/> does not tell when they move.
     /// </summary>
     IReadOnlyList<RectD> Ours();
+
+    /// <summary>
+    /// Whether a window of ours lies over all of this area of the student's window, and so hides it in a picture of the
+    /// screen too, as the blackboard does.
+    /// </summary>
+    bool IsUnderOurs(long windowId, RectD area);
 }

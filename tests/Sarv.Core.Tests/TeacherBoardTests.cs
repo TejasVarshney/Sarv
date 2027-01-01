@@ -1,0 +1,527 @@
+﻿using Sarv.Core.Ai;
+using Sarv.Core.Boards;
+using Sarv.Core.Geometry;
+using Sarv.Core.Listening;
+using Sarv.Core.Script;
+using Sarv.Core.Settings;
+using Sarv.Core.Teaching;
+using Sarv.Fakes;
+
+namespace Sarv.Core.Tests.Teaching;
+
+/// <summary>Answers on the blackboard.</summary>
+public class TeacherBoardTests
+{
+    private const string Deep = "Explain cells in depth";
+
+    private static readonly Circle Nucleus = Lesson.Nucleus;
+    private static readonly BoardText Cells = Lesson.Cells;
+    private static readonly BoardText Small = Lesson.Small;
+    private static readonly MonitorInfo Second = new(@"\\.\DISPLAY2", new(2000, 0, 1000, 800), 1, false);
+
+    [Fact]
+    public async Task In_depth_goes_straight_to_the_board()
+    {
+        await using var lesson = new Lesson();
+        (BoardWish By, TimeSpan Took)? opened = null;
+        lesson.Teacher.BoardOpened += (by, took) => opened = (by, took);
+        lesson.Tutor.Answers.Enqueue(new([new Say("Cells."), Cells]));
+        lesson.Recognizer.NextText = Deep;
+        await lesson.SpeakAsync();
+        await lesson.RunUntilIdleAsync();
+
+        var asked = Assert.Single(lesson.Tutor.Questions);
+        Assert.Equal((Deep, lesson.Board.Sight.Id), (asked.Text, asked.Board?.Id));
+        Assert.Same(asked.Picture, lesson.Board.From);
+        Assert.Equal(asked.Picture.Monitor, lesson.Board.Monitor);
+        Assert.Equal([Cells], lesson.Board.Sight.Blocks.Select(b => b.Content));
+        Assert.Equal(BoardWish.Asked, opened?.By);
+        Assert.Equal(0, lesson.Log.Count("begin"));
+    }
+
+    [Fact]
+    public async Task The_AI_can_send_a_question_to_the_board()
+    {
+        await using var lesson = new Lesson();
+        BoardWish? by = null;
+        lesson.Teacher.BoardOpened += (wish, _) => by = wish;
+        lesson.Tutor.Answers.Enqueue(new([new OpenBoard(), new Say("Left out."), Nucleus]));
+        lesson.Tutor.Answers.Enqueue(new([new Say("Cells."), Cells]));
+        lesson.Teacher.Ask("How do cells live?");
+        await lesson.RunUntilIdleAsync();
+
+        Assert.Equal(2, lesson.Tutor.Questions.Count);
+        var (quick, deep) = (lesson.Tutor.Questions[0], lesson.Tutor.Questions[1]);
+        Assert.Null(quick.Board);
+        Assert.NotNull(deep.Board);
+        Assert.Equal(quick.Text, deep.Text);
+        Assert.Same(quick.Picture, deep.Picture);
+        Assert.Same(quick.Picture, lesson.Board.From);
+        Assert.Equal(0, lesson.Log.Count("prepare Left out.") + lesson.Log.Count("draw"));
+        Assert.Equal(1, lesson.Log.Count("write"));
+        Assert.Equal(BoardWish.ByAi, by);
+        Assert.False(lesson.Tutor.WasAskedTwiceAtOnce);
+    }
+
+    /// <summary>The AI was told to say nothing else. If it goes on, the student must not wait for the end of it.</summary>
+    [Fact]
+    public async Task An_AI_that_goes_on_after_sending_it_there_is_stopped()
+    {
+        await using var lesson = new Lesson();
+        lesson.Tutor.Answers.Enqueue(new([new OpenBoard(), new Say("More.")]) { Between = TimeSpan.FromSeconds(20) });
+        lesson.Tutor.Answers.Enqueue(new([Cells]));
+        lesson.Teacher.Ask("How do cells live?");
+        await lesson.UntilAsync(() => lesson.Log.IndexOf("board is open") >= 0);
+        await lesson.UntilAsync(() => lesson.Tutor.Questions.Count == 1);
+        lesson.Time.Advance(TimeSpan.FromSeconds(1));
+        await lesson.UntilAsync(() => lesson.Tutor.Questions.Count == 2);
+        Assert.False(lesson.Tutor.WasAskedTwiceAtOnce);
+        await lesson.RunUntilIdleAsync();
+        Assert.Single(lesson.Board.Sight.Blocks);
+    }
+
+    [Fact]
+    public async Task What_goes_wrong_after_the_question_went_to_the_board_does_not_matter()
+    {
+        await using var lesson = new Lesson();
+        lesson.Tutor.Answers.Enqueue(new([new OpenBoard()], new AiException(AiFailure.Stopped, "cut")));
+        lesson.Tutor.Answers.Enqueue(new([Cells]));
+        lesson.Teacher.Ask("How do cells live?");
+        await lesson.RunUntilIdleAsync();
+        Assert.Single(lesson.Board.Sight.Blocks);
+    }
+
+    [Fact]
+    public async Task An_offer_only_shows_a_button()
+    {
+        await using var lesson = new Lesson();
+        lesson.Tutor.Answers.Enqueue(new([new Say("Cells live."), Nucleus, new OfferBoard()]));
+        lesson.Tutor.Answers.Enqueue(new([new Say("Yes.")]));
+        lesson.Teacher.Ask("How do cells live?");
+        await lesson.RunUntilIdleAsync();
+        Assert.True(lesson.Teacher.View.OffersBoard);
+        Assert.False(lesson.Board.IsOpen);
+        Assert.Single(lesson.Tutor.Questions);
+
+        lesson.Teacher.Ask("Are they small?");
+        await lesson.UntilAsync(() => lesson.Teacher.View.State != TeacherState.Idle);
+        Assert.False(lesson.Teacher.View.OffersBoard);
+        await lesson.RunAsync(() => lesson.Teacher.View.State == TeacherState.Idle);
+        Assert.False(lesson.Teacher.View.OffersBoard);
+    }
+
+    /// <summary>By then the student may look at something else.</summary>
+    [Fact]
+    public async Task Going_deeper_asks_the_same_with_the_picture_of_then()
+    {
+        await using var lesson = new Lesson();
+        lesson.Tutor.Answers.Enqueue(new([new Say("Cells live."), new OfferBoard()]));
+        lesson.Tutor.Answers.Enqueue(new([Cells]));
+        BoardWish? by = null;
+        lesson.Teacher.BoardOpened += (wish, _) => by = wish;
+        lesson.Teacher.Ask("How do cells live?");
+        await lesson.RunUntilIdleAsync();
+
+        lesson.Teacher.GoDeeper();
+        await lesson.RunAsync(() => lesson.Board.IsOpen && lesson.Teacher.View.State == TeacherState.Idle && lesson.Tutor.Questions.Count == 2);
+        var (quick, deep) = (lesson.Tutor.Questions[0], lesson.Tutor.Questions[1]);
+        Assert.Equal("How do cells live?", deep.Text);
+        Assert.NotNull(deep.Board);
+        Assert.Same(quick.Picture, deep.Picture);
+        Assert.Equal(BoardWish.Button, by);
+        Assert.Equal(1, lesson.Log.Count("picture"));
+    }
+
+    [Fact]
+    public async Task Speech_and_writing_go_together()
+    {
+        await using var lesson = new Lesson();
+        lesson.Board.Length = TimeSpan.FromSeconds(3);
+        lesson.Tutor.Answers.Enqueue(new([new Say("One."), Cells, new Say("Two."), Small]));
+        lesson.Teacher.Ask(Deep);
+        await lesson.RunUntilIdleAsync();
+        lesson.InOrder(
+            "say One.", """write {"heading":"Cells"}""", "said One.", """written {"heading":"Cells"}""",
+            "say Two.", """write {"note":"Cells are small"}""", "said Two.");
+    }
+
+    [Fact]
+    public async Task The_AI_is_asked_while_the_board_still_opens()
+    {
+        await using var lesson = new Lesson();
+        lesson.Board.OpenDelay = TimeSpan.FromSeconds(3);
+        lesson.Tutor.Answers.Enqueue(new([new Say("One."), Cells]));
+        lesson.Teacher.Ask(Deep);
+        await lesson.UntilAsync(() => lesson.Log.IndexOf("say One.") >= 0);
+        Assert.False(lesson.Board.IsOpen);
+        Assert.Equal(0, lesson.Log.Count("write"));
+        await lesson.RunUntilIdleAsync();
+        lesson.InOrder("say One.", "board is open", "write");
+    }
+
+    [Fact]
+    public async Task On_an_open_board_every_question_is_for_it()
+    {
+        await using var lesson = new Lesson();
+        await lesson.OpenBoardAsync();
+        await ((IBoardStage)lesson.Board).OpenAsync(Second, null, TestContext.Current.CancellationToken);
+        lesson.Tutor.Answers.Enqueue(new([new Say("Yes."), Small]));
+        lesson.Recognizer.NextText = "Are they small?";
+        var opened = lesson.Log.Count("board open");
+        await lesson.SpeakAsync();
+        await lesson.RunAsync(() => lesson.Board.Sight.Blocks.Count == 2 && lesson.Teacher.View.State == TeacherState.Idle);
+
+        var asked = lesson.Tutor.Questions[^1];
+        Assert.Equal(Second, asked.Picture.Monitor);
+        Assert.Equal([Cells], asked.Board!.Blocks.Select(b => b.Content));
+        Assert.Equal(opened, lesson.Log.Count("board open"));
+
+        // With one that is typed it is the same.
+        lesson.Teacher.Ask("And now?");
+        await lesson.UntilAsync(() => lesson.Tutor.Questions.Count == 3);
+        Assert.Equal(Second, lesson.Tutor.Questions[^1].Picture.Monitor);
+        Assert.NotNull(lesson.Tutor.Questions[^1].Board);
+    }
+
+    [Fact]
+    public async Task The_AI_for_the_board_gets_ready_while_it_is_open()
+    {
+        await using var lesson = new Lesson();
+        await lesson.OpenBoardAsync();
+        lesson.Key.Raise(TalkKeyEvent.Pressed);
+        await lesson.UntilAsync(() => lesson.Log.IndexOf("tutor prepare for the board") >= 0);
+    }
+
+    /// <summary>What is not in the talk of a board is unknown to an AI that sees the board for the first time.</summary>
+    [Fact]
+    public async Task Everything_asked_and_heard_on_the_board_is_in_its_talk()
+    {
+        await using var lesson = new Lesson();
+        lesson.Tutor.Answers.Enqueue(new([new Say("On the screen.")]));
+        lesson.Teacher.Ask("What?");
+        await lesson.RunUntilIdleAsync();
+        lesson.Tutor.Answers.Enqueue(new([new Say("One."), Cells, new Say("Two."), new Say("Never.")]));
+        lesson.Teacher.Ask(Deep);
+        await lesson.RunAsync(() => lesson.Log.IndexOf("say Two.") >= 0);
+        lesson.Settings.Save(lesson.Settings.Current with { Muted = true });
+        await lesson.UntilAsync(() => lesson.Teacher.View.Caption is { Text: "Two.", IsSpoken: false });
+        lesson.Teacher.Stop();
+        await lesson.UntilAsync(() => lesson.Teacher.View.State == TeacherState.Idle);
+
+        Assert.Equal([new(true, Deep), new(false, "One."), new(false, "Two.")], lesson.Board.Sight.Talk);
+
+        // The question itself is not told twice.
+        Assert.Empty(lesson.Tutor.Questions[1].Board!.Talk);
+    }
+
+    [Fact]
+    public async Task A_new_question_stops_the_writing()
+    {
+        await using var lesson = new Lesson();
+        lesson.Board.Length = TimeSpan.FromSeconds(30);
+        lesson.Tutor.Answers.Enqueue(new([Cells, Small]));
+        lesson.Tutor.Answers.Enqueue(new([new BoardText(BoardTextKind.Note, "New")]));
+        lesson.Teacher.Ask(Deep);
+        await lesson.UntilAsync(() => lesson.Log.IndexOf("write") >= 0);
+
+        lesson.Teacher.Ask("Something else?");
+        await lesson.UntilAsync(() => lesson.Log.IndexOf("""finished {"heading":"Cells"}""") >= 0 && lesson.Log.IndexOf("""write {"note":"New"}""") >= 0);
+        await lesson.RunUntilIdleAsync();
+        Assert.Equal([Cells, new BoardText(BoardTextKind.Note, "New")], lesson.Board.Sight.Blocks.Select(b => b.Content));
+    }
+
+    [Fact]
+    public async Task Escape_first_stops_then_closes()
+    {
+        await using var lesson = new Lesson();
+        var closed = 0;
+        lesson.Teacher.BoardClosed += () => closed++;
+        lesson.Board.Length = TimeSpan.FromSeconds(30);
+        lesson.Tutor.Answers.Enqueue(new([Cells, Small]));
+        lesson.Teacher.Ask(Deep);
+        await lesson.UntilAsync(() => lesson.Log.IndexOf("write") >= 0);
+        Assert.True(lesson.Key.WatchEscape);
+
+        lesson.Key.Escape();
+        await lesson.UntilAsync(() => lesson.Teacher.View.State == TeacherState.Idle);
+        await Lesson.SettleAsync();
+        Assert.True(lesson.Board.IsOpen);
+        Assert.True(lesson.Key.WatchEscape);
+
+        lesson.Key.Escape();
+        await lesson.UntilAsync(() => !lesson.Board.IsOpen && closed == 1);
+        Assert.False(lesson.Key.WatchEscape);
+        Assert.Single(lesson.Board.Sight.Blocks);
+    }
+
+    [Fact]
+    public async Task Escape_for_another_window_leaves_the_board_open()
+    {
+        await using var lesson = new Lesson();
+        await lesson.OpenBoardAsync();
+        lesson.Board.OwnsEscape = false;
+        lesson.Key.Escape();
+        await Lesson.SettleAsync();
+        Assert.True(lesson.Board.IsOpen);
+
+        // An answer is stopped all the same, as on the screen.
+        lesson.Board.Length = TimeSpan.FromSeconds(30);
+        lesson.Tutor.Answers.Enqueue(new([Small]));
+        lesson.Teacher.Ask("More?");
+        await lesson.UntilAsync(() => lesson.Log.Count("write") == 2);
+        lesson.Key.Escape();
+        await lesson.UntilAsync(() => lesson.Teacher.View.State == TeacherState.Idle);
+        Assert.True(lesson.Board.IsOpen);
+    }
+
+    /// <summary>The window that has the keyboard may close with this very key, and then the board would seem to be meant.</summary>
+    [Fact]
+    public async Task Whose_Escape_it_is_is_asked_when_it_is_pressed()
+    {
+        await using var lesson = new Lesson();
+        await lesson.OpenBoardAsync();
+        lesson.Board.OwnsEscape = false;
+        lesson.Key.Escape();
+        lesson.Board.OwnsEscape = true;
+        await Lesson.SettleAsync();
+        Assert.True(lesson.Board.IsOpen);
+    }
+
+    [Fact]
+    public async Task Closing_the_board_stops_its_answer()
+    {
+        await using var lesson = new Lesson();
+        lesson.Board.Length = TimeSpan.FromSeconds(30);
+        lesson.Tutor.Answers.Enqueue(new([new Say("One."), Cells, Small]));
+        lesson.Teacher.Ask(Deep);
+        await lesson.UntilAsync(() => lesson.Log.IndexOf("write") >= 0);
+
+        // As with the button of its window.
+        lesson.Board.Close();
+        await lesson.UntilAsync(() => lesson.Teacher.View.State == TeacherState.Idle && lesson.Log.IndexOf("silenced One.") >= 0);
+        lesson.Time.Advance(TimeSpan.FromMinutes(1));
+        await Lesson.SettleAsync();
+        Assert.Equal(1, lesson.Log.Count("write"));
+        Assert.Equal(TeacherState.Idle, lesson.Teacher.View.State);
+    }
+
+    [Theory]
+    [InlineData("Clear that")]
+    [InlineData("साफ करो")]
+    [InlineData(null)]
+    public async Task Clear_on_the_board_starts_a_new_one(string? said)
+    {
+        await using var lesson = new Lesson();
+        lesson.Tutor.Answers.Enqueue(new([Nucleus]));
+        lesson.Teacher.Ask("What?");
+        await lesson.RunUntilIdleAsync();
+        await lesson.OpenBoardAsync();
+        if (said is null)
+        {
+            lesson.Teacher.Clear();
+        }
+        else
+        {
+            lesson.Recognizer.NextText = said;
+            await lesson.SpeakAsync();
+        }
+
+        await lesson.UntilAsync(() => lesson.Log.IndexOf("board new") >= 0 && lesson.Teacher.View.State == TeacherState.Idle);
+        Assert.True(lesson.Board.IsOpen);
+        Assert.Empty(lesson.Board.Sight.Blocks);
+        Assert.Equal(0, lesson.Log.Count("clear"));
+        Assert.Single(lesson.Stage.Items);
+    }
+
+    [Fact]
+    public async Task Undo_on_the_board_is_for_the_board()
+    {
+        await using var lesson = new Lesson();
+        await lesson.OpenBoardAsync();
+        lesson.Tutor.Answers.Enqueue(new([Small]) { BeforeFirst = TimeSpan.FromSeconds(3) });
+
+        // While the AI still thinks, there is nothing of this answer to take back.
+        lesson.Teacher.Ask("More?");
+        await lesson.UntilAsync(() => lesson.Tutor.Questions.Count == 2);
+        lesson.Teacher.Undo();
+        await lesson.UntilAsync(() => lesson.Teacher.View.State == TeacherState.Idle);
+        Assert.Single(lesson.Board.Sight.Blocks);
+
+        lesson.Recognizer.NextText = "undo";
+        await lesson.SpeakAsync();
+        await lesson.UntilAsync(() => lesson.Board.Sight.Blocks.Count == 0);
+        Assert.Equal(0, lesson.Log.Count("undo") + lesson.Log.Count("remove"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Screen_drawings_are_hidden_and_come_back(bool wereHidden)
+    {
+        await using var lesson = new Lesson();
+        lesson.Tutor.Answers.Enqueue(new([Nucleus]));
+        lesson.Teacher.Ask("What?");
+        await lesson.RunUntilIdleAsync();
+        lesson.Stage.Hidden = wereHidden;
+        await lesson.OpenBoardAsync();
+        Assert.True(lesson.Stage.Hidden);
+
+        lesson.Key.Escape();
+        await lesson.UntilAsync(() => !lesson.Board.IsOpen && lesson.Stage.Hidden == wereHidden);
+        Assert.Single(lesson.Stage.Items);
+    }
+
+    [Fact]
+    public async Task Drawings_for_the_screen_are_left_out_on_the_board()
+    {
+        await using var lesson = new Lesson();
+        lesson.Tutor.Answers.Enqueue(new(
+            [Nucleus, new Change("b1", Small), new Prefer("short"), new OfferBoard(), new OpenBoard(), new Picture("Cell", "A cell"), new Say("Done.")]));
+        lesson.Teacher.Ask(Deep);
+        await lesson.RunUntilIdleAsync();
+        Assert.Equal(0, lesson.Log.Count("draw"));
+        Assert.Equal([new Picture("Cell", "A cell")], lesson.Board.Sight.Blocks.Select(b => b.Content));
+        Assert.Equal(1, lesson.Log.Count("said Done."));
+        Assert.False(lesson.Teacher.View.OffersBoard);
+    }
+
+    [Fact]
+    public async Task A_block_that_fails_does_not_end_the_answer()
+    {
+        await using var lesson = new Lesson();
+        lesson.Board.FailOnce = true;
+        lesson.Tutor.Answers.Enqueue(new([Cells, Small]));
+        lesson.Teacher.Ask(Deep);
+        await lesson.RunUntilIdleAsync();
+        Assert.Equal([Small], lesson.Board.Sight.Blocks.Select(b => b.Content));
+    }
+
+    [Fact]
+    public async Task The_board_that_cannot_open_is_a_problem_with_retry()
+    {
+        await using var lesson = new Lesson();
+        lesson.Board.FailToOpen = new InvalidOperationException("No graphics card.");
+        lesson.Tutor.Answers.Enqueue(new([new OpenBoard()]));
+
+        // The problem does not wait for the AI.
+        lesson.Tutor.Answers.Enqueue(new([Cells]) { BeforeFirst = TimeSpan.FromSeconds(20) });
+        lesson.Tutor.Answers.Enqueue(new([Cells]));
+        lesson.Teacher.Ask("How do cells live?");
+        await lesson.UntilAsync(() => lesson.Teacher.View.State == TeacherState.Problem);
+        Assert.Equal((TeacherProblem.BoardUnavailable, true), (lesson.Teacher.View.Problem, lesson.Teacher.View.CanRetry));
+        Assert.False(lesson.Key.WatchEscape);
+
+        // It does not have to be sent to the board a second time.
+        lesson.Board.FailToOpen = null;
+        lesson.Teacher.Retry();
+        await lesson.RunAsync(() => lesson.Board.Sight.Blocks.Count == 1 && lesson.Teacher.View.State == TeacherState.Idle);
+        Assert.NotNull(lesson.Tutor.Questions[^1].Board);
+        Assert.Equal("How do cells live?", lesson.Tutor.Questions[^1].Text);
+    }
+
+    [Fact]
+    public async Task A_board_that_never_opens_is_a_problem_too()
+    {
+        await using var lesson = new Lesson();
+        lesson.Board.OpenDelay = TimeSpan.FromHours(1);
+        lesson.Tutor.Answers.Enqueue(new([new Say("One."), Cells]));
+        lesson.Teacher.Ask(Deep);
+        await lesson.RunAsync(() => lesson.Teacher.View.State == TeacherState.Problem);
+        Assert.Equal(TeacherProblem.BoardUnavailable, lesson.Teacher.View.Problem);
+    }
+
+    [Fact]
+    public async Task When_the_AI_fails_the_board_opens_and_stays()
+    {
+        await using var lesson = new Lesson();
+        lesson.Board.OpenDelay = TimeSpan.FromSeconds(1);
+        lesson.Tutor.Answers.Enqueue(new([], new AiException(AiFailure.Offline, "no net")));
+        lesson.Teacher.Ask(Deep);
+        await lesson.RunAsync(() => lesson.Teacher.View.State == TeacherState.Problem);
+        Assert.Equal((TeacherProblem.Offline, true), (lesson.Teacher.View.Problem, lesson.Teacher.View.CanRetry));
+        Assert.True(lesson.Board.IsOpen);
+
+        // Nothing goes on any more, so Esc is for the board.
+        lesson.Key.Escape();
+        await lesson.UntilAsync(() => !lesson.Board.IsOpen);
+    }
+
+    [Fact]
+    public async Task The_button_opens_the_board_and_asks_nobody()
+    {
+        await using var lesson = new Lesson();
+        BoardWish? by = null;
+        lesson.Teacher.BoardOpened += (wish, _) => by = wish;
+        lesson.Board.FailToOpen = new InvalidOperationException("No graphics card.");
+        lesson.Teacher.OpenBoard();
+        await lesson.UntilAsync(() => lesson.Teacher.View is { Problem: TeacherProblem.BoardUnavailable, CanRetry: true });
+
+        lesson.Board.FailToOpen = null;
+        lesson.Teacher.Retry();
+        await lesson.UntilAsync(() => lesson.Board.IsOpen && lesson.Teacher.View.State == TeacherState.Idle && by is not null);
+        Assert.Equal(BoardWish.Button, by);
+        Assert.NotNull(lesson.Board.From);
+        Assert.Empty(lesson.Tutor.Questions);
+        Assert.Empty(lesson.Board.Sight.Talk);
+        await lesson.UntilAsync(() => lesson.Key.WatchEscape);
+
+        // A second click changes nothing.
+        var opened = lesson.Log.Count("board open");
+        lesson.Teacher.OpenBoard();
+        await Lesson.SettleAsync();
+        Assert.Equal(opened, lesson.Log.Count("board open"));
+    }
+
+    [Fact]
+    public async Task Escape_while_the_board_opens_keeps_it_closed()
+    {
+        await using var lesson = new Lesson();
+        lesson.Board.OpenDelay = TimeSpan.FromSeconds(2);
+        lesson.Teacher.OpenBoard();
+        await lesson.UntilAsync(() => lesson.Log.IndexOf("board open") >= 0 && lesson.Key.WatchEscape);
+        lesson.Key.Escape();
+        await lesson.UntilAsync(() => !lesson.Key.WatchEscape);
+        lesson.Time.Advance(TimeSpan.FromSeconds(5));
+        await Lesson.SettleAsync();
+        Assert.False(lesson.Board.IsOpen);
+        Assert.Equal(TeacherState.Idle, lesson.Teacher.View.State);
+    }
+
+    [Fact]
+    public async Task Without_sound_the_sentences_are_shown_and_the_writing_goes_on()
+    {
+        await using var lesson = new Lesson(new() { Age = AgeBand.Adult, Muted = true });
+        lesson.Tutor.Answers.Enqueue(new([new Say("One."), Cells]));
+        lesson.Teacher.Ask(Deep);
+        await lesson.UntilAsync(() => lesson.Log.IndexOf("write") >= 0);
+        Assert.Equal(("One.", false), (lesson.Teacher.View.Caption?.Text, lesson.Teacher.View.Caption?.IsSpoken));
+        await lesson.RunUntilIdleAsync();
+        Assert.Equal([new(true, Deep), new(false, "One.")], lesson.Board.Sight.Talk);
+    }
+
+    [Fact]
+    public async Task Letting_go_leaves_nothing_of_the_board()
+    {
+        await using var lesson = new Lesson();
+        lesson.Board.Length = TimeSpan.FromSeconds(30);
+        lesson.Tutor.Answers.Enqueue(new([new Say("One."), Cells]));
+        lesson.Tutor.Answers.Enqueue(new([Small]));
+        lesson.Teacher.Ask(Deep);
+        await lesson.UntilAsync(() => lesson.Log.IndexOf("write") >= 0);
+
+        lesson.Teacher.LetGo();
+        await lesson.UntilAsync(() => !lesson.Board.IsOpen && lesson.Teacher.View.State == TeacherState.Idle);
+        Assert.Equal((0, 0, false), (lesson.Board.Sight.Blocks.Count, lesson.Board.Sight.Talk.Count, lesson.Board.CanKeepScreen));
+        lesson.Teacher.Retry();
+        lesson.Teacher.GoDeeper();
+        await Lesson.SettleAsync();
+        Assert.Single(lesson.Tutor.Questions);
+
+        // Also when it was closed before.
+        await lesson.OpenBoardAsync();
+        lesson.Board.Close();
+        lesson.Teacher.LetGo();
+        await lesson.UntilAsync(() => lesson.Board.Sight is { Blocks.Count: 0, Talk.Count: 0 });
+        Assert.False(lesson.Board.IsOpen);
+    }
+}

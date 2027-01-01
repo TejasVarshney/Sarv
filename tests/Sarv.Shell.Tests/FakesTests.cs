@@ -17,7 +17,7 @@ public class FakesTests
         tutor.Answers.Enqueue(new([new Say("Hello."), new Circle(new(5, 5), 2, 2, null, null)]));
         await using var teacher = new Teacher(new(
             new FakeTalkKey(), new FakeMicrophone(time), new FakeRecognizer(time), new FakeScreenReader(), new FakeElementFinder(),
-            speaker, stage, tutor, new FakeSettings(), time));
+            speaker, stage, new FakeBoardStage(time), tutor, new FakeSettings(), time));
         var idle = new TaskCompletionSource();
         teacher.Changed += v => _ = v.State == TeacherState.Idle && idle.TrySetResult();
 

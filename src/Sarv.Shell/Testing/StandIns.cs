@@ -12,7 +12,7 @@ internal static class StandIns
         var time = TimeProvider.System;
         return new(
             new FakeTalkKey(), new FakeMicrophone(time), new FakeRecognizer(time), new FakeScreenReader(), new FakeElementFinder(), new FakeSpeaker(time),
-            new FakeDrawingStage(time), new FakeTutor(time), settings, new FakeSecretStore(), new FakeAiChecks(),
+            new FakeDrawingStage(time), new FakeBoardStage(time), new FakeTutor(time), settings, new FakeSecretStore(), new FakeAiChecks(),
             new(folder, null, new HalfAFile(), Timeout.InfiniteTimeSpan, Logic.SpeechFiles.About));
     }
 

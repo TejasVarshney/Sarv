@@ -32,6 +32,12 @@ public sealed class BlockMaker(ID2D1DeviceContext context, Chalk chalk) : IDispo
     internal int Kept => _pens.Values.Sum(p => p.Prepared);
 
     /// <summary>
+    /// Reads the font for formulas, which takes longer than a formula should. It needs no graphics card, and any thread may
+    /// do it.
+    /// </summary>
+    public static void GetReady() => _ = new FormulaInk(@"\frac{a}{b}", 32);
+
+    /// <summary>
     /// The same block always gives the same ink. One that has no place in the width or the height is made smaller as a
     /// whole.
     /// </summary>

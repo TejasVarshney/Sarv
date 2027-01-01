@@ -15,6 +15,10 @@ internal enum LogNote
     SettingsAreHeld,
     Paused,
     GoesOn,
+
+    /// <summary>It opens quickly from now on.</summary>
+    BoardIsReady,
+    BoardClosed,
     Quit,
 }
 
@@ -55,6 +59,8 @@ internal sealed partial class AppLog(string path, TimeProvider time) : TraceList
 
     /// <summary>Tells a microphone that gave nothing from speech that was not understood. The sound itself is kept nowhere.</summary>
     public void Recorded(TimeSpan length, float loudest) => Add(FormattableString.Invariant($"Recorded {length.TotalSeconds:F1} s, loudest {loudest:F4}"));
+
+    public void BoardOpened(BoardWish by, TimeSpan took) => Add(FormattableString.Invariant($"Board opened {by}, after {took.TotalSeconds:F2} s"));
 
     public void Fault(Exception fault) => Add("Fault" + Describe(fault));
 

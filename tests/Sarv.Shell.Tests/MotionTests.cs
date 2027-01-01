@@ -62,5 +62,14 @@ public class MotionTests
     [InlineData(1920, 0, 1920, 1200, false, false)] // on the other monitor
     public void Only_a_window_without_a_title_that_covers_the_monitor_is_full_screen(
         double x, double y, double width, double height, bool hasTitle, bool isFullScreen) =>
-        Assert.Equal(isFullScreen, FullScreen.Is(new RectD(x, y, width, height), hasTitle, new RectD(0, 0, 1920, 1200)));
+        Assert.Equal(isFullScreen, FullScreen.Is(new RectD(x, y, width, height), hasTitle, new RectD(0, 0, 1920, 1200), board: null));
+
+    /// <summary>Our own full-screen window does not make it a line, and neither does a game that is under it.</summary>
+    [Fact]
+    public void The_island_keeps_its_size_over_the_board()
+    {
+        var (here, other) = (new RectD(0, 0, 1920, 1200), new RectD(1920, 0, 1920, 1200));
+        Assert.False(FullScreen.Is(here, hasTitle: false, here, board: here));
+        Assert.True(FullScreen.Is(here, hasTitle: false, here, board: other));
+    }
 }

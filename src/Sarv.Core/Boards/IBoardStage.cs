@@ -25,6 +25,12 @@ public interface IBoardStage : IDisposable
 
     BoardSight Sight { get; }
 
+    /// <summary>
+    /// Whether Esc is meant for the board, as the windows are now. Not while the student sees another window that has the
+    /// keyboard: one above the board, or beside it on another monitor.
+    /// </summary>
+    bool OwnsEscape { get; }
+
     /// <summary>Shows the last board of this run, or a new one. Ends when it is on the screen.</summary>
     /// <param name="from">What the student saw when they asked.</param>
     Task OpenAsync(MonitorInfo monitor, ScreenPicture? from, CancellationToken ct);

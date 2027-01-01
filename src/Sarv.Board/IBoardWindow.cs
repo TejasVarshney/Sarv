@@ -13,7 +13,12 @@ internal interface IBoardWindow : IDisposable
     /// <summary>The student wants to leave the board.</summary>
     event Action? CloseAsked;
 
+    nint Handle { get; }
+
     MonitorInfo Monitor { get; }
+
+    /// <summary>See <see cref="IBoardStage.OwnsEscape"/>. Any thread may ask.</summary>
+    bool OwnsEscape { get; }
 
     IBoardSurface Surface { get; }
 
@@ -33,6 +38,9 @@ internal interface IBoardWindow : IDisposable
     /// <see cref="BoardFrame.Opacity"/>. Ends when its contents are ready for that.
     /// </summary>
     Task ShowAsync(MonitorInfo monitor);
+
+    /// <summary>Comes above all other windows again, and leaves the front and the keyboard where they are.</summary>
+    void Raise();
 
     /// <summary>Takes it from the screen, and gives the front back to the window that had it.</summary>
     void Hide();

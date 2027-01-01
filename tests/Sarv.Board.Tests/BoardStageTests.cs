@@ -606,6 +606,59 @@ public sealed class BoardStageTests : IDisposable
         Assert.Equal("b1", _stage.View.BlockAt(new(710, 310)));
     }
 
+    /// <summary>The AI is asked while the board opens. It must not think later that this is another board.</summary>
+    [Fact]
+    public async Task An_empty_board_stays_the_same_on_a_monitor_of_another_size()
+    {
+        var id = _stage.Sight.Id;
+        await _stage.OpenAsync(Other, null, default).WaitAsync(Long);
+        Assert.Equal(new SizeD(1000, 800), _stage.Current.State.Page);
+        Assert.Equal(id, _stage.Sight.Id);
+    }
+
+    /// <summary>The app leaves all its windows out of pictures of the screen, but not this one.</summary>
+    [Fact]
+    public async Task The_window_is_told_of_before_it_is_shown()
+    {
+        (nint Window, bool IsShown)? made = null;
+        using var stage = new BoardStage(_ui.Queue, _settings, _time, _ => _window) { Words = Words, WindowMade = w => made = (w, _window.IsShown) };
+        Assert.Null(made);
+        await stage.OpenAsync(Screen, null, default).WaitAsync(Long);
+        Assert.Equal((42, false), made);
+    }
+
+    [Fact]
+    public async Task Escape_is_for_an_open_board_that_has_the_student()
+    {
+        Assert.False(_stage.OwnsEscape);
+        await Open();
+        Assert.True(_stage.OwnsEscape);
+        _window.OwnsEscape = false;
+        Assert.False(_stage.OwnsEscape);
+    }
+
+    /// <summary>The student may have asked from another window, and could not see what is written.</summary>
+    [Fact]
+    public async Task A_new_answer_brings_the_board_above_the_other_windows()
+    {
+        await _stage.WriteAsync(_answer, Note("While closed"), default).WaitAsync(Long);
+        await Open();
+        Assert.Equal(0, _ui.Get(() => _window.Raised));
+        var next = Guid.NewGuid();
+        await _stage.WriteAsync(next, Note("One"), Soon());
+        await _stage.WriteAsync(next, Note("Two"), Soon());
+        Assert.Equal(1, _ui.Get(() => _window.Raised));
+    }
+
+    [Theory]
+    [InlineData(0, 0, 1920, 1200, false, true)] // behind the board, because Windows did not give it the front
+    [InlineData(-8, -8, 1936, 1216, false, true)] // the same, maximised
+    [InlineData(700, 12, 500, 50, true, false)] // above it
+    [InlineData(2000, 100, 800, 600, false, false)] // on the other monitor
+    [InlineData(1500, 100, 800, 600, false, false)] // half of it
+    public void A_window_that_is_in_sight_keeps_Escape(double x, double y, double width, double height, bool isAbove, bool isHidden) =>
+        Assert.Equal(isHidden, BlackboardWindow.Hides(Screen.Bounds, new(x, y, width, height), isAbove));
+
     [Fact]
     public async Task Undo_and_talk_reach_the_board()
     {
@@ -681,15 +734,17 @@ public sealed class BoardStageTests : IDisposable
     [Fact]
     public async Task Getting_ready_shows_nothing()
     {
+        // Whatever is wrong is said when somebody wants the board.
+        _noWindow = new InvalidOperationException("No window");
+        await _stage.GetReadyAsync().WaitAsync(Long);
+        Assert.Empty(_window.Asked);
+
+        _noWindow = null;
         await _stage.GetReadyAsync().WaitAsync(Long);
         Assert.Equal(["ready"], _window.Asked);
         Assert.False(_window.IsShown);
         Assert.False(_stage.IsOpen);
-        Assert.All(_window.Frames, f => Assert.Equal(0, f.Opacity));
-
-        // Whatever is wrong is said when somebody wants the board.
-        _window.Fail = new InvalidOperationException("No graphics");
-        await _stage.GetReadyAsync().WaitAsync(Long);
+        Assert.Empty(_window.Frames);
     }
 
     [Fact]

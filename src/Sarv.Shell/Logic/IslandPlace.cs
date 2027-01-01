@@ -23,10 +23,13 @@ internal sealed class IslandPlace(RectD monitor, double scale)
     private const double BesidePill = 8;
     private const double WindowHeight = 320;
 
+    /// <summary>On each side. The blackboard has its close button in the corner: 44 wide, 14 from the edge.</summary>
+    private const double LeavesFree = 66;
+
     public double Scale => scale;
 
     /// <summary>The widest pill on this monitor, in units of 1/96 inch.</summary>
-    public double Widest => Math.Min(WidestEver, (monitor.Width / scale) - 48);
+    public double Widest => Math.Min(WidestEver, (monitor.Width / scale) - (2 * LeavesFree));
 
     /// <summary>In screen pixels.</summary>
     public RectD Window

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Sarv.Core.Geometry;
+using Sarv.Core.Seeing;
 using Sarv.Tests;
 using Sarv.Windows.Seeing;
 
@@ -49,6 +50,16 @@ public sealed class PasswordFieldsTests : IDisposable
         var above = _windows.Open(new(310, 370, 200, 60));
         _windows.PutOnTop(above);
         Assert.DoesNotContain(new RectD(321, 381, 100, 25), await Find());
+    }
+
+    /// <summary>Otherwise the picture of the board would get black places where nothing is.</summary>
+    [Fact]
+    public async Task A_field_under_our_own_board_is_left_alone()
+    {
+        Assert.NotEmpty(await Find());
+        var search = new PasswordFields(new UnderBoard(_tracker)).Search(Main);
+        await search.Done.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Empty(search.Places);
     }
 
     /// <summary>The picture shows what is under it. The second one hides our whole window, not only the field.</summary>
@@ -119,6 +130,32 @@ public sealed class PasswordFieldsTests : IDisposable
         await Task.Delay(100, TestContext.Current.CancellationToken);
         var second = Main with { DeviceName = "second", Bounds = new(0, 0, 720, 700) };
         Assert.Contains(new RectD(321, 381, 100, 25), await FindInTime(second));
+    }
+
+    /// <summary>The same windows, with the blackboard above all of them.</summary>
+    private sealed class UnderBoard(IWindowTracker inner) : IWindowTracker
+    {
+        public event Action? Changed
+        {
+            add => inner.Changed += value;
+            remove => inner.Changed -= value;
+        }
+
+        public IReadOnlyList<WindowPlace> All() => inner.All();
+
+        public long? WindowAt(Pt point) => inner.WindowAt(point);
+
+        public WindowPlace? Where(long windowId) => inner.Where(windowId);
+
+        public double VisibleShare(long windowId, RectD area) => inner.VisibleShare(windowId, area);
+
+        public IReadOnlyList<RectD> Ours() => inner.Ours();
+
+        public bool IsUnderOurs(long windowId, RectD area) => true;
+
+        public void Dispose()
+        {
+        }
     }
 
     /// <summary>As long as the picture waits.</summary>

@@ -12,6 +12,9 @@ internal sealed record ListedWindow(long Id, RectD Bounds)
     /// <summary>Pictures of the screen show what is below it. Asked for our own windows only.</summary>
     public bool IsLeftOutOfPictures { get; init; }
 
+    /// <summary>Nothing below it can be seen in a picture of the screen. Asked for our own windows only.</summary>
+    public bool HidesBelow { get; init; }
+
     /// <summary>Clicks go through it, as with the overlays of games and recorders. The student sees what is below.</summary>
     public bool IsClickThrough { get; init; }
 
@@ -22,11 +25,13 @@ internal sealed record ListedWindow(long Id, RectD Bounds)
 /// <summary>What the student can see of each window.</summary>
 internal sealed class WindowOrder
 {
+    private readonly IReadOnlyList<ListedWindow> _all;
     private readonly List<ListedWindow> _shown;
 
     /// <param name="topFirst">All windows, the topmost first.</param>
     public WindowOrder(IReadOnlyList<ListedWindow> topFirst)
     {
+        _all = topFirst;
         var counted = topFirst.Where(w => w is { IsOurs: false, IsClickThrough: false, IsCloaked: false }).ToList();
         All = [.. counted.Select(w => new WindowPlace(w.Id, w.Bounds, w.IsMinimised))];
         _shown = [.. counted.Where(w => !w.IsMinimised)];
@@ -37,6 +42,10 @@ internal sealed class WindowOrder
 
     /// <summary>What our own windows cover in a picture of the screen, without the drawings.</summary>
     public IReadOnlyList<RectD> Ours { get; }
+
+    /// <summary>Whether one of our own windows lies over all of this area of the window.</summary>
+    public bool IsUnderOurs(long id, RectD area) => _all.TakeWhile(w => w.Id != id).Any(w =>
+        w is { IsOurs: true, HidesBelow: true, IsClickThrough: false, IsCloaked: false, IsMinimised: false } && w.Bounds.Intersect(area) == area);
 
     public long? WindowAt(Pt point) => _shown.Find(w => w.Bounds.Contains(point))?.Id;
 

@@ -35,6 +35,14 @@ internal sealed class StandInWindow : IBoardWindow, IBoardSurface
         set => AsksForFront = value;
     }
 
+    public nint Handle => 42;
+
+    public bool OwnsEscape { get; set; } = true;
+
+    public int Raised { get; private set; }
+
+    public void Raise() => Raised++;
+
     public bool IsShown { get; private set; }
 
     public bool IsDisposed { get; private set; }

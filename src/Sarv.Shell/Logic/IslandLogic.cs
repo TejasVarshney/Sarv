@@ -10,26 +10,37 @@ internal static class IslandLogic
 
     /// <param name="typing">The student clicked the island to type.</param>
     /// <param name="notice">Shown also under the pointer, which is still there after a click on Save.</param>
+    /// <param name="onBoard">The blackboard is open, and <paramref name="hasDrawings"/> is about what is written there.</param>
     public static IslandView Show(TeacherView teacher, bool hasDrawings, bool hidden, bool open, bool fullScreen, SarvSettings settings, bool typing = false,
-        IslandNotice? notice = null) => teacher.State switch
+        IslandNotice? notice = null, bool onBoard = false)
     {
-        TeacherState.Listening => View(IslandKind.Listening, Text.Listening),
-        TeacherState.Thinking => View(IslandKind.Thinking, Text.Thinking, IslandAction.Stop),
-        TeacherState.StillThinking => View(IslandKind.Thinking, Text.StillThinking, IslandAction.Stop),
-        TeacherState.Answering => Answer(teacher.Caption, settings.Captions),
-        TeacherState.Problem => Problem(teacher, typing),
-        _ when notice is not null && !typing => View(IslandKind.Notice, null, notice.CanShowFile ? [IslandAction.ShowInFolder] : []) with
+        IslandAction[] drawings = (hasDrawings, onBoard) switch
         {
-            Text = notice.Text, GoesAwayAfter = MessageStays,
-        },
-        _ when open => View(IslandKind.Open, null, [.. hasDrawings ? ForDrawings(hidden) : [], IslandAction.Settings]) with { HasTextBox = true },
-        _ when fullScreen => View(IslandKind.Line, null),
-        _ when hasDrawings => View(IslandKind.Drawings, null, ForDrawings(hidden)),
-        _ => View(IslandKind.Dot, null),
-    };
+            (false, _) => [],
+            (true, true) => [IslandAction.Clear, IslandAction.Undo],
+            _ => [IslandAction.Clear, IslandAction.Undo, hidden ? IslandAction.Show : IslandAction.Hide, IslandAction.Save],
+        };
+        IslandAction[] now = teacher.OffersBoard ? [.. drawings, IslandAction.GoDeeper] : drawings;
+        return teacher.State switch
+        {
+            TeacherState.Listening => View(IslandKind.Listening, Text.Listening),
+            TeacherState.Thinking => View(IslandKind.Thinking, Text.Thinking, IslandAction.Stop),
+            TeacherState.StillThinking => View(IslandKind.Thinking, Text.StillThinking, IslandAction.Stop),
+            TeacherState.Answering => Answer(teacher.Caption, settings.Captions),
+            TeacherState.Problem => Problem(teacher, typing),
+            _ when notice is not null && !typing => View(IslandKind.Notice, null, notice.CanShowFile ? [IslandAction.ShowInFolder] : []) with
+            {
+                Text = notice.Text, GoesAwayAfter = MessageStays,
+            },
+            _ when open => View(IslandKind.Open, null, [.. now, .. onBoard ? (IslandAction[])[] : [IslandAction.Board], IslandAction.Settings]) with { HasTextBox = true },
+            _ when fullScreen => View(IslandKind.Line, null),
+            _ when hasDrawings => View(IslandKind.Drawings, null, now),
 
-    private static IslandAction[] ForDrawings(bool hidden) =>
-        [IslandAction.Clear, IslandAction.Undo, hidden ? IslandAction.Show : IslandAction.Hide, IslandAction.Save];
+            // Without a way to send it away it would stand there until the next question.
+            _ when teacher.OffersBoard => View(IslandKind.Drawings, null, IslandAction.GoDeeper, IslandAction.Dismiss),
+            _ => View(IslandKind.Dot, null),
+        };
+    }
 
     private static IslandView Answer(Caption? caption, bool wantsCaptions) => caption switch
     {
@@ -57,6 +68,7 @@ internal static class IslandLogic
             TeacherProblem.CutShort => (Text.CutShort, teacher.CanContinue ? [IslandAction.Continue] : retry),
             TeacherProblem.NothingUsable => (Text.NothingUsable, retry),
             TeacherProblem.TooSlow => (Text.TooSlow, retry),
+            TeacherProblem.BoardUnavailable => (Text.BoardUnavailable, retry),
             _ => (Text.Unknown, retry),
         };
 
@@ -99,6 +111,8 @@ internal static class IslandLogic
         IslandAction.SetUpSpeech => Text.SetUpSpeech,
         IslandAction.More => Text.More,
         IslandAction.ShowInFolder => Text.ShowInFolder,
+        IslandAction.Board => Text.Board,
+        IslandAction.GoDeeper => Text.GoDeeper,
         _ => Text.Dismiss,
     });
 }

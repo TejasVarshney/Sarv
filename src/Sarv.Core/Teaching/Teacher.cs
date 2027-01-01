@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Threading.Channels;
 using Sarv.Core.Ai;
+using Sarv.Core.Boards;
 using Sarv.Core.Geometry;
 using Sarv.Core.Listening;
 using Sarv.Core.Scenes;
@@ -14,7 +15,7 @@ namespace Sarv.Core.Teaching;
 /// <summary>Everything the teacher works with. Whoever made a part also disposes it.</summary>
 public sealed record TeacherParts(
     ITalkKey Key, IMicrophone Microphone, ISpeechRecognizer Recognizer, IScreenReader Screen, IElementFinder Elements,
-    ISpeaker Speaker, IDrawingStage Stage, ITutor Tutor, ISettingsStore Settings, TimeProvider Time);
+    ISpeaker Speaker, IDrawingStage Stage, IBoardStage Board, ITutor Tutor, ISettingsStore Settings, TimeProvider Time);
 
 /// <summary>
 /// Leads a question from the key press to the finished answer. Any thread may use it. What happens is handled one
@@ -28,11 +29,25 @@ public sealed class Teacher : IAsyncDisposable
     private static readonly TimeSpan MicrophoneLimit = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan ClosingLimit = TimeSpan.FromSeconds(3);
 
+    /// <summary>The first time after a start, a slow graphics card needs some seconds.</summary>
+    private static readonly TimeSpan OpeningLimit = TimeSpan.FromSeconds(15);
+
+    /// <summary>For an AI that says more than that it wants the board. Breaking it off costs it its memory.</summary>
+    private static readonly TimeSpan HandoverLimit = TimeSpan.FromMilliseconds(500);
+
     private readonly TeacherParts _parts;
     private readonly Channel<Action> _inbox = Channel.CreateUnbounded<Action>(new() { SingleReader = true });
     private readonly Task _loop;
     private Turn? _turn;
-    private (string Text, bool GoesOn)? _lastQuestion;
+    private (string Text, bool GoesOn, BoardWish? Wish)? _lastQuestion;
+
+    /// <summary>What Retry does.</summary>
+    private Action? _again;
+
+    /// <summary>For the offer of the board: what the student saw when they asked. It is let go of with the offer.</summary>
+    private ScreenPicture? _offered;
+    private bool _isBoardOpen;
+    private bool _wereDrawingsHidden;
     private IReadOnlyList<string> _heardLast = [];
     private volatile TeacherView _view = new(TeacherState.Idle);
 
@@ -46,7 +61,8 @@ public sealed class Teacher : IAsyncDisposable
     {
         _parts = parts;
         parts.Key.Happened += OnKey;
-        parts.Key.EscapePressed += Stop;
+        parts.Key.EscapePressed += OnEscape;
+        parts.Board.Changed += OnBoard;
         _loop = Task.Run(async () =>
         {
             await foreach (var next in _inbox.Reader.ReadAllAsync())
@@ -67,6 +83,12 @@ public sealed class Teacher : IAsyncDisposable
     /// <summary>For the log: how long a recording was, and its loudest moment from 0 to 1. Comes on any thread.</summary>
     public event Action<TimeSpan, float>? Recorded;
 
+    /// <summary>For the log: who wanted the board, and how long it took until it was there. Comes on any thread.</summary>
+    public event Action<BoardWish, TimeSpan>? BoardOpened;
+
+    /// <summary>For the log. Comes on the teacher's own thread.</summary>
+    public event Action? BoardClosed;
+
     /// <summary>The student wants to type, or has to, because the microphone cannot be used.</summary>
     public event Action? TextBoxWanted;
 
@@ -74,41 +96,61 @@ public sealed class Teacher : IAsyncDisposable
     {
         if (!string.IsNullOrWhiteSpace(typed))
         {
-            Post(() => Begin(typed.Trim(), goesOn: false));
+            Post(() => Begin(typed.Trim(), goesOn: false, null));
         }
     }
 
     /// <summary>Stops listening, thinking or answering. What is drawn stays.</summary>
     public void Stop() => Post(EndTurn);
 
-    /// <summary>Asks the last question again, about the screen as it is now.</summary>
-    public void Retry() => Post(() =>
-    {
-        if (_lastQuestion is { } question)
-        {
-            Begin(question.Text, question.GoesOn);
-        }
-    });
+    /// <summary>Asks the last question again, about the screen as it is now, or opens the board that did not come.</summary>
+    public void Retry() => Post(() => _again?.Invoke());
 
     /// <summary>Asks for the rest of an answer that stopped halfway.</summary>
     public void Continue() => Post(() =>
     {
         if (_lastQuestion is { } question)
         {
-            Begin(question.Text, goesOn: true);
+            Begin(question.Text, goesOn: true, question.Wish);
         }
     });
 
-    /// <summary>Removes all drawings, and stops an answer that is still coming.</summary>
+    /// <summary>Opens the board without a question.</summary>
+    public void OpenBoard() => Post(OpenBoardNow);
+
+    /// <summary>Asks the last question again, on the board and with the picture of then.</summary>
+    public void GoDeeper() => Post(() =>
+    {
+        if (_lastQuestion is { } question)
+        {
+            Begin(question.Text, goesOn: false, BoardWish.Button, _offered);
+        }
+    });
+
+    /// <summary>
+    /// Removes all drawings, and stops an answer that is still coming. On the board it starts a new one instead, and the
+    /// drawings on the screen stay.
+    /// </summary>
     public void Clear() => Post(ClearNow);
 
-    /// <summary>Removes the newest answer, which is the one still coming if there is one.</summary>
+    /// <summary>Removes the newest answer, which is the one still coming if there is one. On the board it is the last step.</summary>
     public void Undo() => Post(UndoNow);
+
+    /// <summary>Ends and forgets everything, on the screen and on the board, so that nothing of it is sent again.</summary>
+    public void LetGo() => Post(() =>
+    {
+        EndTurn();
+        (_lastQuestion, _again, _heardLast) = (null, null, []);
+        Guarded(_parts.Stage.Clear);
+        Guarded(_parts.Board.StartNew);
+        Guarded(_parts.Board.Close);
+    });
 
     public async ValueTask DisposeAsync()
     {
         _parts.Key.Happened -= OnKey;
-        _parts.Key.EscapePressed -= Stop;
+        _parts.Key.EscapePressed -= OnEscape;
+        _parts.Board.Changed -= OnBoard;
         Post(EndTurn);
         _inbox.Writer.TryComplete();
         await _loop;
@@ -180,6 +222,57 @@ public sealed class Teacher : IAsyncDisposable
         }
     }
 
+    private void OnEscape()
+    {
+        // Not asked later on the loop: a window that has the keyboard may close with this very key.
+        var isForBoard = _parts.Board.OwnsEscape;
+        Post(() =>
+        {
+            if (_turn is not null)
+            {
+                EndTurn();
+            }
+            else if (isForBoard)
+            {
+                _parts.Board.Close();
+            }
+        });
+    }
+
+    private void OnBoard() => Post(FollowBoard);
+
+    /// <summary>The board was opened or closed, by whomever.</summary>
+    private void FollowBoard()
+    {
+        var isOpen = _parts.Board.IsOpen;
+        if (!isOpen && _turn is { IsOnBoard: true })
+        {
+            EndTurn();
+        }
+
+        if (isOpen == _isBoardOpen)
+        {
+            return;
+        }
+
+        _isBoardOpen = isOpen;
+        if (isOpen)
+        {
+            _wereDrawingsHidden = _parts.Stage.Hidden;
+            _parts.Stage.Hidden = true;
+        }
+        else
+        {
+            _parts.Stage.Hidden = _wereDrawingsHidden;
+            Guarded(() => BoardClosed?.Invoke());
+        }
+
+        WatchEscape();
+    }
+
+    /// <summary>Only while something needs it.</summary>
+    private void WatchEscape() => _parts.Key.WatchEscape = _turn is not null || _parts.Board.IsOpen;
+
     private void GetReady()
     {
         // Whatever is wrong here comes up again, and is said, when the question is asked.
@@ -190,21 +283,22 @@ public sealed class Teacher : IAsyncDisposable
             Guarded(_parts.Speaker.Prepare);
         }
 
-        Forget(() => _parts.Recognizer.WarmUpAsync(default));
-        Forget(() => _parts.Tutor.PrepareAsync(false, default));
-
-        static void Forget(Func<Task> start) => _ = Task.Run(async () =>
-        {
-            try
-            {
-                await start();
-            }
-            catch (Exception e) when (e is not OutOfMemoryException)
-            {
-                Trace.TraceWarning($"Getting ready failed: {e.Message}");
-            }
-        });
+        StartQuietly(() => _parts.Recognizer.WarmUpAsync(default));
+        var isForBoard = _parts.Board.IsOpen;
+        StartQuietly(() => _parts.Tutor.PrepareAsync(isForBoard, default));
     }
+
+    private static void StartQuietly(Func<Task> start) => _ = Task.Run(async () =>
+    {
+        try
+        {
+            await start();
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            Trace.TraceWarning($"Getting ready failed: {e.Message}");
+        }
+    });
 
     private void Listen()
     {
@@ -257,7 +351,9 @@ public sealed class Teacher : IAsyncDisposable
         }
     }
 
-    private void Begin(string question, bool goesOn)
+    /// <param name="wish">Who wants the answer on the board, if that is known already.</param>
+    /// <param name="picture">What to ask about. Null for the screen or the board as it is now.</param>
+    private void Begin(string question, bool goesOn, BoardWish? wish, ScreenPicture? picture = null)
     {
         var turn = NewTurn();
         Think(turn, async () =>
@@ -268,23 +364,62 @@ public sealed class Teacher : IAsyncDisposable
                 return null;
             }
 
-            Remember(turn, question, goesOn);
-            return await AnswerAsync(turn, question, goesOn, await _parts.Screen.TakeAsync(turn.Token));
+            Remember(turn, question, goesOn, wish);
+            return await AnswerAsync(turn, picture ?? await TakePictureAsync(turn));
         });
     }
 
+    /// <summary>The student talks to an open board as to the screen, so then the AI sees the board.</summary>
+    private Task<ScreenPicture> TakePictureAsync(Turn turn) => _parts.Board.Monitor is { } monitor
+        ? _parts.Screen.TakeAsync(monitor, turn.Token)
+        : _parts.Screen.TakeAsync(turn.Token);
+
     /// <summary>From here on, Retry asks this again, whatever goes wrong next.</summary>
-    private void Remember(Turn turn, string question, bool goesOn)
+    private void Remember(Turn turn, string question, bool goesOn, BoardWish? wish)
     {
         (turn.Question, turn.GoesOn) = (question, goesOn);
-        Post(turn, () => _lastQuestion = (question, goesOn));
+        turn.Wish = wish ?? (turn.IsOnBoard || DepthWish.IsIn(question) ? BoardWish.Asked : null);
+        RememberLast(turn);
+    }
+
+    private void RememberLast(Turn turn)
+    {
+        var (question, goesOn, wish) = (turn.Question!, turn.GoesOn, turn.Wish);
+        Post(turn, () =>
+        {
+            _lastQuestion = (question, goesOn, wish);
+            _again = () => Begin(question, goesOn, wish);
+        });
+    }
+
+    private void OpenBoardNow()
+    {
+        if (_parts.Board.IsOpen)
+        {
+            return;
+        }
+
+        // It is there in a moment, so nothing says that something goes on.
+        EndTurn();
+        var turn = NewTurn();
+        turn.Wish = BoardWish.Button;
+        _again = OpenBoardNow;
+        StartQuietly(() => _parts.Tutor.PrepareAsync(true, default));
+        Start(turn, async () =>
+        {
+            turn.Picture = await _parts.Screen.TakeAsync(turn.Token);
+            Open(turn);
+            await turn.Opening!;
+            return new(TeacherState.Idle);
+        });
     }
 
     private void Think(Turn turn, Func<Task<TeacherView?>> work)
     {
+        turn.IsOnBoard = _parts.Board.IsOpen;
         Show(new(TeacherState.Thinking));
         turn.StartThinking(TooSlowAfter);
-        _working = Task.WhenAll(_working, Task.Run(() => RunAsync(turn, work)));
+        Start(turn, work);
         _ = Task.Run(async () =>
         {
             await Task.Delay(StillThinkingAfter, _parts.Time, turn.Token);
@@ -297,6 +432,9 @@ public sealed class Teacher : IAsyncDisposable
             });
         });
     }
+
+    private void Start(Turn turn, Func<Task<TeacherView?>> work) =>
+        _working = Task.WhenAll(_working, Task.Run(() => RunAsync(turn, work)));
 
     /// <summary>Does the work of a turn and shows how it ended.</summary>
     /// <param name="work">Gives what to show at the end, or null when that was taken care of.</param>
@@ -326,7 +464,7 @@ public sealed class Teacher : IAsyncDisposable
     private async Task<TeacherView?> HearAsync(Turn turn, Task<IRecording> sound)
     {
         // The picture comes first: it should show what the student saw when letting go.
-        var taking = _parts.Screen.TakeAsync(turn.Token);
+        var taking = TakePictureAsync(turn);
         _ = taking.ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
         var samples = await StopAsync(turn, await sound);
         Recorded?.Invoke(TimeSpan.FromSeconds(samples.Length / 16_000.0), samples.Length == 0 ? 0 : samples.Max(Math.Abs));
@@ -342,8 +480,8 @@ public sealed class Teacher : IAsyncDisposable
             return null;
         }
 
-        Remember(turn, question, goesOn: false);
-        return await AnswerAsync(turn, question, goesOn: false, await taking);
+        Remember(turn, question, goesOn: false, null);
+        return await AnswerAsync(turn, await taking);
     }
 
     private async Task<float[]> StopAsync(Turn turn, IRecording recording)
@@ -358,30 +496,38 @@ public sealed class Teacher : IAsyncDisposable
         }
     }
 
-    private async Task<TeacherView?> AnswerAsync(Turn turn, string question, bool goesOn, ScreenPicture picture)
+    private async Task<TeacherView?> AnswerAsync(Turn turn, ScreenPicture picture)
     {
-        var drawn = _parts.Stage.Items
-            .Where(i => i.IsInSight && i.Command.IsOn(picture.Monitor))
-            .Select(i => picture.Map.ToPicture(i.Command))
-            .ToList();
+        turn.Picture = picture;
         var answer = Guid.NewGuid();
-        turn.Do(() =>
+        var drawn = new List<ScriptCommand>();
+        if (turn.Wish is null)
         {
-            _parts.Stage.Begin(answer, picture);
-            turn.Answer = answer;
-            if (_parts.Stage.Hidden)
+            drawn.AddRange(_parts.Stage.Items
+                .Where(i => i.IsInSight && i.Command.IsOn(picture.Monitor))
+                .Select(i => picture.Map.ToPicture(i.Command)));
+            turn.Do(() =>
             {
-                _parts.Stage.Hidden = false;
-            }
-        });
+                _parts.Stage.Begin(answer, picture);
+                turn.Answer = answer;
+                if (_parts.Stage.Hidden)
+                {
+                    _parts.Stage.Hidden = false;
+                }
+            });
+        }
+        else
+        {
+            Open(turn);
+        }
 
         if (!_parts.Settings.Current.Muted)
         {
             Guarded(_parts.Speaker.Prepare);
         }
 
-        var arrived = Channel.CreateUnbounded<(ScriptCommand Command, Task<ISpokenSentence?>? Sound)>();
-        var reading = ReadAsync(turn, new(question, goesOn, picture, drawn, turn.HeardBefore), arrived.Writer);
+        var arrived = Channel.CreateUnbounded<Arrived>();
+        var reading = ReadAsync(turn, drawn, arrived.Writer);
         try
         {
             await PerformAsync(turn, answer, picture, arrived.Reader);
@@ -393,37 +539,129 @@ public sealed class Teacher : IAsyncDisposable
         }
         finally
         {
-            await reading.ContinueWith(_ => { }, TaskScheduler.Default);
+            await Ended(reading);
             while (arrived.Reader.TryRead(out var left))
             {
                 Discard(left.Sound);
             }
+
+            // Also when the AI failed, the board that the student asked for is to come, and to stay.
+            await Ended(turn.Opening ?? Task.CompletedTask);
         }
 
+        await (turn.Opening ?? Task.CompletedTask);
         await reading; // says why the answer broke off, if it did
-        return turn.HasShown ? new(TeacherState.Idle) : throw new NothingUsableException();
+        var offersBoard = turn is { OffersBoard: true, Wish: null };
+        return turn.HasShown || offersBoard ? new(TeacherState.Idle, OffersBoard: offersBoard) : throw new NothingUsableException();
+
+        static Task Ended(Task task) => task.ContinueWith(t => _ = t.Exception, TaskScheduler.Default);
+    }
+
+    /// <summary>Lets the board come up for this turn, unless it is open. The AI is asked meanwhile.</summary>
+    private void Open(Turn turn)
+    {
+        turn.Do(() => turn.Opening = OpenAsync(turn));
+
+        // At once, for the AI may still think for a while.
+        _ = turn.Opening!.ContinueWith(
+            opening => Post(turn, () => End(turn, ProblemFor(opening.Exception!.InnerException!, turn))),
+            CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+    }
+
+    private async Task OpenAsync(Turn turn)
+    {
+        var board = _parts.Board;
+        if (!board.IsOpen)
+        {
+            var from = _parts.Time.GetTimestamp();
+            using var limit = new CancellationTokenSource(OpeningLimit, _parts.Time);
+            using var either = CancellationTokenSource.CreateLinkedTokenSource(turn.OverToken, limit.Token);
+            try
+            {
+                await board.OpenAsync(turn.Picture!.Monitor, turn.Picture, either.Token);
+            }
+            catch (Exception e) when (!turn.IsOver && e is not OutOfMemoryException)
+            {
+                Trace.TraceError($"The blackboard did not open: {e}");
+                throw new BoardUnavailableException(e);
+            }
+
+            // Before the look, or closing it in between would be noticed by nobody.
+            turn.IsOnBoard = true;
+            if (!board.IsOpen)
+            {
+                // The student closed it again, and with it the answer.
+                Post(turn, EndTurn);
+                throw new OperationCanceledException("The board was closed.");
+            }
+
+            Guarded(() => BoardOpened?.Invoke(turn.Wish!.Value, _parts.Time.GetElapsedTime(from)));
+        }
     }
 
     /// <summary>Takes in the answer as fast as it comes, and prepares each sentence before it is needed.</summary>
-    private async Task ReadAsync(
-        Turn turn, TutorQuestion question, ChannelWriter<(ScriptCommand Command, Task<ISpokenSentence?>? Sound)> arrived)
+    private async Task ReadAsync(Turn turn, IReadOnlyList<ScriptCommand> drawn, ChannelWriter<Arrived> arrived)
     {
         var mine = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var before = Interlocked.Exchange(ref _asking, mine.Task);
         try
         {
             await before.WaitAsync(turn.Token);
-            turn.Do(() => turn.WasAsked = true);
-            await foreach (var command in _parts.Tutor.AskAsync(question, turn.Token))
+            var question = new TutorQuestion(turn.Question!, turn.GoesOn, turn.Picture!, drawn, turn.HeardBefore);
+            if (turn.Wish is null)
             {
-                turn.StartThinking(TooSlowAfter);
-                arrived.TryWrite((command, command is Say say ? PrepareAsync(say.Text, turn.Token) : null));
+                await AskAsync(turn, question, arrived);
+            }
+
+            if (turn.Wish is not null)
+            {
+                // In this order, for the question itself is not something said before.
+                var sight = _parts.Board.Sight;
+                turn.Do(() => _parts.Board.AddTalk(new(IsStudent: true, turn.Question!)));
+                await AskAsync(turn, question with { AlreadyDrawn = [], Board = sight }, arrived);
             }
         }
         finally
         {
             arrived.TryComplete();
             _ = before.ContinueWith(_ => mine.SetResult(), TaskScheduler.Default);
+        }
+    }
+
+    /// <summary>
+    /// Asks one of the two AIs. When the one for the screen wants the board, the rest of what it says is left out, and
+    /// <see cref="Turn.Wish"/> is set.
+    /// </summary>
+    private async Task AskAsync(Turn turn, TutorQuestion question, ChannelWriter<Arrived> arrived)
+    {
+        var isForBoard = question.Board is not null;
+        var isHandedOver = false;
+        using var enough = new CancellationTokenSource(Timeout.InfiniteTimeSpan, _parts.Time);
+        using var either = CancellationTokenSource.CreateLinkedTokenSource(turn.Token, enough.Token);
+        turn.Do(() => turn.WasAsked = true);
+        turn.StartThinking(TooSlowAfter);
+        try
+        {
+            await foreach (var command in _parts.Tutor.AskAsync(question, either.Token))
+            {
+                turn.StartThinking(TooSlowAfter);
+                if (command is OpenBoard && !isForBoard && !isHandedOver)
+                {
+                    isHandedOver = true;
+                    turn.Wish = BoardWish.ByAi;
+                    RememberLast(turn);
+                    Open(turn);
+                    enough.CancelAfter(HandoverLimit);
+                }
+                else if (!isHandedOver)
+                {
+                    arrived.TryWrite(new(command, command is Say say ? PrepareAsync(say.Text, turn.Token) : null, isForBoard));
+                }
+            }
+        }
+        catch (Exception e) when (isHandedOver && !turn.Token.IsCancellationRequested && e is not OutOfMemoryException)
+        {
+            Trace.TraceInformation($"The AI for the screen was not heard to its end: {e.Message}");
         }
     }
 
@@ -448,13 +686,12 @@ public sealed class Teacher : IAsyncDisposable
     }
 
     /// <summary>Speaks and draws: drawings belong to the sentence before them, and the next sentence waits for both.</summary>
-    private async Task PerformAsync(
-        Turn turn, Guid answer, ScreenPicture picture, ChannelReader<(ScriptCommand Command, Task<ISpokenSentence?>? Sound)> arrived)
+    private async Task PerformAsync(Turn turn, Guid answer, ScreenPicture picture, ChannelReader<Arrived> arrived)
     {
         var sentence = Task.CompletedTask;
         try
         {
-            await foreach (var (command, sound) in arrived.ReadAllAsync(turn.OverToken))
+            await foreach (var (command, sound, isForBoard) in arrived.ReadAllAsync(turn.OverToken))
             {
                 if (command is Say say)
                 {
@@ -469,13 +706,21 @@ public sealed class Teacher : IAsyncDisposable
                     }
 
                     var begun = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                    sentence = SayAsync(turn, say.Text, sound!, begun);
+                    sentence = SayAsync(turn, say.Text, sound!, isForBoard, begun);
                     await Task.WhenAny(begun.Task, sentence);
+                }
+                else if (isForBoard)
+                {
+                    await WriteAsync(turn, answer, command);
+                }
+                else if (command is OfferBoard)
+                {
+                    turn.OffersBoard = true;
                 }
                 else if (command.Area() is not null && picture.Map.ToScreen(command) is { } placed)
                 {
                     placed = await SnapAsync(turn, answer, placed);
-                    await DrawAsync(turn, answer, placed);
+                    await MakeAsync(turn, () => _parts.Stage.DrawAsync(answer, placed, turn.OverToken));
                 }
             }
         }
@@ -485,15 +730,31 @@ public sealed class Teacher : IAsyncDisposable
         }
     }
 
-    /// <summary>A drawing that fails is left out. The rest of the answer is still worth having.</summary>
-    private async Task DrawAsync(Turn turn, Guid answer, ScriptCommand placed)
+    private async Task WriteAsync(Turn turn, Guid answer, ScriptCommand command)
+    {
+        if (!Blackboard.IsBlock(command))
+        {
+            Trace.TraceInformation($"Left out on the blackboard: {command.GetType().Name}");
+            return;
+        }
+
+        await turn.Opening!.WaitAsync(turn.OverToken);
+        await MakeAsync(turn, () =>
+        {
+            turn.HasWritten = true;
+            return _parts.Board.WriteAsync(answer, command, turn.OverToken);
+        });
+    }
+
+    /// <summary>A drawing or a block that fails is left out. The rest of the answer is still worth having.</summary>
+    private async Task MakeAsync(Turn turn, Func<Task> start)
     {
         try
         {
-            Task? drawing = null;
-            turn.Do(() => drawing = _parts.Stage.DrawAsync(answer, placed, turn.OverToken));
+            Task? making = null;
+            turn.Do(() => making = start());
             MarkShown(turn);
-            await drawing!;
+            await making!;
         }
         catch (Exception e) when (e is not (OutOfMemoryException or OperationCanceledException))
         {
@@ -505,7 +766,7 @@ public sealed class Teacher : IAsyncDisposable
     private static void Discard(Task<ISpokenSentence?>? sound) => _ = sound?.ContinueWith(
         s => s.Result?.Dispose(), CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
 
-    private async Task SayAsync(Turn turn, string text, Task<ISpokenSentence?> sound, TaskCompletionSource begun)
+    private async Task SayAsync(Turn turn, string text, Task<ISpokenSentence?> sound, bool isForBoard, TaskCompletionSource begun)
     {
         // The student may have changed the sound since the sentence was prepared.
         using var spoken = await sound ?? await PrepareAsync(text, turn.OverToken);
@@ -548,7 +809,11 @@ public sealed class Teacher : IAsyncDisposable
 
         void Begun(bool isSpoken, TimeSpan takes)
         {
-            turn.Hear(new(text, isSpoken, takes));
+            if (turn.Hear(new(text, isSpoken, takes)) && isForBoard)
+            {
+                turn.TryDo(() => _parts.Board.AddTalk(new(IsStudent: false, text)));
+            }
+
             MarkShown(turn);
             begun.TrySetResult();
         }
@@ -624,16 +889,33 @@ public sealed class Teacher : IAsyncDisposable
 
     private void ClearNow()
     {
+        var isOnBoard = _parts.Board.IsOpen || _turn is { Wish: not null };
         EndTurn();
-        _parts.Stage.Clear();
+        if (isOnBoard)
+        {
+            _parts.Board.StartNew();
+        }
+        else
+        {
+            _parts.Stage.Clear();
+        }
     }
 
     private void UndoNow()
     {
         // In this order: once the turn is over, no answer can begin any more.
         var turn = _turn;
+        var isOnBoard = _parts.Board.IsOpen || turn is { Wish: not null };
         EndTurn();
-        if (turn?.Answer is { } answer)
+        if (isOnBoard)
+        {
+            // An answer that has written nothing yet is taken back by stopping it.
+            if (turn is not { Question: not null, HasWritten: false })
+            {
+                _parts.Board.Undo();
+            }
+        }
+        else if (turn?.Answer is { } answer)
         {
             _parts.Stage.Remove(answer);
         }
@@ -646,7 +928,9 @@ public sealed class Teacher : IAsyncDisposable
     private Turn NewTurn()
     {
         Retire();
-        return _turn = new Turn(_parts.Time) { HeardBefore = _heardLast };
+        _turn = new Turn(_parts.Time) { HeardBefore = _heardLast };
+        WatchEscape();
+        return _turn;
     }
 
     /// <summary>Ends the current turn, if there is one.</summary>
@@ -659,6 +943,7 @@ public sealed class Teacher : IAsyncDisposable
 
         turn.Finish();
         _turn = null;
+        WatchEscape();
 
         // A question that the tutor never got is no answer. And when the rest of an answer was asked for but nothing
         // of it was heard, the place to go on from is still the old one.
@@ -677,6 +962,7 @@ public sealed class Teacher : IAsyncDisposable
     private void End(Turn turn, TeacherView view)
     {
         Retire();
+        _offered = view.OffersBoard ? turn.Picture : null;
         Show(view);
         if (turn.Sound is { IsFaulted: true })
         {
@@ -694,7 +980,11 @@ public sealed class Teacher : IAsyncDisposable
         }
 
         _view = view;
-        _parts.Key.WatchEscape = view.State is TeacherState.Listening or TeacherState.Thinking or TeacherState.StillThinking or TeacherState.Answering;
+        if (!view.OffersBoard)
+        {
+            _offered = null;
+        }
+
         Guarded(() => Changed?.Invoke(view));
     }
 
@@ -716,6 +1006,7 @@ public sealed class Teacher : IAsyncDisposable
             }, e.Message),
             NothingUsableException => (TeacherProblem.NothingUsable, null),
             SpeechModelMissingException => (TeacherProblem.SpeechModelMissing, null),
+            BoardUnavailableException e => (TeacherProblem.BoardUnavailable, e.Message),
             ScreenUnavailableException e => (TeacherProblem.ScreenUnavailable, e.Message),
             MicrophoneUnavailableException e => (e.Problem switch
             {
@@ -728,8 +1019,13 @@ public sealed class Teacher : IAsyncDisposable
         };
         return new(
             TeacherState.Problem, Problem: problem, Detail: detail,
-            CanRetry: turn.Question is not null, CanContinue: problem == TeacherProblem.CutShort && turn.HasShown);
+            CanRetry: turn.Question is not null || turn.Wish is not null, CanContinue: problem == TeacherProblem.CutShort && turn.HasShown);
     }
 
+    /// <param name="Sound">For a sentence.</param>
+    private readonly record struct Arrived(ScriptCommand Command, Task<ISpokenSentence?>? Sound, bool IsForBoard);
+
     private sealed class NothingUsableException : Exception;
+
+    private sealed class BoardUnavailableException(Exception inner) : Exception(inner.Message, inner);
 }

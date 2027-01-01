@@ -21,6 +21,7 @@
   <data name="CutShort" xml:space="preserve"><value>The answer stopped halfway</value></data>
   <data name="NothingUsable" xml:space="preserve"><value>That answer didn't come out right</value></data>
   <data name="TooSlow" xml:space="preserve"><value>This is taking too long</value></data>
+  <data name="BoardUnavailable" xml:space="preserve"><value>The board didn't open</value></data>
   <data name="Unknown" xml:space="preserve"><value>Something went wrong</value></data>
   <data name="Clear" xml:space="preserve"><value>Clear</value></data>
   <data name="Undo" xml:space="preserve"><value>Undo</value></data>
@@ -46,7 +47,7 @@
   <data name="PenViolet" xml:space="preserve"><value>Violet</value></data>
   <data name="NotSaved" xml:space="preserve"><value>This change could not be saved. {0}</value></data>
   <data name="YourAi" xml:space="preserve"><value>your AI</value></data>
-  <data name="WhatIsSent" xml:space="preserve"><value>When you hold the key or send a typed question, {0} gets a picture of the screen under your pointer, your question as text, your level, what is already drawn, and which part of the last answer you heard. Password fields are blacked out first. The Test button sends a small built-in picture. Nothing is sent at any other time.</value></data>
+  <data name="WhatIsSent" xml:space="preserve"><value>When you hold the key or send a typed question, {0} gets a picture of the screen under your pointer, your question as text, your level, what is already drawn, and which part of the last answer you heard. While the blackboard is open, the picture is of the blackboard, and {0} also gets what was asked and said there. Password fields are blacked out first. The Test button sends a small built-in picture. Nothing is sent at any other time.</value></data>
   <data name="ClaudeCodeAdds" xml:space="preserve"><value>Claude Code itself adds the email address of your Claude account and your Windows version. Sarv cannot switch that off.</value></data>
   <data name="AiReady" xml:space="preserve"><value>Ready</value></data>
   <data name="AiChecking" xml:space="preserve"><value>Checking…</value></data>
@@ -184,6 +185,8 @@
   <data name="DownloadStopped" xml:space="preserve"><value>The download stopped. Check the internet connection and try again.</value></data>
   <data name="DownloadDamaged" xml:space="preserve"><value>The download was damaged. Try again.</value></data>
   <data name="DownloadNoRoom" xml:space="preserve"><value>There is no room for the file on this PC's disk.</value></data>
+  <data name="Board" xml:space="preserve"><value>Board</value></data>
+  <data name="GoDeeper" xml:space="preserve"><value>Go deeper</value></data>
   <data name="BoardTitle" xml:space="preserve"><value>Sarv's blackboard</value></data>
   <data name="BoardClose" xml:space="preserve"><value>Close the board</value></data>
   <data name="BoardScreen" xml:space="preserve"><value>What was on your screen</value></data>

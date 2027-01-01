@@ -3,6 +3,7 @@ using Sarv.AI.Api;
 using Sarv.AI.ClaudeCode;
 using Sarv.AI.Codex;
 using Sarv.AI.Tutoring;
+using Sarv.Core.Boards;
 using Sarv.Core.Geometry;
 using Sarv.Core.Listening;
 using Sarv.Core.Scenes;
@@ -22,7 +23,7 @@ namespace Sarv.Shell;
 /// <summary>Everything the app is made of. It belongs to whoever made it. This is the only place where the parts are made and closed.</summary>
 internal sealed record Parts(
     ITalkKey Key, IMicrophone Microphone, ISpeechRecognizer Recognizer, IScreenReader Screen, IElementFinder Elements, ISpeaker Speaker,
-    IDrawingStage Stage, ITutor Tutor, ISettingsStore Settings, ISecretStore Secrets, IAiChecks Checks, SpeechFiles Speech) : IAsyncDisposable
+    IDrawingStage Stage, IBoardStage Board, ITutor Tutor, ISettingsStore Settings, ISecretStore Secrets, IAiChecks Checks, SpeechFiles Speech) : IAsyncDisposable
 {
     /// <summary>The stage and the screen reader look at it until they are closed.</summary>
     public IWindowTracker? Windows { get; init; }
@@ -30,15 +31,19 @@ internal sealed record Parts(
     /// <summary>Ends the conversation with the AI, which forgets everything.</summary>
     public Func<CancellationToken, Task> Forget { get; init; } = _ => Task.CompletedTask;
 
+    /// <summary>Does ahead of time what makes the blackboard slow to open the first time.</summary>
+    public Func<Task> GetBoardReady { get; init; } = () => Task.CompletedTask;
+
     /// <summary>
     /// The parts that students get. The key is paused at first, so that nothing starts before the island is there. No agent
     /// is started and no speech model loaded before the first question.
     /// </summary>
+    /// <param name="board">It has a window, which only the app itself can make.</param>
     /// <param name="key">In place of the keyboard, for measuring.</param>
     /// <param name="microphone">In place of the real one, for measuring.</param>
     /// <param name="open">Opens the pictures of a monitor, for counting how often that happens.</param>
     public static Parts Real(
-        SarvFolders folders, ISettingsStore settings, ITalkKey? key = null, IMicrophone? microphone = null, Func<MonitorInfo, IFrameSource>? open = null)
+        SarvFolders folders, ISettingsStore settings, IBoardStage board, ITalkKey? key = null, IMicrophone? microphone = null, Func<MonitorInfo, IFrameSource>? open = null)
     {
         var time = TimeProvider.System;
         open ??= m => new GraphicsCaptureFrameSource(m);
@@ -50,7 +55,7 @@ internal sealed record Parts(
         return new(
             key ?? new TalkKey { Paused = true }, microphone ?? new Microphone(), new SpeechModelHost(speech.Find, settings, time),
             new ScreenReader(() => stage.InSight, open, windows, time), new ElementFinder(windows), new Speaker(speech.FindVoices),
-            stage, tutor, settings, secrets, tutor, speech)
+            stage, board, tutor, settings, secrets, tutor, speech)
         {
             Windows = windows, Forget = tutor.ForgetAsync,
         };
@@ -58,7 +63,7 @@ internal sealed record Parts(
 
     /// <param name="gate">What stands before the tutor.</param>
     public Teacher MakeTeacher(TutorGate gate) =>
-        new(new(Key, Microphone, Recognizer, Screen, Elements, Speaker, Stage, gate, Settings, TimeProvider.System));
+        new(new(Key, Microphone, Recognizer, Screen, Elements, Speaker, Stage, Board, gate, Settings, TimeProvider.System));
 
     /// <summary>Close the teacher first. A part that cannot be closed must not keep an agent running.</summary>
     public async ValueTask DisposeAsync()
@@ -72,6 +77,7 @@ internal sealed record Parts(
         await CloseAsync(() => Task.Run(Key.Dispose));
         await CloseAsync(() => Task.Run(Speaker.Dispose));
         await CloseAsync(() => Task.Run(Stage.Dispose));
+        await CloseAsync(() => Task.Run(Board.Dispose));
         await CloseAsync(() => Task.Run(Screen.Dispose));
         await CloseAsync(() => Task.Run(() => Windows?.Dispose()));
         await Task.WhenAll(agent, speech);

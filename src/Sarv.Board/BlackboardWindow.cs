@@ -87,6 +87,28 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
 
     public event Action? CloseAsked;
 
+    public nint Handle => _window;
+
+    public bool OwnsEscape
+    {
+        get
+        {
+            var front = PInvoke.GetForegroundWindow();
+            if (front.IsNull || front == _window || !PInvoke.IsWindowVisible(front) || front == PInvoke.GetShellWindow())
+            {
+                return true;
+            }
+
+            var above = PInvoke.GetWindow(_window, GET_WINDOW_CMD.GW_HWNDPREV);
+            while (!above.IsNull && above != front)
+            {
+                above = PInvoke.GetWindow(above, GET_WINDOW_CMD.GW_HWNDPREV);
+            }
+
+            return PInvoke.GetWindowRect(front, out var r) && Hides(Monitor.Bounds, new(r.left, r.top, r.right - r.left, r.bottom - r.top), !above.IsNull);
+        }
+    }
+
     public MonitorInfo Monitor { get; private set; } = new("", default, 1, true);
 
     public IBoardSurface Surface => _surface;
@@ -148,7 +170,7 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
 
         Monitor = monitor;
         AppWindow.IsShownInSwitchers = true;
-        Place(HWND.HWND_TOPMOST);
+        PlaceOnTop();
         PInvoke.ShowWindow(_window, SHOW_WINDOW_CMD.SW_SHOWNOACTIVATE);
 
         // The student asked for the board. Windows may refuse all the same, and then it is at least above the others.
@@ -163,6 +185,15 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
         {
             // Otherwise the close button would have the keyboard, and the space bar would close the board.
             _sheet.Focus(FocusState.Programmatic);
+        }
+    }
+
+    public void Raise()
+    {
+        if (_isShown)
+        {
+            PlaceOnTop();
+            Place(HWND.HWND_NOTOPMOST);
         }
     }
 
@@ -223,6 +254,17 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
         {
             PInvoke.SetLayeredWindowAttributes(_window, default, (byte)Math.Round(opacity * 255), LAYERED_WINDOW_ATTRIBUTES_FLAGS.LWA_ALPHA);
         }
+    }
+
+    /// <summary>
+    /// Whether the board lies over the window that has the keyboard. Windows does not always give a new window the front, and
+    /// then the one the student asked from still has it, although they see only the board.
+    /// </summary>
+    internal static bool Hides(RectD board, RectD front, bool isAbove)
+    {
+        // A maximised window reaches a little past the edges of its monitor.
+        const double beyond = 16;
+        return !isAbove && board.Inflate(beyond).Intersect(front) == front;
     }
 
     private static Color Colour(string text, double opacity)
@@ -302,6 +344,13 @@ internal sealed partial class BlackboardWindow : Window, IBoardWindow, IPanel
         PInvoke.DwmSetWindowAttribute(_window, DWMWINDOWATTRIBUTE.DWMWA_WINDOW_CORNER_PREFERENCE, &square, sizeof(int));
         PInvoke.DwmSetWindowAttribute(_window, DWMWINDOWATTRIBUTE.DWMWA_BORDER_COLOR, &noEdge, sizeof(uint));
         PInvoke.DwmSetWindowAttribute(_window, DWMWINDOWATTRIBUTE.DWMWA_TRANSITIONS_FORCEDISABLED, &isOff, sizeof(int));
+    }
+
+    /// <summary>Newer versions of Windows 11 say yes to the first wish to be on top, and do nothing. After the other one they listen.</summary>
+    private void PlaceOnTop()
+    {
+        Place(HWND.HWND_NOTOPMOST);
+        Place(HWND.HWND_TOPMOST);
     }
 
     private void Place(HWND after)

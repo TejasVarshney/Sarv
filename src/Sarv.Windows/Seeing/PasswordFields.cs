@@ -1,5 +1,6 @@
 using Sarv.Core.Geometry;
 using Sarv.Core.Seeing;
+using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.Accessibility;
 
@@ -31,7 +32,7 @@ internal sealed class PasswordFields(IWindowTracker windows) : IPasswordFields
     private static readonly TimeSpan Longest = TimeSpan.FromSeconds(10);
 
     private readonly object _gate = new();
-    private readonly Questions _focused = new(LookAtFocused);
+    private readonly Questions _focused = new((automation, finds) => LookAtFocused(automation, windows, finds));
     private readonly Dictionary<long, Questions> _byWindow = [];
 
     public IPasswordSearch Search(MonitorInfo monitor)
@@ -48,12 +49,13 @@ internal sealed class PasswordFields(IWindowTracker windows) : IPasswordFields
         }
     }
 
-    private static bool LookAtFocused(IUIAutomation2 automation, Finds finds)
+    private static bool LookAtFocused(IUIAutomation2 automation, IWindowTracker windows, Finds finds)
     {
         var focused = automation.GetFocusedElementBuildCache(Wanted(automation));
-        if (focused?.CachedIsPassword == true)
+        if (focused?.CachedIsPassword == true && Automation.ToRect(focused.CachedBoundingRectangle) is var place
+            && !windows.IsUnderOurs((nint)PInvoke.GetForegroundWindow(), place))
         {
-            finds.Add(Automation.ToRect(focused.CachedBoundingRectangle));
+            finds.Add(place);
         }
 
         return true;
@@ -104,7 +106,7 @@ internal sealed class PasswordFields(IWindowTracker windows) : IPasswordFields
 
     /// <summary>Counts only the windows above that surely hide it.</summary>
     private bool MayBeInPicture(long id, RectD area) =>
-        new WindowOrder([.. windows.All()
+        !windows.IsUnderOurs(id, area) && new WindowOrder([.. windows.All()
             .Where(w => w.Id == id || !WindowTracker.MayShowBelow(w.Id))
             .Select(w => new ListedWindow(w.Id, w.Bounds) { IsMinimised = w.Minimised })]).VisibleShare(id, area) > 0;
 

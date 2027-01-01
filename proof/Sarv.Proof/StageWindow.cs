@@ -279,6 +279,8 @@ internal sealed class StageWindows : IWindowTracker
     /// <summary>There is no island and no settings window here.</summary>
     public IReadOnlyList<RectD> Ours() => [];
 
+    public bool IsUnderOurs(long windowId, RectD area) => false;
+
     public void Dispose()
     {
         _stop.Cancel();

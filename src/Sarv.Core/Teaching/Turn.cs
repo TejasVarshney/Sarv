@@ -1,4 +1,5 @@
 using Sarv.Core.Listening;
+using Sarv.Core.Seeing;
 
 namespace Sarv.Core.Teaching;
 
@@ -40,6 +41,23 @@ internal sealed class Turn
     /// <summary>The answer's id, once the stage knows it.</summary>
     public Guid? Answer { get; set; }
 
+    /// <summary>What the student saw when they asked.</summary>
+    public ScreenPicture? Picture { get; set; }
+
+    /// <summary>Who wanted the board for it. Null for an answer on the screen.</summary>
+    public BoardWish? Wish { get; set; }
+
+    /// <summary>The board coming up, when this turn needs it.</summary>
+    public Task? Opening { get; set; }
+
+    /// <summary>Whether it goes on on an open board, and has to end when the student closes that.</summary>
+    public bool IsOnBoard { get; set; }
+
+    /// <summary>Whether any block of it is on the board.</summary>
+    public bool HasWritten { get; set; }
+
+    public bool OffersBoard { get; set; }
+
     /// <summary>The newest sentence.</summary>
     public Caption? Caption { get; private set; }
 
@@ -58,28 +76,40 @@ internal sealed class Turn
     public void StopThinking() => _tooSlow.Cancel();
 
     /// <summary>Call when a sentence begins, and again when it goes on without sound.</summary>
-    public void Hear(Caption caption)
+    /// <returns>Whether it is another sentence than before.</returns>
+    public bool Hear(Caption caption)
     {
-        if (Caption?.Text != caption.Text || Caption.IsSpoken == caption.IsSpoken)
+        var isNew = Caption?.Text != caption.Text || Caption.IsSpoken == caption.IsSpoken;
+        if (isNew)
         {
             Heard = [.. Heard, caption.Text];
         }
 
         Caption = caption;
+        return isNew;
     }
 
     /// <summary>Starts something the student would notice, unless the turn is over.</summary>
     /// <exception cref="OperationCanceledException">It is over.</exception>
     public void Do(Action start)
     {
+        if (!TryDo(start))
+        {
+            throw new OperationCanceledException("This answer is over.");
+        }
+    }
+
+    /// <summary>The same for where it does not matter whether it is over.</summary>
+    public bool TryDo(Action start)
+    {
         lock (_gate)
         {
-            if (_isFinished)
+            if (!_isFinished)
             {
-                throw new OperationCanceledException("This answer is over.");
+                start();
             }
 
-            start();
+            return !_isFinished;
         }
     }
 

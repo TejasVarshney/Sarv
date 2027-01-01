@@ -341,39 +341,6 @@ public sealed partial class BoardStage
         }
     }
 
-    /// <summary>The graphics card, the hand for both scripts and the first formula take their time once.</summary>
-    private void WarmUp(MonitorInfo monitor)
-    {
-        BoardLook look;
-        IBoardSurface surface;
-        lock (_gate)
-        {
-            if (_showing != Showing.Closed || _surface is null || _stopping)
-            {
-                return;
-            }
-
-            (look, surface) = (new(monitor, _chalk, SizeOf(monitor)), _surface);
-        }
-
-        ScriptCommand[] contents =
-        [
-            new BoardText(BoardTextKind.Heading, "Sarv"), new BoardText(BoardTextKind.Note, "सर्व"), new Formula(@"\frac{a}{b}", null),
-        ];
-        BoardBlock[] blocks = [.. contents.Select((c, i) => new BoardBlock($"ready{i}", default, Writer.Teacher, c))];
-        foreach (var block in blocks)
-        {
-            surface.Make(block, look);
-        }
-
-        foreach (var since in new TimeSpan?[] { TimeSpan.FromMilliseconds(300), null })
-        {
-            surface.Render(new(look, new(0, 0, 1), 0, 1, false, [.. blocks.Select(b => new ShownBlock(b, default, since, false))], []));
-        }
-
-        _last = null;
-    }
-
     /// <summary>Where a block is, and where it came from.</summary>
     private readonly record struct Spot(Pt From, Pt To, Glide Glide)
     {

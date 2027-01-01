@@ -57,6 +57,17 @@ public sealed class AppLogTests : IDisposable
     }
 
     [Fact]
+    public void It_says_who_opened_the_board_and_how_long_that_took()
+    {
+        var log = new AppLog(PathOf, TimeProvider.System);
+        log.BoardOpened(BoardWish.ByAi, TimeSpan.FromMilliseconds(240));
+        log.Note(LogNote.BoardClosed);
+        var text = File.ReadAllText(PathOf);
+        Assert.Contains("Board opened ByAi, after 0.24 s", text, StringComparison.Ordinal);
+        Assert.Contains("BoardClosed", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void It_says_how_long_and_loud_a_recording_was()
     {
         new AppLog(PathOf, TimeProvider.System).Recorded(TimeSpan.FromSeconds(4.52), 0.25f);
@@ -127,7 +138,7 @@ public sealed class AppLogTests : IDisposable
         tutor.Answers.Enqueue(answer);
         await using var teacher = new Teacher(new(
             new FakeTalkKey(), new FakeMicrophone(time), new FakeRecognizer(time), new FakeScreenReader(), new FakeElementFinder(),
-            speaker, stage, tutor, new FakeSettings(), time));
+            speaker, stage, new FakeBoardStage(time), tutor, new FakeSettings(), time));
         var end = new TaskCompletionSource();
         teacher.Changed += log.Follow;
         teacher.Changed += v => _ = v.State is TeacherState.Idle or TeacherState.Problem && end.TrySetResult();

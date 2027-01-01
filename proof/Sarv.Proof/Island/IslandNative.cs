@@ -123,6 +123,8 @@ internal static class IslandNative
         return (GetWindowLongPtr(window, moreStyle) & toolWindow) == 0;
     }
 
+    public static bool StaysOnTop(nint window) => (GetWindowLongPtr(window, -20) & 8) != 0;
+
     /// <summary>Getting ready, the blackboard's window counts as visible, but is as clear as air.</summary>
     public static bool IsSeeThrough(nint window)
     {

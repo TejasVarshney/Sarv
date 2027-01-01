@@ -23,8 +23,10 @@ internal static class IslandCommands
             _ => WholeProof.WithoutAi()),
         new("whole --live", "<connection> <model> [questions|scroll]", "Fifteen recorded questions about our test page to an AI, timed (uses the plan, about 5 min, speaks aloud)", true,
             typed => WholeProof.Live(typed[0], typed[1], typed.ElementAtOrDefault(2))),
-        new("whole --app", "<connection> <model>", "One question about our test page to the program that students get (uses the plan, about 40 s, speaks aloud)", true,
-            Now(typed => AppProof.Run(typed[0], typed[1]))),
+        new("whole --board", "[--apart]", "A spoken question to the blackboard and back with prepared answers, timed (covers the screen for 40 s, or with --apart nothing; speaks aloud)", true,
+            typed => BoardWhole.Run(typed.Contains("--apart"))),
+        new("whole --app", "<connection> <model> [--board]", "One question about our test page to the program that students get (uses the plan, about 40 s, speaks aloud)", true,
+            typed => typed.Contains("--board") ? BoardWhole.Live(typed[0], typed[1]) : Task.FromResult(AppProof.Run(typed[0], typed[1]))),
         new("whole --idle", "", "What the app costs while nothing goes on (about 2 min)", true, _ => WholeProof.Idle()),
 
         // Started by commands that hold the turn already.

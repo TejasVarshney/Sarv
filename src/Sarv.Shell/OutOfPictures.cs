@@ -9,14 +9,16 @@ using Windows.Win32.UI.WindowsAndMessaging;
 namespace Sarv.Shell;
 
 /// <summary>
-/// Keeps every window of the app out of pictures of the screen, for as long as it exists. The picture for the AI is
-/// searched for password fields, but not in our own windows, so an API key that is being typed would be sent. Drawings are
-/// not touched: they belong to another thread, and students may record them.
+/// Keeps every window of the app but the blackboard out of pictures of the screen, for as long as it exists. The picture
+/// for the AI is searched for password fields, but not in our own windows, so an API key that is being typed would be sent.
+/// Drawings are not touched: they belong to another thread, and students may record them.
 /// </summary>
 internal static class OutOfPictures
 {
     /// <summary>Windows calls it for as long as the app runs, so it must not be collected.</summary>
     private static readonly WINEVENTPROC OnWindow = Came;
+
+    private static readonly HashSet<nint> LetIns = [];
 
     /// <summary>Only for the test modes that take pictures of the windows.</summary>
     public static bool IsOff { get; set; }
@@ -41,10 +43,34 @@ internal static class OutOfPictures
         }
     }
 
+    /// <summary>
+    /// For the blackboard: the AI sees in the picture what the student asks about. Call it on the thread of the windows, and
+    /// before the window can be seen. What opens as a window of its own over it is still left out.
+    /// </summary>
+    public static void LetIn(nint window)
+    {
+        LetIns.Add(window);
+        if (!PInvoke.SetWindowDisplayAffinity((HWND)window, WINDOW_DISPLAY_AFFINITY.WDA_NONE))
+        {
+            Trace.TraceWarning("The blackboard is not in pictures of the screen.");
+        }
+    }
+
     private static void Came(HWINEVENTHOOK hook, uint what, HWND window, int part, int child, uint thread, uint time)
     {
-        if (what == PInvoke.EVENT_OBJECT_DESTROY || part != (int)OBJECT_IDENTIFIER.OBJID_WINDOW || child != 0
-            || PInvoke.GetAncestor(window, GET_ANCESTOR_FLAGS.GA_ROOT) != window)
+        if (part != (int)OBJECT_IDENTIFIER.OBJID_WINDOW || child != 0)
+        {
+            return;
+        }
+
+        if (what == PInvoke.EVENT_OBJECT_DESTROY)
+        {
+            // Windows gives the handle to another window later.
+            LetIns.Remove(window);
+            return;
+        }
+
+        if (LetIns.Contains(window) || PInvoke.GetAncestor(window, GET_ANCESTOR_FLAGS.GA_ROOT) != window)
         {
             return;
         }

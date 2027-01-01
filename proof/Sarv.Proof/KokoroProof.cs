@@ -70,7 +70,7 @@ internal static class KokoroProof
     }
 
     /// <summary>From 24,000 samples a second to 16,000: two for three.</summary>
-    private static float[] ForRecognizer(byte[] made)
+    internal static float[] ForRecognizer(byte[] made)
     {
         var from = MemoryMarshal.Cast<byte, short>(made);
         var to = new float[from.Length * 2 / 3];

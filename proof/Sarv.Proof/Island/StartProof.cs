@@ -44,6 +44,7 @@ internal static class StartProof
             var isReady = WaitFor(app, "ready", "True");
             var started = DateTime.Now - app.Process.StartTime;
             report.Check("start", isReady && started < TimeSpan.FromSeconds(1.5), $"the island is on the screen and the key works {started.TotalSeconds:F2} s after the program began");
+            report.Check("on-top", IslandNative.StaysOnTop(nint.Parse(windows[0])), "the island stays above all ordinary windows");
             var before = app.Ask("shown");
             app.Ask("start-with-windows");
             report.Check("start-up-setting", app.Ask("settings") == "Adult True" && startUp == StartUpList(), "a check that switches it on does not touch Windows' start-up list");

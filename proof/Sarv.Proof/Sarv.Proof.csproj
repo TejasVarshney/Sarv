@@ -15,6 +15,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Sarv.AI\Sarv.AI.csproj" />
     <ProjectReference Include="..\..\src\Sarv.Core\Sarv.Core.csproj" />
+    <ProjectReference Include="..\..\src\Sarv.Fakes\Sarv.Fakes.csproj" />
     <ProjectReference Include="..\..\src\Sarv.Windows\Sarv.Windows.csproj" />
     <ProjectReference Include="..\..\src\Sarv.Ink\Sarv.Ink.csproj" />
     <ProjectReference Include="..\..\src\Sarv.Overlay\Sarv.Overlay.csproj" />

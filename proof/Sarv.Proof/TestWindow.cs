@@ -100,6 +100,9 @@ internal static class TestWindow
     {
         const uint noSizeNoMoveNoActivate = 0x1 | 0x2 | 0x10;
         const nint topmost = -1, notTopmost = -2;
+
+        // Newer versions of Windows 11 do nothing at the first wish to be on top.
+        SetWindowPos(window, notTopmost, 0, 0, 0, 0, noSizeNoMoveNoActivate);
         SetWindowPos(window, topmost, 0, 0, 0, 0, noSizeNoMoveNoActivate);
         SetWindowPos(window, notTopmost, 0, 0, 0, 0, noSizeNoMoveNoActivate);
     }

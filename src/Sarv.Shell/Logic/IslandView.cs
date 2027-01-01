@@ -46,6 +46,12 @@ public enum IslandAction
     More,
     ShowInFolder,
 
+    /// <summary>Opens the blackboard without a question.</summary>
+    Board,
+
+    /// <summary>The last question again, on the blackboard.</summary>
+    GoDeeper,
+
     /// <summary>Closes a problem that would stay otherwise.</summary>
     Dismiss,
 }

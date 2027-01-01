@@ -43,12 +43,14 @@ internal sealed class SarvApp
         _teacher = parts.MakeTeacher(_gate);
         _teacher.Changed += log.Follow;
         _teacher.Recorded += log.Recorded;
+        _teacher.BoardOpened += log.BoardOpened;
+        _teacher.BoardClosed += () => log.Note(LogNote.BoardClosed);
         parts.Key.Shortcut = parts.Settings.Current.Shortcut;
         parts.Key.Paused = true;
         _startsWithWindows = parts.Settings.Current.StartWithWindows;
 
         var monitor = desktop.MonitorAtPointer() ?? Monitors.All().First(m => m.IsPrimary);
-        Island = new(new(monitor), new(_teacher, parts.Stage, parts.Settings, desktop, Do), TimeProvider.System);
+        Island = new(new(monitor), new(_teacher, parts.Stage, parts.Board, parts.Settings, desktop, Do), TimeProvider.System);
         Island.TypingBegan += GetTheAiReady;
 
         _icon = new(PenColours.Read(parts.Settings.Current.PenColour));
@@ -72,6 +74,7 @@ internal sealed class SarvApp
             _isDrawn = true;
             FollowPause();
             log.Note(LogNote.Ready);
+            GetTheBoardReady();
         });
     }
 
@@ -148,7 +151,7 @@ internal sealed class SarvApp
             _icon.Dispose();
             _firstStart?.Window.Close();
             _settingsWindow?.Window.Close();
-            _teacher.Clear();
+            _teacher.LetGo();
         }
         catch (Exception e)
         {
@@ -203,7 +206,7 @@ internal sealed class SarvApp
     {
         try
         {
-            await _gate.PrepareAsync(false, default);
+            await _gate.PrepareAsync(_parts.Board.IsOpen, default);
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -211,6 +214,24 @@ internal sealed class SarvApp
             Trace.TraceWarning($"Getting ready failed: {e}");
         }
     });
+
+    /// <summary>Not at the start, and not during an answer: the whole app waits a moment for the window.</summary>
+    private async void GetTheBoardReady()
+    {
+        try
+        {
+            await QuietMoment.ComesAsync(() => _teacher.View.State is not (TeacherState.Idle or TeacherState.Problem), TimeProvider.System);
+            if (!_isQuitting)
+            {
+                await _parts.GetBoardReady();
+                _log.Note(LogNote.BoardIsReady);
+            }
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            _log.Fault(e);
+        }
+    }
 
     public void Save()
     {
@@ -241,7 +262,7 @@ internal sealed class SarvApp
 
     private async Task LetGoAsync()
     {
-        _teacher.Clear();
+        _teacher.LetGo();
         await Finish(() => _saving, SavingLimit);
         await Finish(() => _parts.Speech.StopAsync(), ForgettingLimit);
 

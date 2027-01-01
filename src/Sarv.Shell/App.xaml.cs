@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.ApplicationModel.Resources;
+using Sarv.Board;
 using Sarv.Core.Settings;
 using Sarv.Shell.Island;
 using Sarv.Shell.Logic;
@@ -74,7 +75,11 @@ public partial class App : Application
 
         try
         {
-            app = new(Parts.Real(folders, settings), folders, log, new RealDesktop());
+            var board = new BoardStage(thread, settings, TimeProvider.System)
+            {
+                Words = new(Texts.Get(Text.BoardTitle), Texts.Get(Text.BoardClose), Texts.Get(Text.BoardScreen)), WindowMade = OutOfPictures.LetIn,
+            };
+            app = new(Parts.Real(folders, settings, board) with { GetBoardReady = board.GetReadyAsync }, folders, log, new RealDesktop());
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {

@@ -28,9 +28,9 @@ public sealed partial class BoardStage : IBoardStage
     private readonly Thread _thread;
     private readonly ConcurrentQueue<Action> _jobs = [];
 
-    // Only the thread of the windows uses these, except that Current is read from any.
+    // Only the thread of the windows changes these. Any may read which board and which window there are.
     private volatile Blackboard _board;
-    private IBoardWindow? _window;
+    private volatile IBoardWindow? _window;
     private bool _isInSteps;
 
     private readonly object _gate = new();
@@ -102,6 +102,9 @@ public sealed partial class BoardStage : IBoardStage
 
     public required BoardWords Words { get; init; }
 
+    /// <summary>Gets the handle of the window before anybody can see it. Comes on the thread of the windows.</summary>
+    public Action<nint>? WindowMade { get; init; }
+
     /// <summary>Whether the window asks for the front and the keyboard. Only checks leave that out, while the owner works.</summary>
     public bool AsksForFront { get; init; } = true;
 
@@ -141,6 +144,8 @@ public sealed partial class BoardStage : IBoardStage
         }
     }
 
+    public bool OwnsEscape => IsOpen && _window is { OwnsEscape: true };
+
     public bool CanKeepScreen
     {
         get
@@ -160,8 +165,9 @@ public sealed partial class BoardStage : IBoardStage
     private TimeSpan Now => _time.GetElapsedTime(0);
 
     /// <summary>
-    /// Does what is slow the first time, so that the board opens at once later. Nothing can be seen of it. It never fails:
-    /// what is wrong is said when somebody wants the board.
+    /// Makes the window, and reads the font for formulas. Nothing can be seen of it. The graphics card is left alone: that
+    /// would hold 70 MB on days without a board, and save less than 0.1 s once. It never fails: what is wrong is said when
+    /// somebody wants the board.
     /// </summary>
     [SuppressMessage("Design", "CA1031", Justification = "Opening tries the same again, and tells.")]
     public async Task GetReadyAsync()
@@ -170,21 +176,7 @@ public sealed partial class BoardStage : IBoardStage
         {
             var monitor = Monitors.All().First(m => m.IsPrimary);
             await OnUiAsync(() => Window().GetReadyAsync(monitor));
-            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            _jobs.Enqueue(() =>
-            {
-                try
-                {
-                    WarmUp(monitor);
-                    done.SetResult();
-                }
-                catch (Exception e)
-                {
-                    done.SetException(e);
-                }
-            });
-            Wake();
-            await done.Task;
+            await Task.Run(BlockMaker.GetReady);
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -263,6 +255,7 @@ public sealed partial class BoardStage : IBoardStage
         }
 
         var writing = new Writing();
+        var isInSight = true;
         lock (_gate)
         {
             if (_stopping)
@@ -273,11 +266,18 @@ public sealed partial class BoardStage : IBoardStage
             if (_answer != answer)
             {
                 _answer = answer;
+                isInSight = _showing != Showing.Open;
                 FinishWriting();
                 View.FollowAgain();
             }
 
             _writing.Add(writing);
+        }
+
+        if (!isInSight)
+        {
+            // By now the student may have gone to another window and asked from there.
+            OnUi(() => _window!.Raise());
         }
 
         var cancelling = ct.Register(() =>
@@ -550,6 +550,7 @@ public sealed partial class BoardStage : IBoardStage
 
         ObjectDisposedException.ThrowIf(_stopping, this);
         var window = _makeWindow(Words);
+        WindowMade?.Invoke(window.Handle);
         window.MonitorChanged += () => OnUi(OnMonitorChanged);
         window.CloseAsked += Close;
         window.Surface.Lost += LoseGraphics;
@@ -578,7 +579,8 @@ public sealed partial class BoardStage : IBoardStage
             var window = Window();
             if (_board.State is { Blocks.Count: 0, Strokes.Count: 0, Talk.Count: 0 } empty && empty.Page != SizeOf(monitor))
             {
-                Show(Fresh(SizeOf(monitor)));
+                // Still the same board: an AI may be told of it already.
+                Show(new Blackboard(empty with { Page = SizeOf(monitor) }));
             }
 
             await window.ShowAsync(monitor);

@@ -2,6 +2,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Input;
+using Sarv.Core.Boards;
 using Sarv.Core.Geometry;
 using Sarv.Core.Scenes;
 using Sarv.Core.Settings;
@@ -12,7 +13,8 @@ using Windows.UI.ViewManagement;
 namespace Sarv.Shell.Island;
 
 /// <param name="Do">What the student asked for that is not about the teacher or the drawings: saving, settings, help.</param>
-internal sealed record IslandParts(Teacher Teacher, IDrawingStage Stage, ISettingsStore Settings, IDesktop Desktop, Action<IslandAction> Do);
+internal sealed record IslandParts(
+    Teacher Teacher, IDrawingStage Stage, IBoardStage Board, ISettingsStore Settings, IDesktop Desktop, Action<IslandAction> Do);
 
 /// <summary>Joins the island's window with the teacher and the drawings. Belongs to the app's own thread.</summary>
 internal sealed class IslandPresenter : IDisposable
@@ -72,6 +74,7 @@ internal sealed class IslandPresenter : IDisposable
         parts.Teacher.Level += _meter.Hear;
         parts.Teacher.TextBoxWanted += OnTextBoxWanted;
         parts.Stage.Changed += OnStage;
+        parts.Board.Changed += OnBoard;
         parts.Settings.Changed += OnSettings;
 
         window.PointerCame += _control.PointerCame;
@@ -163,6 +166,7 @@ internal sealed class IslandPresenter : IDisposable
         _parts.Teacher.Level -= _meter.Hear;
         _parts.Teacher.TextBoxWanted -= OnTextBoxWanted;
         _parts.Stage.Changed -= OnStage;
+        _parts.Board.Changed -= OnBoard;
         _parts.Settings.Changed -= OnSettings;
         _window.Close();
     }
@@ -172,6 +176,12 @@ internal sealed class IslandPresenter : IDisposable
     private void OnTeacher(TeacherView view) => OnThread(Refresh);
 
     private void OnStage() => OnThread(Refresh);
+
+    private void OnBoard() => OnThread(() =>
+    {
+        LookForFullScreen();
+        Refresh();
+    });
 
     private void OnSettings(SarvSettings settings) => OnThread(() =>
     {
@@ -199,13 +209,16 @@ internal sealed class IslandPresenter : IDisposable
             MoveTo(_parts.Desktop.MonitorAtPointer());
         }
 
-        var isFullScreen = _parts.Desktop.FrontWindow() is { } front && FullScreen.Is(front.Bounds, front.HasTitle, _window.Monitor.Bounds);
-        if (isFullScreen != _isFullScreen)
+        var before = _isFullScreen;
+        LookForFullScreen();
+        if (_isFullScreen != before)
         {
-            _isFullScreen = isFullScreen;
             Refresh();
         }
     }
+
+    private void LookForFullScreen() => _isFullScreen = _parts.Desktop.FrontWindow() is { } front
+        && FullScreen.Is(front.Bounds, front.HasTitle, _window.Monitor.Bounds, _parts.Board.Monitor?.Bounds);
 
     private void MoveTo(MonitorInfo? monitor)
     {
@@ -228,7 +241,10 @@ internal sealed class IslandPresenter : IDisposable
             _notice = null;
         }
 
-        IslandView View() => IslandLogic.Show(teacher, _parts.Stage.HasDrawings, _parts.Stage.Hidden, _control.IsOpen, _isFullScreen, settings, _control.IsTyping, _notice);
+        var onBoard = _parts.Board.IsOpen;
+        var hasDrawings = onBoard ? _parts.Board.Sight.Blocks.Count > 0 : _parts.Stage.HasDrawings;
+        IslandView View() => IslandLogic.Show(
+            teacher, hasDrawings, _parts.Stage.Hidden, _control.IsOpen, _isFullScreen, settings, _control.IsTyping, _notice, onBoard);
 
         // This may close the island, and then comes back here before it returns.
         _control.Follow(teacher, View());
@@ -311,6 +327,13 @@ internal sealed class IslandPresenter : IDisposable
                 break;
             case IslandAction.Continue:
                 _parts.Teacher.Continue();
+                break;
+            case IslandAction.Board:
+                _control.Close();
+                _parts.Teacher.OpenBoard();
+                break;
+            case IslandAction.GoDeeper:
+                _parts.Teacher.GoDeeper();
                 break;
             default:
                 Say(null);

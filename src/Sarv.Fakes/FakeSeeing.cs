@@ -72,6 +72,8 @@ public sealed class FakeWindowTracker : IWindowTracker
 
     public IReadOnlyList<RectD> Ours() => _ours;
 
+    public bool IsUnderOurs(long windowId, RectD area) => false;
+
     public IReadOnlyList<WindowPlace> All()
     {
         lock (_gate)

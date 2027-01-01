@@ -355,6 +355,13 @@ internal sealed partial class IslandWindow : Window
     private void Place()
     {
         var window = _place.Window;
+        if (((WINDOW_EX_STYLE)(uint)PInvoke.GetWindowLongPtr(_window, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE) & WINDOW_EX_STYLE.WS_EX_TOPMOST) == 0)
+        {
+            // Newer versions of Windows 11 say yes to the first wish to stay on top, and do nothing. After this they listen.
+            PInvoke.SetWindowPos(_window, HWND.HWND_NOTOPMOST, 0, 0, 0, 0,
+                SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE | SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE);
+        }
+
         PInvoke.SetWindowPos(_window, HWND.HWND_TOPMOST, (int)window.X, (int)window.Y, (int)window.Width, (int)window.Height,
             SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE | SET_WINDOW_POS_FLAGS.SWP_FRAMECHANGED);
         _cut = null;

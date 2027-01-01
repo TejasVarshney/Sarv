@@ -13,6 +13,8 @@ namespace Sarv.Core.Tests.Teaching;
 internal sealed class Lesson : IAsyncDisposable
 {
     public static readonly Circle Nucleus = new(new(100, 100), 20, 10, "Nucleus", null);
+    public static readonly BoardText Cells = new(BoardTextKind.Heading, "Cells");
+    public static readonly BoardText Small = new(BoardTextKind.Note, "Cells are small");
     public static readonly Box Wall = new(new(300, 100, 50, 50), false, "Wall", null);
 
     private readonly List<TeacherView> _views = [];
@@ -21,8 +23,8 @@ internal sealed class Lesson : IAsyncDisposable
     {
         Settings = new(settings);
         (Microphone, Recognizer, Screen) = (new(Time, Log), new(Time, Log), new(Log));
-        (Speaker, Stage, Tutor) = (new(Time, Log), new(Time, Log), new(Time, Log));
-        Teacher = new(new(Key, Microphone, Recognizer, Screen, Elements, Speaker, Stage, Tutor, Settings, Time));
+        (Speaker, Stage, Board, Tutor) = (new(Time, Log), new(Time, Log), new(Time, Log), new(Time, Log));
+        Teacher = new(new(Key, Microphone, Recognizer, Screen, Elements, Speaker, Stage, Board, Tutor, Settings, Time));
         Teacher.Changed += v =>
         {
             lock (_views)
@@ -51,6 +53,8 @@ internal sealed class Lesson : IAsyncDisposable
     public FakeSpeaker Speaker { get; }
 
     public FakeDrawingStage Stage { get; }
+
+    public FakeBoardStage Board { get; }
 
     public FakeTutor Tutor { get; }
 
@@ -94,6 +98,15 @@ internal sealed class Lesson : IAsyncDisposable
         var before = Log.Count("draw");
         Teacher.Ask("What?");
         await UntilAsync(() => Log.Count("draw") > before);
+    }
+
+    /// <summary>A board that a question opened, with one more block on it, and nothing going on.</summary>
+    public async Task OpenBoardAsync()
+    {
+        Tutor.Answers.Enqueue(new([Cells]));
+        var before = Board.Sight.Blocks.Count;
+        Teacher.Ask("Explain cells in depth");
+        await RunAsync(() => Board.IsOpen && Board.Sight.Blocks.Count > before && Teacher.View.State == TeacherState.Idle);
     }
 
     public Task RunUntilIdleAsync() => RunAsync(() => Teacher.View.State == TeacherState.Idle && Log.Count("ask") > 0 && Stage.OpenAnswers == 0);

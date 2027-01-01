@@ -33,6 +33,11 @@ internal static class Samples
             ["drawings-hidden"] = Show(new(TeacherState.Idle), hasDrawings: true, hidden: true),
             ["open"] = Show(new(TeacherState.Idle), open: true),
             ["open-drawings"] = Show(new(TeacherState.Idle), hasDrawings: true, open: true),
+            ["offer"] = Show(new(TeacherState.Idle, OffersBoard: true)),
+            ["offer-drawings"] = Show(new(TeacherState.Idle, OffersBoard: true), hasDrawings: true),
+            ["offer-open-drawings"] = Show(new(TeacherState.Idle, OffersBoard: true), hasDrawings: true, open: true),
+            ["board"] = Show(new(TeacherState.Idle), hasDrawings: true, onBoard: true),
+            ["board-open"] = Show(new(TeacherState.Idle), hasDrawings: true, open: true, onBoard: true),
             ["saved"] = Say(new(Texts.Get(Text.Saved), CanShowFile: true)),
             ["save-failed"] = Say(new(Texts.Get(Text.SaveDiskFull), CanShowFile: false)),
             ["listening"] = Show(new(TeacherState.Listening)),
@@ -68,6 +73,7 @@ internal static class Samples
         TeacherState.Problem, Problem: problem, Detail: detail, CanRetry: true, CanContinue: problem == TeacherProblem.CutShort));
 
     private static IslandView Show(
-        TeacherView teacher, bool hasDrawings = false, bool hidden = false, bool open = false, bool fullScreen = false, SarvSettings? settings = null) =>
-        IslandLogic.Show(teacher, hasDrawings, hidden, open, fullScreen, settings ?? new());
+        TeacherView teacher, bool hasDrawings = false, bool hidden = false, bool open = false, bool fullScreen = false, SarvSettings? settings = null,
+        bool onBoard = false) =>
+        IslandLogic.Show(teacher, hasDrawings, hidden, open, fullScreen, settings ?? new(), onBoard: onBoard);
 }

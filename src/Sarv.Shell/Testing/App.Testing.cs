@@ -20,6 +20,9 @@ public partial class App
             case ["--test-board", ..]:
                 _running.Add(new TestBoard(words.Contains("--apart")));
                 break;
+            case ["--test-whole", var folder, var png, .. var model]:
+                _running.Add(new TestWhole(folder, png == "-" ? null : png, model.FirstOrDefault()));
+                break;
             case ["--test-windows", ..]:
                 _running.Add(new TestWindows());
                 break;

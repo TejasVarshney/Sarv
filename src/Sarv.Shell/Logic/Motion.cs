@@ -40,6 +40,7 @@ internal static class FullScreen
 {
     /// <summary>Whether a window has the whole monitor to itself, like a game or a video.</summary>
     /// <param name="hasTitle">A maximised window has one, and can reach past the edges of the monitor.</param>
-    public static bool Is(RectD window, bool hasTitle, RectD monitor) =>
-        !hasTitle && window.X <= monitor.X && window.Y <= monitor.Y && window.Right >= monitor.Right && window.Bottom >= monitor.Bottom;
+    /// <param name="board">Where the blackboard is, if it is open. It lies over the window that is in front, or has the front itself.</param>
+    public static bool Is(RectD window, bool hasTitle, RectD monitor, RectD? board) =>
+        board != monitor && !hasTitle && window.X <= monitor.X && window.Y <= monitor.Y && window.Right >= monitor.Right && window.Bottom >= monitor.Bottom;
 }

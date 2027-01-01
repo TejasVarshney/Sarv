@@ -94,8 +94,17 @@ public class IslandShapeTests
     {
         var place = new IslandPlace(new(0, 0, 800, 600), 2);
         Assert.InRange(place.Window.Width, 1, 800);
-        Assert.Equal(352, place.Widest);
         Assert.Equal(560, new IslandPlace(Monitor.Bounds, 1.25).Widest);
+    }
+
+    /// <summary>It lies over the blackboard too, whose button is in the corner: 44 wide, and 14 from the edge.</summary>
+    [Fact]
+    public void The_widest_pill_leaves_the_boards_close_button_free()
+    {
+        var place = new IslandPlace(new(0, 0, 800, 600), 2);
+        var pill = place.InWindow(new(place.Widest, 40, IslandPlace.FromTop));
+        Assert.InRange(place.Window.X + pill.Right, 0, 800 - ((14 + 44) * 2));
+        Assert.True(place.Widest > 200);
     }
 
     [Theory]

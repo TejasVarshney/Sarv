@@ -878,7 +878,7 @@ public sealed class TutorTests : IAsyncDisposable
         var time = TimeProvider.System;
         return new(new(
             new FakeTalkKey(), new FakeMicrophone(time), new FakeRecognizer(time), _screen, new FakeElementFinder(),
-            new FakeSpeaker(time) { Length = TimeSpan.FromMilliseconds(5) }, _stage, _tutor, _settings, time));
+            new FakeSpeaker(time) { Length = TimeSpan.FromMilliseconds(5) }, _stage, new FakeBoardStage(time), _tutor, _settings, time));
     }
 
     private static async Task Until(Teacher teacher, Action start, TeacherState end)

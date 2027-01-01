@@ -24,6 +24,7 @@ internal enum Text
     CutShort,
     NothingUsable,
     TooSlow,
+    BoardUnavailable,
     Unknown,
 
     Clear,
@@ -39,6 +40,8 @@ internal enum Text
     SwitchAi,
     AllowMicrophone,
     SetUpSpeech,
+    Board,
+    GoDeeper,
     More,
     Dismiss,
 

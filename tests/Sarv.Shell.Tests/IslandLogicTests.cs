@@ -13,8 +13,9 @@ public class IslandLogicTests
     public IslandLogicTests() => ResourceFile.Use();
 
     private static IslandView Show(
-        TeacherView teacher, bool hasDrawings = false, bool hidden = false, bool open = false, bool fullScreen = false, SarvSettings? settings = null) =>
-        IslandLogic.Show(teacher, hasDrawings, hidden, open, fullScreen, settings ?? new());
+        TeacherView teacher, bool hasDrawings = false, bool hidden = false, bool open = false, bool fullScreen = false, SarvSettings? settings = null,
+        bool onBoard = false) =>
+        IslandLogic.Show(teacher, hasDrawings, hidden, open, fullScreen, settings ?? new(), onBoard: onBoard);
 
     private static IslandAction[] Buttons(IslandView view) => [.. view.Buttons.Select(b => b.Action)];
 
@@ -42,6 +43,43 @@ public class IslandLogicTests
         Assert.Equal(
             [IslandAction.Clear, IslandAction.Undo, IslandAction.Show, IslandAction.Save],
             Buttons(Show(Idle, hasDrawings: true, hidden: true)));
+
+    [Fact]
+    public void Open_it_leads_to_the_board()
+    {
+        Assert.Equal([IslandAction.Board, IslandAction.Settings], Buttons(Show(Idle, open: true)));
+        Assert.Equal("Board", Show(Idle, open: true).Buttons[0].Label);
+    }
+
+    /// <summary>Hide and Save are for the drawings on the screen, which nobody sees now.</summary>
+    [Fact]
+    public void Over_the_board_its_buttons_are_for_the_board()
+    {
+        Assert.Equal(IslandKind.Dot, Show(Idle, onBoard: true).Kind);
+        Assert.Equal([IslandAction.Clear, IslandAction.Undo], Buttons(Show(Idle, hasDrawings: true, hidden: true, onBoard: true)));
+        Assert.Equal([IslandAction.Clear, IslandAction.Undo, IslandAction.Settings], Buttons(Show(Idle, hasDrawings: true, hidden: true, open: true, onBoard: true)));
+        Assert.Equal([IslandAction.Settings], Buttons(Show(Idle, open: true, onBoard: true)));
+    }
+
+    [Fact]
+    public void An_offer_of_the_board_can_be_taken_or_sent_away()
+    {
+        var offer = Idle with { OffersBoard = true };
+        var alone = Show(offer);
+        Assert.Equal([IslandAction.GoDeeper, IslandAction.Dismiss], Buttons(alone));
+        Assert.Equal("Go deeper", alone.Buttons[0].Label);
+        Assert.Equal(
+            [IslandAction.Clear, IslandAction.Undo, IslandAction.Hide, IslandAction.Save, IslandAction.GoDeeper], Buttons(Show(offer, hasDrawings: true)));
+        Assert.Equal([IslandAction.GoDeeper, IslandAction.Board, IslandAction.Settings], Buttons(Show(offer, open: true)));
+    }
+
+    [Fact]
+    public void A_board_that_did_not_open_can_be_tried_again()
+    {
+        var view = Show(Problem(TeacherProblem.BoardUnavailable));
+        Assert.Equal("The board didn't open", view.Text);
+        Assert.Equal([IslandAction.Retry, IslandAction.Dismiss], Buttons(view));
+    }
 
     [Fact]
     public void Saved_is_said_with_a_way_there_and_goes_by_itself()
@@ -115,13 +153,13 @@ public class IslandLogicTests
     {
         var view = Show(Idle, open: true);
         Assert.Equal((IslandKind.Open, true), (view.Kind, view.HasTextBox));
-        Assert.Equal([IslandAction.Settings], Buttons(view));
+        Assert.Equal([IslandAction.Board, IslandAction.Settings], Buttons(view));
     }
 
     [Fact]
     public void Open_keeps_the_drawings_buttons_within_reach() =>
         Assert.Equal(
-            [IslandAction.Clear, IslandAction.Undo, IslandAction.Hide, IslandAction.Save, IslandAction.Settings],
+            [IslandAction.Clear, IslandAction.Undo, IslandAction.Hide, IslandAction.Save, IslandAction.Board, IslandAction.Settings],
             Buttons(Show(Idle, hasDrawings: true, open: true)));
 
     [Theory]

@@ -54,6 +54,8 @@ public sealed class WindowTracker : IWindowTracker
     /// </summary>
     public IReadOnlyList<RectD> Ours() => Look().Ours;
 
+    public bool IsUnderOurs(long windowId, RectD area) => Look().IsUnderOurs(windowId, area);
+
     /// <summary>One look at all windows, for asking several things about the same moment.</summary>
     internal WindowOrder Look() => new(List());
 
@@ -165,6 +167,7 @@ public sealed class WindowTracker : IWindowTracker
                 {
                     IsOurs = isOurs,
                     IsLeftOutOfPictures = isOurs && IsLeftOutOfPictures(window),
+                    HidesBelow = isOurs && !MayShowBelow((nint)window),
                     IsClickThrough = IsClickThrough(window),
                     IsCloaked = IsCloaked(window),
                     IsMinimised = PInvoke.IsIconic(window),

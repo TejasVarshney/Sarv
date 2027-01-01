@@ -40,6 +40,20 @@ public class WindowOrderTests
         Assert.Equal([new RectD(20, 0, 50, 50)], order.Ours);
     }
 
+    /// <summary>The blackboard covers what is below it also in a picture, other than the rest of our windows.</summary>
+    [Fact]
+    public void Under_ours_is_only_what_one_of_our_windows_hides_in_full()
+    {
+        var board = Window(9, 0, 0, 1000, 1000) with { IsOurs = true, HidesBelow = true };
+        var page = Window(1, 0, 0, 1000, 1000);
+        Assert.True(Order(board, page).IsUnderOurs(1, Area));
+        Assert.False(Order(page, board).IsUnderOurs(1, Area));
+        Assert.False(Order(board with { HidesBelow = false }, page).IsUnderOurs(1, Area));
+        Assert.False(Order(board with { IsClickThrough = true }, page).IsUnderOurs(1, Area));
+        Assert.False(Order(board with { IsOurs = false }, page).IsUnderOurs(1, Area));
+        Assert.False(Order(board, page).IsUnderOurs(1, new(900, 100, 200, 100)));
+    }
+
     /// <summary>An underline has no height.</summary>
     [Fact]
     public void A_thin_area_counts_as_well()
