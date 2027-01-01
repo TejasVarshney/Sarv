@@ -29,6 +29,12 @@ internal static class BoardWhole
         var report = new Report();
         var monitor = Monitors.All().Single(m => m.IsPrimary);
         var voice = await Prepare();
+        while (!isApart && DateTime.Now.Second > 12)
+        {
+            // The screen is compared with itself 35 seconds later, and the clock in the taskbar must say the same then.
+            await Task.Delay(200);
+        }
+
         using var back = isApart ? null : new BackWindow.Remote();
         using var app = new App(isApart ? Png(monitor) : "-");
         Thread.Sleep(500);
