@@ -11,13 +11,14 @@ internal static partial class Wording
 {
     private const int MostDrawn = 30;
     private const int MostBlocks = 60;
-    private const int MostTalk = 40;
 
     /// <param name="size">The size of the picture, when it is not the one in the instructions.</param>
     /// <param name="summary">What was said earlier, for an AI that does not know it.</param>
     /// <param name="talk">What was said on the board earlier, for an AI that does not know it.</param>
+    /// <param name="isAnotherBoard">Whether its last question was on a board, but not on this one.</param>
     /// <param name="memory">Already told what the student heard last.</param>
-    public static string Of(TutorQuestion question, (int Width, int Height)? size, string? summary, IReadOnlyList<TalkLine> talk, Memory memory)
+    public static string Of(
+        TutorQuestion question, (int Width, int Height)? size, string? summary, IReadOnlyList<TalkLine> talk, bool isAnotherBoard, Memory memory)
     {
         var notes = new List<string>();
         if (size is { } s)
@@ -27,7 +28,7 @@ internal static partial class Wording
 
         if (talk.Count > 0)
         {
-            notes.Add("Said on this board before:\n" + string.Join('\n', talk.TakeLast(MostTalk).Select(t => $"{(t.IsStudent ? "Student" : "You")}: {Memory.Short(t.Text)}")));
+            notes.Add("Said on this board before:\n" + string.Join('\n', talk.Select(t => $"{(t.IsStudent ? "Student" : "You")}: {t.Text.ReplaceLineEndings(" ")}")));
         }
 
         if (!string.IsNullOrEmpty(summary))
@@ -37,6 +38,12 @@ internal static partial class Wording
 
         if (question.Board is { } board)
         {
+            if (isAnotherBoard)
+            {
+                // The blocks of every board are called b1, b2 and so on.
+                notes.Add("This is another board than before, and only the blocks listed here exist.");
+            }
+
             notes.Add(board.Blocks.Count > 0 ? "On the board now:\n" + string.Join('\n', board.Blocks.TakeLast(MostBlocks).Select(Line)) : "The board is empty.");
         }
         else if (question.AlreadyDrawn.Count > 0)

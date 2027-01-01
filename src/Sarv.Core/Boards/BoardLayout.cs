@@ -21,8 +21,8 @@ public static class BoardLayout
     /// <summary>The space between a block and the one below it.</summary>
     public const double Between = 24;
 
-    // A heading at the bottom, with what it is about on the next column, helps nobody.
-    private const double LeastBelowHeading = 160;
+    // A heading at the bottom, with what it is about on the next column, helps nobody. Most tables and steps fit into this.
+    private const double LeastBelowHeading = 240;
 
     public static int Columns(SizeD page) => Math.Max(1, (int)((page.Width - (2 * Margin) + Gap) / (Column + Gap)));
 
@@ -65,7 +65,7 @@ public static class BoardLayout
 
                 // At the top of a column there is no better place for one that is too high for any.
                 var room = startOfPage + page.Height - Margin - y;
-                if (y > top && (height > room || (block.Content is BoardText { Kind: BoardTextKind.Heading } && room < LeastBelowHeading)))
+                if (y > top && (height > room || (block.Content is BoardText { Kind: BoardTextKind.Heading } && room - height < LeastBelowHeading)))
                 {
                     column++;
                     y = 0;

@@ -5,7 +5,10 @@ using Sarv.Core.Seeing;
 namespace Sarv.Core.Boards;
 
 /// <summary>What the AI is told about the board.</summary>
-/// <param name="Talk">What was said on it, so that a reopened board can be talked about.</param>
+/// <param name="Talk">
+/// Every question asked on it and every sentence said, from its first day on, with nothing left out. An AI that does not
+/// know the board learns from this alone what was said there.
+/// </param>
 public sealed record BoardSight(
     Guid Id, string Title, IReadOnlyList<(string Id, Writer By, ScriptCommand Content)> Blocks, IReadOnlyList<TalkLine> Talk);
 
@@ -38,6 +41,7 @@ public interface IBoardStage : IDisposable
     /// </summary>
     Task WriteAsync(Guid answer, ScriptCommand command, CancellationToken ct);
 
+    /// <summary>Call it for every question on the board and every sentence of the answers, see <see cref="BoardSight.Talk"/>.</summary>
     void AddTalk(TalkLine line);
 
     void Undo();

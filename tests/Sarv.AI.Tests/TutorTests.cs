@@ -690,7 +690,7 @@ public sealed class TutorTests : IAsyncDisposable
 
     /// <summary>A board grows without end, and all of this is read again with every question.</summary>
     [Fact]
-    public async Task Of_a_long_board_the_newest_sixty_blocks_and_forty_sentences_are_told()
+    public async Task Of_a_long_board_the_newest_sixty_blocks_are_told_and_all_that_was_said()
     {
         var board = Board([.. Enumerable.Range(1, 70).Select(i => ($"b{i}", Writer.Teacher, (ScriptCommand)new BoardText(BoardTextKind.Note, $"note {i}.")))]);
         await Ask("Why?", board: board with { Talk = [.. Enumerable.Range(1, 50).Select(i => new TalkLine(false, $"Sentence {i}."))] });
@@ -698,8 +698,8 @@ public sealed class TutorTests : IAsyncDisposable
         Assert.DoesNotContain("note 10.", text);
         Assert.Contains("note 11.", text);
         Assert.Contains("note 70.", text);
-        Assert.DoesNotContain("Sentence 10.", text);
-        Assert.Contains("Sentence 11.", text);
+        Assert.Contains("You: Sentence 1.\n", text);
+        Assert.Contains("Sentence 50.", text);
     }
 
     [Fact]
@@ -726,6 +726,75 @@ public sealed class TutorTests : IAsyncDisposable
         // The same conversation goes on with a board from last week.
         await Ask("Here?", board: Board() with { Talk = [new(true, "What is rain?")] });
         Assert.Contains("What is rain?", _claude.Talks[1].Turns[2].Text);
+    }
+
+    /// <summary>The first question brings the old talk, but the conversation may not have kept it.</summary>
+    [Fact]
+    public async Task What_was_said_on_a_reopened_board_is_told_again_after_a_cut_off()
+    {
+        var board = Board() with { Talk = [new(true, "What is a root?"), new(false, "It drinks.")] };
+        await Ask("What is a leaf?", "{\"say\":\"A small kitchen.\"}");
+        _claude.Replies.Enqueue(new("{\"say\":\"It has hairs.\"}\n") { Failure = new(AiFailure.Unknown, "Cut off.") });
+        await Assert.ThrowsAsync<AiException>(() => Ask("How does it drink?", heard: ["A small kitchen."], board: board));
+
+        var now = board with { Talk = [.. board.Talk, new(true, "How does it drink?"), new(false, "It has hairs.")] };
+        await Ask("And then?", heard: ["It has hairs."], board: now);
+        var text = _claude.Talks[1].Turns[1].Text;
+        Assert.Contains("You: It drinks.\nStudent: How does it drink?\nYou: It has hairs.", text);
+        Assert.Equal(2, text.Split("Student: How does it drink?").Length);
+        Assert.Contains("A small kitchen.", text);
+        await Ask("More?", board: now);
+        Assert.Equal("The board is empty.\n\nThe student now asks: More?", _claude.Talks[1].Turns[2].Text);
+    }
+
+    public static TheoryData<string> Restarts => new("preference", "pictures", "does not remember", "unseen");
+
+    [Theory]
+    [MemberData(nameof(Restarts))]
+    public async Task What_was_said_on_a_reopened_board_is_told_again_after_a_restart(string why)
+    {
+        var board = Board() with { Talk = [new(true, "What is a root?"), new(false, "It drinks.")] };
+        for (var i = 0; i < (why == "pictures" ? 12 : 1); i++)
+        {
+            await Ask("How?", "{\"say\":\"By hairs.\"}", i == 0 ? [] : ["By hairs."], board);
+        }
+
+        var now = board with { Talk = [.. board.Talk, new(true, "How?"), new(false, "By hairs.")] };
+        switch (why)
+        {
+            case "preference":
+                _settings.Save(_settings.Current with { Preferences = ["short notes"] });
+                break;
+            case "does not remember":
+                _claude.Talks[0].Remembers = false;
+                break;
+            case "unseen":
+                // It is seen only after this question, so the next one brings all of it.
+                _claude.Talks[0].StartsAnewUnseen = true;
+                await Ask("Hm?", heard: ["By hairs."], board: now);
+                break;
+        }
+
+        await Ask("And then?", heard: why == "unseen" ? ["Hello."] : ["By hairs."], board: now);
+        var text = _claude.Talks[^1].Turns[^1].Text;
+        Assert.Contains("Student: What is a root?\nYou: It drinks.\nStudent: How?\nYou: By hairs.", text);
+        Assert.Equal(2, text.Split("By hairs.").Length);
+    }
+
+    [Fact]
+    public async Task Deep_is_told_when_it_is_another_board()
+    {
+        const string Another = "This is another board";
+        var (first, second) = (Board(("b1", Writer.Teacher, new BoardText(BoardTextKind.Note, "old"))), Board(("b1", Writer.Teacher, new BoardText(BoardTextKind.Note, "new"))));
+        await Ask("One?", board: first);
+        await Ask("Two?", board: first);
+        _claude.Replies.Enqueue(new("{\"say\":\"Hm.\"}\n") { Failure = new(AiFailure.Unknown, "Cut off.") });
+        await Assert.ThrowsAsync<AiException>(() => Ask("Three?", board: first));
+        await Ask("Four?", board: second);
+        await Ask("Five?", board: second);
+        await Ask("Six?", board: first);
+        Assert.Equal([false, false, false, true, false, true], Assert.Single(_claude.Talks).Turns.Select(t => t.Text.Contains(Another, StringComparison.Ordinal)));
+        Assert.Contains("only the blocks listed here exist.\n\nOn the board now:\nb1 {\"note\":\"new\"}", _claude.Talks[0].Turns[3].Text);
     }
 
     [Fact]

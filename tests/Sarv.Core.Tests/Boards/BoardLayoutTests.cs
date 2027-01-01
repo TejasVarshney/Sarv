@@ -46,8 +46,10 @@ public class BoardLayoutTests
     [Fact]
     public void A_heading_stays_when_there_is_room_below_it()
     {
-        Assert.Equal(new(64, 736), Places(Note(648), Heading(60))[1]);
-        Assert.Equal(new(672, 64), Places(Note(649), Heading(60))[1]);
+        // It ends at 656, and the column at 896. So there is room for 240.
+        Assert.Equal(new(64, 596), Places(Note(508), Heading(60))[1]);
+        Assert.Equal(new(672, 64), Places(Note(509), Heading(60))[1]);
+        Assert.Equal(new(672, 64), Places(Note(508), Heading(61))[1]);
     }
 
     [Fact]

@@ -81,13 +81,12 @@ internal sealed class Memory
         (_newest, Interrupted) = (null, null);
     }
 
-    public bool Knows(Guid board) => _exchanges.Any(e => e.Board == board);
-
     /// <param name="after">Only what came after the exchange with this number. 0 for all.</param>
-    public string Summary(int after) => string.Join('\n', _exchanges.Where(e => e.Number > after).Select(e =>
+    /// <param name="without">The board whose exchanges are told in another way, or null.</param>
+    public string Summary(int after, Guid? without) => string.Join('\n', _exchanges.Where(e => e.Number > after && (without is null || e.Board != without)).Select(e =>
         $"Student: {Short(e.Question)}\nYou: {(e.Said.Count > 0 ? Short(string.Join(' ', e.Said)) : "(no words were heard)")}"));
 
-    public static string Short(string text)
+    private static string Short(string text)
     {
         var line = text.ReplaceLineEndings(" ");
         return line.Length <= MostCharacters ? line : line[..(MostCharacters - 1)] + "…";

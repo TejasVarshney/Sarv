@@ -95,6 +95,10 @@ public sealed partial class InstructionsTests
         Assert.Contains("{\"board\":\"offer\"}", text);
     }
 
+    /// <summary>Without it, an AI plans all of the answer first, and the student waits four times as long.</summary>
+    [Fact]
+    public void Both_say_to_begin_at_once() => Assert.All(Both(Grade9), text => Assert.Contains("Begin at once", text));
+
     [Fact]
     public void Every_block_of_the_format_is_named_for_the_board()
     {

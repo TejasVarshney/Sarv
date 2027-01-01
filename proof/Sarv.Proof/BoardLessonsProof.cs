@@ -103,7 +103,7 @@ internal static class BoardLessonsProof
         var blocks = commands.Where(Blackboard.IsBlock).ToList();
         var says = commands.OfType<Say>().Select(s => Words(s.Text)).ToList();
         var facts = commands.OfType<BoardText>().Count(t => t.Kind == BoardTextKind.Fact);
-        var notes = commands.OfType<BoardText>().Where(t => t.Kind != BoardTextKind.Heading).Select(t => Words(t.Text)).DefaultIfEmpty().Max();
+        var notes = Longest(commands.OfType<BoardText>().Where(t => t.Kind != BoardTextKind.Heading).Select(t => t.Text));
         var strokes = commands.OfType<Sketch>().Select(s => s.Commands.Count).ToList();
         var kinds = blocks.Select(b => b is BoardText text ? text.Kind.ToString() : b.GetType().Name).Distinct().ToList();
 
@@ -167,7 +167,9 @@ internal static class BoardLessonsProof
 
     private static int Longest(IEnumerable<string> texts) => texts.Select(Words).DefaultIfEmpty().Max();
 
-    private static int Words(string text) => text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+    /// <summary>Signs that stand alone, such as =, are no words.</summary>
+    private static int Words(string text) =>
+        text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Count(word => word.Any(char.IsLetterOrDigit));
 
     private static string FileOf(string name, int number) => Path.Combine(Answers, $"{name}-{number + 1}.json");
 

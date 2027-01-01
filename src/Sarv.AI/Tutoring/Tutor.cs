@@ -82,8 +82,13 @@ public sealed class Tutor(IReadOnlyList<IAiConnection> connections, ISettingsSto
             }
 
             var knewUpTo = talk.KnowsUpTo;
-            var earlier = board is not null && talk.Board != board.Id && !_memory.Knows(board.Id) ? board.Talk : [];
-            var text = Wording.Of(question, talk.Size == _size ? null : _size, _memory.Summary(knewUpTo), earlier, _memory);
+
+            // A board keeps all that was said on it, also last week. The memory has only the newest of that.
+            var newBoard = board is not null && !talk.Boards.Contains(board.Id) ? board : null;
+            var isAnotherBoard = board is not null && talk.LastBoard is { } last && last != board.Id;
+            var text = Wording.Of(
+                question, talk.Size == _size ? null : _size, _memory.Summary(knewUpTo, newBoard?.Id), newBoard?.Talk ?? [], isAnotherBoard, _memory);
+            talk.LastBoard = board?.Id;
 
             var parser = new ScriptParser();
             var said = new List<string>();
@@ -111,13 +116,23 @@ public sealed class Tutor(IReadOnlyList<IAiConnection> connections, ISettingsSto
             {
                 // Not every AI keeps a question whose answer was cut off. And a program that ended unnoticed was
                 // started again for this question, and knows nothing before it.
-                var knowsAll = isWhole && (knewUpTo == 0 || talk.Starts == starts);
+                var isSame = talk.Starts == starts;
+                var knowsAll = isWhole && (isSame || (knewUpTo == 0 && (board is null || newBoard is not null)));
                 if (hasCommands && !isHandedOver)
                 {
                     _memory.Add(question.Text, question.GoesOn, said, isWhole, board?.Id);
                 }
 
-                (talk.KnowsUpTo, talk.Board) = knowsAll ? (_memory.Newest, board?.Id) : (0, null);
+                talk.KnowsUpTo = knowsAll ? _memory.Newest : 0;
+                if (!isWhole || !isSame)
+                {
+                    talk.Boards.Clear();
+                }
+
+                if (knowsAll && board is not null)
+                {
+                    talk.Boards.Add(board.Id);
+                }
 
                 foreach (var line in parser.Skipped)
                 {
@@ -307,8 +322,10 @@ public sealed class Tutor(IReadOnlyList<IAiConnection> connections, ISettingsSto
         /// <summary>The number of the last exchange in the memory that it knows. 0 for a new one.</summary>
         public int KnowsUpTo { get; set; }
 
-        /// <summary>The board of its last question. What was said there, it knows.</summary>
-        public Guid? Board { get; set; }
+        /// <summary>The boards on which it knows all that was said.</summary>
+        public HashSet<Guid> Boards { get; } = [];
+
+        public Guid? LastBoard { get; set; }
 
         public int Starts => (conversation as ICountsStarts)?.Starts ?? 0;
     }
