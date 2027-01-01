@@ -193,6 +193,37 @@ public sealed class BoardStageTests : IDisposable
     }
 
     [Fact]
+    public async Task What_cannot_be_drawn_is_left_out_also_when_it_was_written_while_closed()
+    {
+        await _stage.WriteAsync(_answer, Note("One"), default).WaitAsync(Long);
+        await _stage.WriteAsync(_answer, Note(StandInWindow.Impossible), default).WaitAsync(Long);
+        await _stage.WriteAsync(_answer, Note("Three"), default).WaitAsync(Long);
+        await Open();
+        Eventually(() => _stage.Sight.Blocks.Count == 2);
+        Assert.Equal([Note("One"), Note("Three")], _stage.Sight.Blocks.Select(b => b.Content));
+        Eventually(() => _window.Shown?.Blocks is [{ Since: null }, { Since: null }]);
+    }
+
+    /// <summary>The names of blocks begin again on every board.</summary>
+    [Fact]
+    public async Task A_block_that_cannot_be_drawn_takes_none_from_a_new_board()
+    {
+        await Open();
+        Task? next = null;
+        _window.Refusing = () =>
+        {
+            _window.Refusing = null;
+            _stage.StartNew();
+            next = _stage.WriteAsync(_answer, Note("New"), default);
+        };
+        await _stage.WriteAsync(_answer, Note(StandInWindow.Impossible), default).WaitAsync(Long);
+        Eventually(() => next is not null);
+        Eventually(() => Advanced(0.3) && next!.IsCompleted);
+        _ui.Do(() => { });
+        Assert.Equal([Note("New")], _stage.Sight.Blocks.Select(b => b.Content));
+    }
+
+    [Fact]
     public async Task What_a_board_cannot_have_is_left_out()
     {
         await Open();
@@ -286,8 +317,9 @@ public sealed class BoardStageTests : IDisposable
     public async Task Without_graphics_opening_fails_and_nothing_stays_on_the_screen()
     {
         _window.Fail = new InvalidOperationException("No graphics");
-        await Assert.ThrowsAsync<InvalidOperationException>(() => _stage.OpenAsync(Screen, null, default).WaitAsync(Long));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _stage.OpenAsync(Screen, Seen(), default).WaitAsync(Long));
         Assert.False(_stage.IsOpen);
+        Assert.False(_stage.CanKeepScreen);
         Eventually(() => !_window.IsShown);
 
         // And it can be tried again.
@@ -317,6 +349,153 @@ public sealed class BoardStageTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => opening.WaitAsync(Long));
         Assert.False(_stage.IsOpen);
         Eventually(() => !_window.IsShown);
+    }
+
+    [Fact]
+    public async Task Cancelling_an_older_opening_leaves_the_newer_one()
+    {
+        var ready = new TaskCompletionSource();
+        _window.Ready = ready.Task;
+        using var cancel = new CancellationTokenSource();
+        var older = _stage.OpenAsync(Screen, null, cancel.Token);
+        var newer = _stage.OpenAsync(Other, Seen(), default);
+        await cancel.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => older.WaitAsync(Long));
+        Assert.True(_stage.CanKeepScreen);
+        ready.SetResult();
+        await newer.WaitAsync(Long);
+        Assert.True(_stage.IsOpen);
+        Assert.True(_window.IsShown);
+        Assert.Equal(Other, _stage.Monitor);
+    }
+
+    [Fact]
+    public async Task Cancelling_the_newest_opening_ends_the_older_ones_too()
+    {
+        using var cancel = new CancellationTokenSource();
+        var ready = new TaskCompletionSource();
+        _window.Ready = ready.Task;
+        var older = _stage.OpenAsync(Screen, null, default);
+        var newer = _stage.OpenAsync(Screen, Seen(), cancel.Token);
+        Eventually(() => _window.IsShown);
+        await cancel.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => newer.WaitAsync(Long));
+        ready.SetResult();
+        await older.WaitAsync(Long);
+        Assert.False(_stage.IsOpen);
+        Assert.False(_stage.CanKeepScreen);
+        Eventually(() => !_window.IsShown);
+    }
+
+    [Fact]
+    public async Task An_open_board_that_cannot_be_shown_again_is_closed()
+    {
+        await Open();
+        _window.FailToShow = new InvalidOperationException("No place");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _stage.OpenAsync(Other, Seen(), default).WaitAsync(Long));
+        Assert.False(_stage.IsOpen);
+        Assert.False(_stage.CanKeepScreen);
+        Eventually(() => !_window.IsShown);
+        await _stage.WriteAsync(_answer, Note("One"), default).WaitAsync(Long);
+
+        _window.FailToShow = null;
+        await Open();
+        Eventually(() => _window.Shown?.Blocks.Count == 1);
+    }
+
+    [Fact]
+    public async Task An_open_board_stays_when_opening_it_again_is_cancelled()
+    {
+        await Open();
+        var ready = new TaskCompletionSource();
+        _window.Ready = ready.Task;
+        using var cancel = new CancellationTokenSource();
+        var again = _stage.OpenAsync(Other, null, cancel.Token);
+        await cancel.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => again.WaitAsync(Long));
+        ready.SetResult();
+        Assert.True(_stage.IsOpen);
+        await Write(Note("One"));
+        Assert.Equal(Other, _window.Shown!.Look.Monitor);
+    }
+
+    /// <summary>A frame for the old place can still be on its way when the board is opened at another one.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task A_frame_from_before_does_not_end_a_new_opening(bool fails, bool isLate)
+    {
+        await Open();
+        using var started = new ManualResetEventSlim();
+        using var go = new ManualResetEventSlim();
+        _window.Rendering = () =>
+        {
+            started.Set();
+            go.Wait(Long);
+            _window.Rendering = null;
+            if (fails)
+            {
+                throw new InvalidOperationException("Gone for a moment");
+            }
+        };
+        _ui.Do(() => _stage.Current.Add(_answer, Writer.Teacher, Note("One")));
+        Assert.True(started.Wait(Long));
+        var ready = new TaskCompletionSource();
+        _window.Ready = ready.Task;
+        var again = _stage.OpenAsync(Other, null, default);
+        if (isLate)
+        {
+            // The window is at its new place before the old frame ends.
+            ready.SetResult();
+            for (var i = 0; i < 5; i++)
+            {
+                _ui.Do(() => { });
+            }
+        }
+
+        go.Set();
+        await Task.Delay(50);
+        ready.TrySetResult();
+        await again.WaitAsync(Long);
+        Assert.Equal(Other, _window.Shown!.Look.Monitor);
+        await Write(Note("Two"));
+    }
+
+    /// <summary>Otherwise the next opening would begin with the old picture.</summary>
+    [Fact]
+    public async Task Hiding_waits_for_the_frame_that_is_being_drawn()
+    {
+        await Open();
+        Eventually(() => Advanced(0.5) && _window.Opacity == 1);
+        await Task.Delay(50);
+        using var started = new ManualResetEventSlim();
+        using var go = new ManualResetEventSlim();
+        _window.Rendering = () =>
+        {
+            started.Set();
+            go.Wait(Long);
+        };
+        _ui.Do(() => _stage.Current.Add(_answer, Writer.Teacher, Note("One")));
+        Assert.True(started.Wait(Long));
+        _ui.Do(() =>
+        {
+            _ = _stage.OpenAsync(Screen, null, default);
+            _stage.Close();
+        });
+
+        // Whatever wants to hide it now has had its turn before the frame ends.
+        for (var i = 0; i < 5; i++)
+        {
+            _ui.Do(() => { });
+        }
+
+        _window.Rendering = null;
+        go.Set();
+        await Task.Delay(100);
+        Assert.False(_window.IsShown);
+        Assert.Equal(0, _window.Opacity);
     }
 
     [Fact]

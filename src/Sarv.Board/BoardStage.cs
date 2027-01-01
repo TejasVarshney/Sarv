@@ -48,6 +48,11 @@ public sealed partial class BoardStage : IBoardStage
     private bool _hasMotion = true;
     private Chalk _chalk;
     private ScreenPicture? _from;
+
+    /// <summary>The newest call that opens the board, until it is open. An older one has no say any more.</summary>
+    private object? _opening;
+
+    /// <summary>The first frame, for all calls that wait for it.</summary>
     private TaskCompletionSource? _first;
     private Guid? _answer;
     private bool _lost;
@@ -187,13 +192,14 @@ public sealed partial class BoardStage : IBoardStage
     public async Task OpenAsync(MonitorInfo monitor, ScreenPicture? from, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        var opening = new object();
         Task first;
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_stopping, this);
             _first ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
             first = _first.Task;
-            _from = from;
+            (_opening, _from) = (opening, from);
             _isFresh |= _showing == Showing.Closed;
             if (_showing != Showing.Open)
             {
@@ -207,12 +213,17 @@ public sealed partial class BoardStage : IBoardStage
         Tell();
         try
         {
-            await OnUiAsync(() => ShowAsync(monitor)).WaitAsync(ct);
+            await OnUiAsync(() => ShowAsync(monitor, opening)).WaitAsync(ct);
             await first.WaitAsync(ct);
         }
-        catch
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            GiveUpOpening();
+            GiveUp(opening, null);
+            throw;
+        }
+        catch (Exception e)
+        {
+            GiveUp(opening, e);
             throw;
         }
     }
@@ -315,16 +326,20 @@ public sealed partial class BoardStage : IBoardStage
                 return;
             }
 
-            // What cannot be seen yet has nothing to fade.
-            _showing = _canDraw ? Showing.Closing : Showing.Closed;
-            _from = null;
-            _first?.TrySetResult();
-            _first = null;
-            FinishWriting();
+            if (_canDraw)
+            {
+                (_showing, _from) = (Showing.Closing, null);
+                EndOpening();
+                FinishWriting();
+            }
+            else
+            {
+                // What cannot be seen yet has nothing to fade.
+                BeClosed();
+            }
         }
 
-        Wake();
-        HideWhenClosed();
+        HideAfterDrawing();
         Tell();
     }
 
@@ -338,10 +353,7 @@ public sealed partial class BoardStage : IBoardStage
             }
 
             _stopping = true;
-            _showing = Showing.Closed;
-            _first?.TrySetException(new ObjectDisposedException(nameof(BoardStage)));
-            _first = null;
-            FinishWriting();
+            BeClosed(new ObjectDisposedException(nameof(BoardStage)));
         }
 
         _settings.Changed -= OnSettingsChanged;
@@ -420,23 +432,59 @@ public sealed partial class BoardStage : IBoardStage
         Wake();
     }
 
-    private void GiveUpOpening()
+    /// <param name="why">Null when whoever asked for it wants it no more.</param>
+    private void GiveUp(object opening, Exception? why)
     {
         lock (_gate)
         {
-            if (_showing != Showing.Opening)
+            // A board that was open before stays. Its window is on the way, and then it is drawn again.
+            if (_opening != opening || (why is null && _showing == Showing.Open))
             {
                 return;
             }
 
-            (_showing, _canDraw, _from, _first) = (Showing.Closed, false, null, null);
-            FinishWriting();
+            BeClosed(why);
         }
 
-        HideWhenClosed();
+        HideAfterDrawing();
         Tell();
     }
 
+    /// <summary>The one way to be closed, so that nothing of the student's screen is kept by mistake. Call it with the lock.</summary>
+    /// <param name="why">What those who wait for the board get. Null when it was only closed again.</param>
+    private void BeClosed(Exception? why = null)
+    {
+        (_showing, _canDraw, _from) = (Showing.Closed, false, null);
+        EndOpening(why);
+        FinishWriting();
+    }
+
+    /// <summary>Nobody waits for the board any more. Call it with the lock.</summary>
+    private void EndOpening(Exception? why = null)
+    {
+        if (why is null)
+        {
+            _first?.TrySetResult();
+        }
+        else
+        {
+            _first?.TrySetException(why);
+        }
+
+        (_opening, _first) = (null, null);
+    }
+
+    /// <summary>
+    /// A frame that is still being drawn sets the opacity of the window at its end. Hidden before that, the window would
+    /// show the old picture when it is opened again.
+    /// </summary>
+    private void HideAfterDrawing()
+    {
+        _jobs.Enqueue(HideWhenClosed);
+        Wake();
+    }
+
+    /// <summary>Call it on the drawing thread.</summary>
     private void HideWhenClosed() => OnUi(() =>
     {
         lock (_gate)
@@ -511,28 +559,45 @@ public sealed partial class BoardStage : IBoardStage
         return _window = window;
     }
 
-    private async Task ShowAsync(MonitorInfo monitor)
+    private async Task ShowAsync(MonitorInfo monitor, object opening)
     {
-        var window = Window();
-        if (_board.State is { Blocks.Count: 0, Strokes.Count: 0, Talk.Count: 0 } empty && empty.Page != SizeOf(monitor))
-        {
-            Show(Fresh(SizeOf(monitor)));
-        }
-
-        await window.ShowAsync(monitor);
         lock (_gate)
         {
-            if (_showing is Showing.Opening or Showing.Open)
+            if (_opening != opening)
             {
-                (_monitor, _canDraw, _hasMotion) = (window.Monitor, true, window.HasMotion);
-                View.HasMotion = _hasMotion;
-                View.Resize(SizeOf(_monitor));
-                Wake();
                 return;
             }
         }
 
-        HideWhenClosed();
+        try
+        {
+            var window = Window();
+            if (_board.State is { Blocks.Count: 0, Strokes.Count: 0, Talk.Count: 0 } empty && empty.Page != SizeOf(monitor))
+            {
+                Show(Fresh(SizeOf(monitor)));
+            }
+
+            await window.ShowAsync(monitor);
+            lock (_gate)
+            {
+                if (_opening == opening)
+                {
+                    (_monitor, _canDraw, _hasMotion) = (window.Monitor, true, window.HasMotion);
+                    View.HasMotion = _hasMotion;
+                    View.Resize(SizeOf(_monitor));
+                    Wake();
+                    return;
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            // Here, because whoever asked may have stopped waiting.
+            GiveUp(opening, e);
+            throw;
+        }
+
+        HideAfterDrawing();
     }
 
     private SizeD? WindowSize()
@@ -568,7 +633,17 @@ public sealed partial class BoardStage : IBoardStage
         _board = board;
         board.Changed += OnBoardChanged;
         View.StartAt(board.State.Page);
-        OnBoardChanged();
+        Publish(ForgetWritten);
+    }
+
+    /// <summary>Names of blocks begin again on every board, so nothing may stay of the old one. Call it with the lock.</summary>
+    private void ForgetWritten()
+    {
+        foreach (var writing in _writing.FindAll(w => w.Id is not null))
+        {
+            _writing.Remove(writing);
+            writing.Done.TrySetResult();
+        }
     }
 
     private void OnBoardChanged()
@@ -635,7 +710,7 @@ public sealed partial class BoardStage : IBoardStage
         {
             _board.Undo();
         }
-        else
+        else if (_board.State.Id == writing.After!.Id)
         {
             _board.Remove(writing.Id!);
         }

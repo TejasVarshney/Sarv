@@ -22,6 +22,9 @@ public sealed partial class BoardStage
     private readonly Dictionary<string, Spot> _spots = [];
     private BoardState? _placed;
     private BoardFrame? _last;
+
+    /// <summary>The opening that the frame being drawn is for. A newer one can come meanwhile, for another place.</summary>
+    private object? _drawnFor;
     private Showing _curtainFor;
     private Glide _curtain;
     private double _opacityFrom, _opacityTo, _settlingFrom = 1;
@@ -81,18 +84,20 @@ public sealed partial class BoardStage
         {
             FinishWriting();
             _repaint = true;
-            if (_showing == Showing.Open)
-            {
-                next = _notBefore = Now + BeforeTryingAgain;
-                _first?.TrySetException(why);
-            }
-            else
-            {
-                (_showing, _canDraw) = (Showing.Closed, false);
-                _first?.TrySetException(why);
-            }
 
-            _first = null;
+            // A newer opening gets its own try.
+            if (_opening is null || _opening == _drawnFor)
+            {
+                if (_showing == Showing.Open)
+                {
+                    next = _notBefore = Now + BeforeTryingAgain;
+                    EndOpening(why);
+                }
+                else
+                {
+                    BeClosed(why);
+                }
+            }
         }
 
         HideWhenClosed();
@@ -116,8 +121,10 @@ public sealed partial class BoardStage
         {
             if (_showing == Showing.Closed)
             {
+                // Whether they can be drawn is seen only when it is opened, so they stay in the list until then. The view
+                // does not follow them.
                 FinishWriting();
-                _writing.RemoveAll(w => w.Id is not null);
+                _writing.FindAll(w => w.Id is not null).ForEach(w => w.Started ??= now);
                 return false;
             }
 
@@ -128,7 +135,7 @@ public sealed partial class BoardStage
 
             (state, look, surface) = (_state, new(_monitor!, _chalk, _state.Page), _surface!);
             (showing, hasMotion, lost, repaint, isFresh) = (_showing, _hasMotion, _lost, _repaint, _isFresh);
-            (_lost, _repaint, _isFresh) = (false, false, false);
+            (_lost, _repaint, _isFresh, _drawnFor) = (false, false, false, _opening);
 
             // Only those that are in this state, or have been taken from it.
             writing = _writing.FindAll(w => w.Id is not null);
@@ -310,17 +317,16 @@ public sealed partial class BoardStage
         var hasOpened = false;
         lock (_gate)
         {
-            if (showing is Showing.Opening or Showing.Open && _showing == showing)
+            if (showing is Showing.Opening or Showing.Open && _showing == showing && _opening == _drawnFor)
             {
                 hasOpened = _showing == Showing.Opening;
                 _showing = Showing.Open;
-                _first?.TrySetResult();
-                _first = null;
+                EndOpening();
             }
             else if (showing == Showing.Closing && _showing == Showing.Closing && !_curtain.IsRunning(now))
             {
                 isOver = true;
-                (_showing, _canDraw) = (Showing.Closed, false);
+                BeClosed();
             }
         }
 

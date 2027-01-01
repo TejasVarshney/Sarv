@@ -40,6 +40,18 @@ internal sealed class StandInWindow : IBoardWindow, IBoardSurface
     /// <summary>Set to keep the window from being ready.</summary>
     public Task Ready { get; set; } = Task.CompletedTask;
 
+    /// <summary>Set to make showing it fail until it is null again.</summary>
+    public Exception? FailToShow { get; set; }
+
+    /// <summary>Comes on the drawing thread, before a block that cannot be drawn is refused.</summary>
+    public Action? Refusing { get; set; }
+
+    /// <summary>Comes on the drawing thread, before a frame is on the screen.</summary>
+    public Action? Rendering { get; set; }
+
+    /// <summary>Of the whole window, as the last frame or hiding left it.</summary>
+    public double Opacity { get; private set; }
+
     /// <summary>Of blocks whose height is not 100.</summary>
     public Dictionary<string, double> Heights { get; } = [];
 
@@ -68,10 +80,15 @@ internal sealed class StandInWindow : IBoardWindow, IBoardSurface
     public async Task ShowAsync(MonitorInfo monitor)
     {
         (Monitor, IsShown) = (monitor, true);
+        if (FailToShow is { } failure)
+        {
+            throw failure;
+        }
+
         await Ready;
     }
 
-    public void Hide() => IsShown = false;
+    public void Hide() => (IsShown, Opacity) = (false, 0);
 
     public Made? Make(BoardBlock block, BoardLook look)
     {
@@ -82,6 +99,7 @@ internal sealed class StandInWindow : IBoardWindow, IBoardSurface
 
         if (block.Content is BoardText { Text: Impossible })
         {
+            Refusing?.Invoke();
             return null;
         }
 
@@ -95,6 +113,8 @@ internal sealed class StandInWindow : IBoardWindow, IBoardSurface
             throw failure;
         }
 
+        Rendering?.Invoke();
+        Opacity = frame.Opacity;
         lock (_gate)
         {
             _frames.Add(frame);
