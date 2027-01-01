@@ -47,7 +47,7 @@
   <data name="PenViolet" xml:space="preserve"><value>Violet</value></data>
   <data name="NotSaved" xml:space="preserve"><value>This change could not be saved. {0}</value></data>
   <data name="YourAi" xml:space="preserve"><value>your AI</value></data>
-  <data name="WhatIsSent" xml:space="preserve"><value>When you hold the key or send a typed question, {0} gets a picture of the screen under your pointer, your question as text, your level, what is already drawn, and which part of the last answer you heard. While the blackboard is open, the picture is of the blackboard, and {0} also gets what was asked and said there. Go deeper, Retry and Continue send the question again with a picture of the screen. Password fields are blacked out first. When the blackboard shows a picture, the words it is searched with go to Wikipedia. The Test button sends a small built-in picture. Nothing is sent at any other time.</value></data>
+  <data name="WhatIsSent" xml:space="preserve"><value>When you hold the key or send a typed question, {0} gets a picture of the screen under your pointer, your question as text, your level and language, what you always want, what is already drawn, what was asked and said before, and which part of the last answer you heard. On the blackboard, {1} gets the same, and also everything that is written, asked and said there. While the blackboard is open, the picture is of the blackboard. Go deeper, Retry and Continue send the question again, with a picture of the screen or of the blackboard. Password fields are blacked out first. When the blackboard shows pictures, the words it looks for go to Wikipedia. The Test button sends a small built-in picture, and the AI page asks each AI whether it is ready. Nothing is sent at any other time.</value></data>
   <data name="ClaudeCodeAdds" xml:space="preserve"><value>Claude Code itself adds the email address of your Claude account and your Windows version. Sarv cannot switch that off.</value></data>
   <data name="AiReady" xml:space="preserve"><value>Ready</value></data>
   <data name="AiChecking" xml:space="preserve"><value>Checking…</value></data>
@@ -85,6 +85,11 @@
   <data name="KeyHelp" xml:space="preserve"><value>It is kept in Windows' password store, never in a file.</value></data>
   <data name="SaveKey" xml:space="preserve"><value>Save key</value></data>
   <data name="RemoveKey" xml:space="preserve"><value>Remove key</value></data>
+  <data name="ForBoard" xml:space="preserve"><value>For the blackboard</value></data>
+  <data name="ForBoardHelp" xml:space="preserve"><value>This AI writes the notes and longer lessons on the blackboard.</value></data>
+  <data name="SameAsAbove" xml:space="preserve"><value>Same as above</value></data>
+  <data name="ModelForBoard" xml:space="preserve"><value>Model for the blackboard</value></data>
+  <data name="KeyIsAbove" xml:space="preserve"><value>This uses the provider and the key above.</value></data>
   <data name="WhoUsesIt" xml:space="preserve"><value>Who will use Sarv?</value></data>
   <data name="Under13" xml:space="preserve"><value>A child under 13</value></data>
   <data name="From13To17" xml:space="preserve"><value>Someone from 13 to 17</value></data>
@@ -100,6 +105,10 @@
   <data name="LanguageAsAsked" xml:space="preserve"><value>The language I ask in</value></data>
   <data name="LanguageEnglish" xml:space="preserve"><value>English</value></data>
   <data name="LanguageHindi" xml:space="preserve"><value>Hindi</value></data>
+  <data name="Preferences" xml:space="preserve"><value>What you always want</value></data>
+  <data name="PreferencesHelp" xml:space="preserve"><value>Every answer follows this, on the screen and on the blackboard. To add something, say it while the blackboard is open. Sarv remembers up to 10.</value></data>
+  <data name="PreferencesNone" xml:space="preserve"><value>Nothing yet. Try: “I always want short notes.”</value></data>
+  <data name="RemovePreference" xml:space="preserve"><value>Remove</value></data>
   <data name="Microphone" xml:space="preserve"><value>Microphone</value></data>
   <data name="MicrophoneOfWindows" xml:space="preserve"><value>The one Windows uses</value></data>
   <data name="MicrophoneTry" xml:space="preserve"><value>Try it</value></data>
@@ -130,7 +139,11 @@
   <data name="StartWithWindows" xml:space="preserve"><value>Start with Windows</value></data>
   <data name="PenColour" xml:space="preserve"><value>Pen colour</value></data>
   <data name="PenColourHelp" xml:space="preserve"><value>The colour Sarv draws and writes with on your screen.</value></data>
+  <data name="LightBoard" xml:space="preserve"><value>Light blackboard</value></data>
+  <data name="LightBoardHelp" xml:space="preserve"><value>Dark chalk on a light board.</value></data>
   <data name="WhatIsSentTitle" xml:space="preserve"><value>What is sent</value></data>
+  <data name="PicturesForBoard" xml:space="preserve"><value>Pictures on the blackboard</value></data>
+  <data name="PicturesForBoardHelp" xml:space="preserve"><value>They come from Wikipedia, which gets the words that are looked for. Without them, the blackboard says in words what a picture would show.</value></data>
   <data name="SavedFiles" xml:space="preserve"><value>Saved drawings and boards</value></data>
   <data name="SavedFilesHelp" xml:space="preserve"><value>Drawings you save go to {0}. Boards save themselves in the folder Boards there. All of it stays on this PC.</value></data>
   <data name="OpenFolder" xml:space="preserve"><value>Open folder</value></data>
@@ -202,6 +215,7 @@
   <data name="BoardNotKept" xml:space="preserve"><value>The board couldn't be saved. Sarv will try again.</value></data>
   <data name="BoardDiskFull" xml:space="preserve"><value>The disk is full, so the board isn't saved. Free some space, and Sarv will try again.</value></data>
   <data name="BoardUntitled" xml:space="preserve"><value>Board of {0}</value></data>
+  <data name="Remembered" xml:space="preserve"><value>I'll remember that</value></data>
   <data name="Today" xml:space="preserve"><value>Today</value></data>
   <data name="Yesterday" xml:space="preserve"><value>Yesterday</value></data>
 </root>

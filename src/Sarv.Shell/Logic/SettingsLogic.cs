@@ -45,6 +45,9 @@ internal sealed partial class SettingsLogic(ISettingsStore store, ISecretStore s
 
     public AiOffer? Chosen => Offers.FirstOrDefault(o => o.ConnectionId == store.Current.Quick.ConnectionId);
 
+    /// <summary>The one for the blackboard. Null when it is the same as <see cref="Chosen"/>.</summary>
+    public AiOffer? ChosenForBoard => Offers.FirstOrDefault(o => o.ConnectionId == store.Current.Deep?.ConnectionId);
+
     /// <summary>Whether a key is stored for the address of now. The key itself is never shown again, so there is no way to get it here.</summary>
     public bool HasKey => KeyName is { } name && secrets.Has(name);
 
@@ -54,8 +57,15 @@ internal sealed partial class SettingsLogic(ISettingsStore store, ISecretStore s
     /// <summary>Null when the address is none.</summary>
     private string? KeyName => ApiAccess.Address(Settings.ApiAddress) is { } address ? ApiAccess.SecretName(address) : null;
 
-    public string WhatIsSent => Texts.Get(Text.WhatIsSent, Chosen?.Name ?? Texts.Get(Text.YourAi))
-        + (Settings.Quick.ConnectionId == ConnectionIds.ClaudeCode ? " " + Texts.Get(Text.ClaudeCodeAdds) : "");
+    public string WhatIsSent
+    {
+        get
+        {
+            var quick = Chosen?.Name ?? Texts.Get(Text.YourAi);
+            return Texts.Get(Text.WhatIsSent, quick, ChosenForBoard?.Name ?? quick)
+                + (Chosen?.ConnectionId == ConnectionIds.ClaudeCode || ChosenForBoard?.ConnectionId == ConnectionIds.ClaudeCode ? " " + Texts.Get(Text.ClaudeCodeAdds) : "");
+        }
+    }
 
     /// <summary>With the boards, which go with them.</summary>
     public int SavedDrawings
@@ -78,7 +88,7 @@ internal sealed partial class SettingsLogic(ISettingsStore store, ISecretStore s
     {
         try
         {
-            store.Save(change(store.Current));
+            store.Change(change);
             return null;
         }
         catch (IOException e)
@@ -91,7 +101,10 @@ internal sealed partial class SettingsLogic(ISettingsStore store, ISecretStore s
     {
         var offers = OffersFor(age);
         var stays = offers.Count == 0 || offers.Any(o => o.ConnectionId == s.Quick.ConnectionId);
-        return s with { Age = age, Quick = stays ? s.Quick : new(offers[0].ConnectionId, offers[0].Normal) };
+
+        // Without one of its own, the board has that of the screen, which is allowed then.
+        var deep = offers.Count == 0 || offers.Any(o => o.ConnectionId == s.Deep?.ConnectionId) ? s.Deep : null;
+        return s with { Age = age, Quick = stays ? s.Quick : new(offers[0].ConnectionId, offers[0].Normal), Deep = deep };
     });
 
     public string? ChooseAi(string connection) => Offers.FirstOrDefault(o => o.ConnectionId == connection) is { } offer
@@ -99,6 +112,16 @@ internal sealed partial class SettingsLogic(ISettingsStore store, ISecretStore s
         : null;
 
     public string? ChooseModel(string model) => Change(s => s with { Quick = s.Quick with { Model = model } });
+
+    /// <param name="connection">Null for the same as <see cref="ChooseAi"/>, whatever that is.</param>
+    public string? ChooseDeep(string? connection) => connection is null
+        ? Change(s => s with { Deep = null })
+        : Offers.FirstOrDefault(o => o.ConnectionId == connection) is { } offer ? Change(s => s with { Deep = new(offer.ConnectionId, offer.Normal) }) : null;
+
+    /// <summary>Only when the board has an AI of its own.</summary>
+    public string? ChooseDeepModel(string model) => Change(s => s with { Deep = s.Deep is { } deep ? deep with { Model = model } : null });
+
+    public string? RemovePreference(string preference) => Change(s => s with { Preferences = [.. s.Preferences.Where(p => p != preference)] });
 
     /// <summary>Each provider has other models, so that has to be chosen anew. The key of an address the student typed goes with it.</summary>
     /// <returns>Null when it was saved, or what to tell the student.</returns>
@@ -116,7 +139,9 @@ internal sealed partial class SettingsLogic(ISettingsStore store, ISecretStore s
         }
 
         var problem = Provider.Address is null && HasKey ? RemoveKey() : null;
-        return problem ?? Change(s => s with { ApiAddress = clean, Quick = s.Quick.ConnectionId == ConnectionIds.Api ? s.Quick with { Model = "" } : s.Quick });
+        return problem ?? Change(s => s with { ApiAddress = clean, Quick = WithoutModel(s.Quick)!, Deep = WithoutModel(s.Deep) });
+
+        static AiChoice? WithoutModel(AiChoice? choice) => choice?.ConnectionId == ConnectionIds.Api ? choice with { Model = "" } : choice;
     }
 
     /// <returns>Null when it is stored, or what to tell the student.</returns>

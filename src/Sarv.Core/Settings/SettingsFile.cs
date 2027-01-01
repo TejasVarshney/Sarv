@@ -42,10 +42,14 @@ public sealed class SettingsFile : ISettingsStore
         }
     }
 
-    public void Save(SarvSettings settings)
+    public void Save(SarvSettings settings) => Change(_ => settings);
+
+    public void Change(Func<SarvSettings, SarvSettings> change)
     {
+        SarvSettings settings;
         lock (_gate)
         {
+            settings = change(_current);
             var unfinished = _path + ".new";
             try
             {

@@ -11,7 +11,7 @@ internal sealed class Preferences(IEnumerable<string?> lines) : IReadOnlyList<st
     public const int Most = 10;
     public const int MostCharacters = 200;
 
-    private readonly string[] _lines = [.. lines.Where(l => !string.IsNullOrWhiteSpace(l)).Select(l => Short(l!)).TakeLast(Most)];
+    private readonly string[] _lines = [.. lines.Where(l => !string.IsNullOrWhiteSpace(l)).Select(l => Short(l!)).Distinct(StringComparer.OrdinalIgnoreCase).TakeLast(Most)];
 
     public int Count => _lines.Length;
 

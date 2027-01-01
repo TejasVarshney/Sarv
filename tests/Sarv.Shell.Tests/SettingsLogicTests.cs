@@ -74,6 +74,68 @@ public sealed class SettingsLogicTests : IDisposable
     }
 
     [Fact]
+    public void Deep_can_be_another_AI()
+    {
+        var (logic, quick) = (Logic(), _store.Current.Quick);
+        Assert.Null(logic.ChosenForBoard);
+        Assert.Null(logic.ChooseDeep("codex"));
+        Assert.Equal((quick, new AiChoice("codex", "fake-codex"), "Codex"), (_store.Current.Quick, _store.Current.Deep, logic.ChosenForBoard?.Name));
+        logic.ChooseDeepModel("another");
+        Assert.Equal((quick, new AiChoice("codex", "another")), (_store.Current.Quick, _store.Current.Deep));
+
+        // The other way round too.
+        logic.ChooseModel("claude-haiku-5-5");
+        Assert.Equal("another", _store.Current.Deep?.Model);
+        Assert.Null(logic.ChooseDeep(null));
+        Assert.Null(_store.Current.Deep);
+        Assert.Equal(_store.Current.Quick, _store.Current.Ai(forBoard: true));
+        Assert.Null(logic.ChooseDeepModel("nobody has it"));
+        Assert.Null(_store.Current.Deep);
+    }
+
+    [Fact]
+    public void An_AI_for_the_board_that_the_age_forbids_is_not_used()
+    {
+        _store.Save(_store.Current with { Quick = new("codex", "fake-codex"), Deep = new("claude-code", "claude-opus-5-6") });
+        Logic().SetAge(AgeBand.From13To17);
+        Assert.Equal((new AiChoice("codex", "fake-codex"), null), (_store.Current.Quick, _store.Current.Deep));
+        Logic().ChooseDeep("claude-code");
+        Assert.Null(_store.Current.Deep);
+
+        var allowed = new AiChoice("codex", "fake-codex");
+        _store.Save(_store.Current with { Age = AgeBand.Adult, Quick = new("claude-code", "x"), Deep = allowed });
+        Logic().SetAge(AgeBand.From13To17);
+        Assert.Equal((new AiChoice("api", ""), allowed), (_store.Current.Quick, _store.Current.Deep));
+    }
+
+    /// <summary>There is one address and one key for both.</summary>
+    [Fact]
+    public void Another_provider_has_other_models_for_the_board_too()
+    {
+        var logic = Logic();
+        logic.ChooseDeep("api");
+        logic.ChooseDeepModel("big");
+        logic.ChooseAddress("https://openrouter.ai/api/v1");
+        Assert.Equal((new SarvSettings().Quick, new AiChoice("api", "")), (_store.Current.Quick, _store.Current.Deep));
+    }
+
+    [Fact]
+    public void A_preference_is_remembered_and_can_be_removed()
+    {
+        var path = Path.Combine(Private, "settings.json");
+        var logic = Logic(new SettingsFile(path));
+        foreach (var wish in new[] { "short notes", "examples from cricket", "short notes" })
+        {
+            Assert.Null(logic.Change(s => s with { Preferences = [.. s.Preferences, wish] }));
+        }
+
+        Assert.Equal(["short notes", "examples from cricket"], logic.Settings.Preferences);
+        Assert.Null(logic.RemovePreference("short notes"));
+        Assert.Null(logic.RemovePreference("was never there"));
+        Assert.Equal(["examples from cricket"], new SettingsFile(path).Current.Preferences);
+    }
+
+    [Fact]
     public void A_stored_key_is_never_given_to_the_page()
     {
         var logic = Logic();
@@ -285,6 +347,26 @@ public sealed class SettingsLogicTests : IDisposable
     {
         Assert.Contains("last answer you heard", Logic().WhatIsSent, StringComparison.Ordinal);
         Assert.Contains("Test", Logic().WhatIsSent, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("hold the key")]
+    [InlineData("typed question")]
+    [InlineData("Go deeper, Retry and Continue")]
+    [InlineData("a picture of the screen or of the blackboard")]
+    [InlineData("what you always want")]
+    [InlineData("Wikipedia")]
+    public void What_is_sent_names_everything_that_sends(string what) => Assert.Contains(what, Logic().WhatIsSent, StringComparison.Ordinal);
+
+    [Fact]
+    public void What_is_sent_names_the_AI_for_the_board_too()
+    {
+        var logic = Logic();
+        logic.ChooseAi("codex");
+        Assert.DoesNotContain("Claude Code", logic.WhatIsSent, StringComparison.Ordinal);
+        logic.ChooseDeep("claude-code");
+        Assert.Contains("On the blackboard, Claude Code gets", logic.WhatIsSent, StringComparison.Ordinal);
+        Assert.Contains("email address", logic.WhatIsSent, StringComparison.Ordinal);
     }
 
     /// <summary>Claude Code writes it into the first question by itself, and has no switch for it.</summary>

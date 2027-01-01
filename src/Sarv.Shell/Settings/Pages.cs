@@ -40,15 +40,16 @@ internal sealed class Pages(SettingsLogic settings, Parts parts)
         _ => Text.CtrlAlt,
     });
 
-    public UIElement[] Ai() => [new AiBlock(settings, parts.Checks, Tell, _left.Token)];
+    /// <param name="withBoard">The first start asks only for one AI, which then answers everywhere.</param>
+    public UIElement[] Ai(bool withBoard) => [new AiBlock(settings, parts.Checks, withBoard, Tell, _left.Token)];
 
-    public UIElement[] Learning() => AgeRules.IsAsked ? [Who(), Level(), Language()] : [Level(), Language()];
+    public UIElement[] Learning() => AgeRules.IsAsked ? [Who(), Level(), Language(), Preferences()] : [Level(), Language(), Preferences()];
 
     public UIElement[] Voice() => [Microphone(), Hearing(), .. Speaking()];
 
     public UIElement[] Shortcut() => [HoldToTalk(), Build.Field(Texts.Get(Text.CopilotKey), Build.Help(Texts.Get(Text.CopilotKeyLater))), StartWithWindows()];
 
-    public UIElement[] Look() => [Pen()];
+    public UIElement[] Look() => [Pen(), LightBoard()];
 
     /// <param name="isTitled">The page asks it already.</param>
     public UIElement Who(bool isTitled = false)
@@ -91,6 +92,62 @@ internal sealed class Pages(SettingsLogic settings, Parts parts)
             ], settings.Settings.Language, language => Save(s => s with { Language = language })));
     }
 
+    /// <summary>What the student said they always want. The AI can add to it while the page is there.</summary>
+    private StackPanel Preferences()
+    {
+        var all = new StackPanel { Spacing = 4 };
+        void Fill()
+        {
+            all.Children.Clear();
+            foreach (var wish in settings.Settings.Preferences)
+            {
+                var remove = Build.Press(Texts.Get(Text.RemovePreference), () =>
+                {
+                    Tell(settings.RemovePreference(wish));
+                });
+                AutomationProperties.SetName(remove, $"{Texts.Get(Text.RemovePreference)}: {wish}");
+                var text = Build.Plain(wish);
+                text.VerticalAlignment = VerticalAlignment.Center;
+                Grid.SetColumn(remove, 1);
+                all.Children.Add(new Grid
+                {
+                    ColumnSpacing = 16, ColumnDefinitions = { new(), new() { Width = GridLength.Auto } }, Children = { text, remove },
+                });
+            }
+
+            if (all.Children.Count == 0)
+            {
+                all.Children.Add(Build.Plain(Texts.Get(Text.PreferencesNone)));
+            }
+        }
+
+        var shown = settings.Settings.Preferences;
+        void Follow(SarvSettings now) => all.DispatcherQueue.Queue(() =>
+        {
+            if (!Equals(shown, now.Preferences))
+            {
+                shown = now.Preferences;
+                Fill();
+            }
+        });
+        parts.Settings.Changed += Follow;
+        _left.Token.Register(() => parts.Settings.Changed -= Follow);
+        Fill();
+        return Build.Field(Texts.Get(Text.Preferences), all, Build.Help(Texts.Get(Text.PreferencesHelp)));
+    }
+
+    private StackPanel LightBoard()
+    {
+        var name = Texts.Get(Text.LightBoard);
+        return Build.Field(name, Build.Switch(name, settings.Settings.LightBoard, on => Save(s => s with { LightBoard = on })), Build.Help(Texts.Get(Text.LightBoardHelp)));
+    }
+
+    private StackPanel PicturesForBoard()
+    {
+        var name = Texts.Get(Text.PicturesForBoard);
+        return Build.Field(name, Build.Switch(name, settings.Settings.Pictures, on => Save(s => s with { Pictures = on })), Build.Help(Texts.Get(Text.PicturesForBoardHelp)));
+    }
+
     public UIElement Microphone() => new MicrophoneBlock(settings, parts.Microphone, Tell, _left.Token);
 
     /// <summary>Only there when a file for understanding speech is missing.</summary>
@@ -116,6 +173,7 @@ internal sealed class Pages(SettingsLogic settings, Parts parts)
     public UIElement[] Privacy(Func<FrameworkElement> page) =>
     [
         Build.Field(Texts.Get(Text.WhatIsSentTitle), Build.Plain(settings.WhatIsSent)),
+        PicturesForBoard(),
         Build.Field(Texts.Get(Text.SavedFiles),
             Build.Plain(Texts.Get(Text.SavedFilesHelp, settings.Folders.Saved)),
             Build.Press(Texts.Get(Text.OpenFolder), () =>

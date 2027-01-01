@@ -96,6 +96,11 @@ internal enum Text
     KeyHelp,
     SaveKey,
     RemoveKey,
+    ForBoard,
+    ForBoardHelp,
+    SameAsAbove,
+    ModelForBoard,
+    KeyIsAbove,
 
     WhoUsesIt,
     Under13,
@@ -112,6 +117,10 @@ internal enum Text
     LanguageAsAsked,
     LanguageEnglish,
     LanguageHindi,
+    Preferences,
+    PreferencesHelp,
+    PreferencesNone,
+    RemovePreference,
 
     Microphone,
     MicrophoneOfWindows,
@@ -145,8 +154,12 @@ internal enum Text
 
     PenColour,
     PenColourHelp,
+    LightBoard,
+    LightBoardHelp,
 
     WhatIsSentTitle,
+    PicturesForBoard,
+    PicturesForBoardHelp,
     SavedFiles,
     SavedFilesHelp,
     OpenFolder,
@@ -222,6 +235,7 @@ internal enum Text
     BoardNotKept,
     BoardDiskFull,
     BoardUntitled,
+    Remembered,
     Today,
     Yesterday,
 }

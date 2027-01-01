@@ -68,7 +68,7 @@ public sealed record SarvSettings
 
     /// <summary>
     /// How the student wants every answer, in their own words and oldest first. Only the newest
-    /// <see cref="Settings.Preferences.Most"/> are kept, each as one short line.
+    /// <see cref="Settings.Preferences.Most"/> are kept, each once and as one short line.
     /// </summary>
     public IReadOnlyList<string> Preferences
     {

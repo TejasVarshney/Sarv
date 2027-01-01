@@ -25,7 +25,7 @@ internal sealed class SettingsWindow
         Pages = new(settings, parts);
         Window = new(Texts.Get(Text.Settings),
         [
-            Page(Text.PageAi, Pages.Ai), Page(Text.PageLearning, Pages.Learning), Page(Text.PageVoice, Pages.Voice),
+            Page(Text.PageAi, () => Pages.Ai(withBoard: true)), Page(Text.PageLearning, Pages.Learning), Page(Text.PageVoice, Pages.Voice),
             Page(Text.PageShortcut, Pages.Shortcut), Page(Text.PageLook, Pages.Look), Page(Text.PagePrivacy, () => Pages.Privacy(() => Window!.Everything)),
         ], settings.Settings.PenColour, canChoose: true);
         Pages.Tell = Window.Tell;

@@ -32,6 +32,8 @@ internal sealed class TestWhole
     private readonly FakeMicrophone _microphone = new(TimeProvider.System);
     private readonly Times _times = new();
     private readonly SarvApp _app;
+    private readonly SettingsFile _settings;
+    private readonly BoardStage _stage;
     private readonly WatchedBoard _board;
     private readonly WatchedTutor _tutor;
     private object? _apart;
@@ -47,7 +49,8 @@ internal sealed class TestWhole
         }
 
         var folders = new SarvFolders(Path.Combine(folder, "private"), Path.Combine(folder, "saved"));
-        var settings = new FakeSettings(new() { Age = AgeBand.Adult, Quick = new(ConnectionIds.ClaudeCode, model ?? "nobody is asked") });
+        var settings = _settings = new SettingsFile(folders.Settings);
+        settings.Save(new() { Age = AgeBand.Adult, Quick = new(ConnectionIds.ClaudeCode, model ?? "nobody is asked") });
         var primary = Monitors.All().Single(m => m.IsPrimary);
         var beside = Apart.Beside(primary);
         var keeper = KeptBoards.In(folders, settings);
@@ -61,6 +64,7 @@ internal sealed class TestWhole
                 _apart = png is null ? null : new Apart(Texts.Get(Text.BoardTitle), beside);
             },
         };
+        _stage = stage;
         _board = new(stage, _times);
         var made = Parts.Real(folders, settings, _board, _key, _microphone);
         ITutor tutor = model is null ? new CannedTutor() : new Tutor([new ClaudeCodeConnection(folders.Private)], settings);
@@ -112,6 +116,22 @@ internal sealed class TestWhole
                 break;
             case "board":
                 return $"{_board.IsOpen} {_board.Sight.Blocks.Count} {_board.Sight.Talk.Count}";
+            case "mute":
+                _settings.Save(_settings.Current with { Muted = true });
+                break;
+            case "look":
+                // From the top of this page, the first is 1, and from so far away that all of it is in sight.
+                _stage.View.Zoom(0.0001, default);
+                _stage.View.Zoom(1.6, new(_stage.Current.State.Page.Width / 2, 0));
+                _stage.View.Pan(0, -_stage.View.ToWindow(new(0, (int.Parse(rest) - 1) * _stage.Current.State.Page.Height)).Y);
+                break;
+            case "tell":
+                // All that is on the board, all that was said there, and how the student wants every answer.
+                File.WriteAllLines(rest, [
+                    .. _board.Sight.Blocks.Select(b => $"{b.Id} {ScriptWriter.Line(b.Content)}"), "",
+                    .. _board.Sight.Talk.Select(t => $"{(t.IsStudent ? "Student" : "AI")}: {t.Text}"), "",
+                    .. _settings.Current.Preferences]);
+                break;
             case "sent":
                 // The picture that went to the AI with the last question, and whether it was asked for the board.
                 File.WriteAllBytes(rest, _tutor.Last!.Picture.Image.Png);
@@ -357,7 +377,14 @@ internal sealed class TestWhole
                 yield break;
             }
 
-            foreach (var command in Lesson)
+            ScriptCommand[] answer = question.Text switch
+            {
+                "Make the notes shorter." => [new Say("Here it is in fewer words."), new Change("b1", new BoardText(BoardTextKind.Heading, "Cell")), new Change("b2", new Sketch(420, 260, [new Circle(new(110, 130), 42, 38, "Nucleus", null)])),
+                    new Change("b99", Lesson[1])],
+                "I always want examples from cricket." => [new Say("From now on, with cricket."), new Prefer("examples from cricket")],
+                _ => Lesson,
+            };
+            foreach (var command in answer)
             {
                 yield return command;
                 await Task.Delay(120, ct);

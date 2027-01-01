@@ -70,6 +70,7 @@ internal static class BoardPictures
         app.Ask("page 1");
         Save("dark-page-1");
         ComesBack();
+        IsChanged();
         PicturesArrive();
         app.Ask("light on");
         Save("light-page-1");
@@ -129,6 +130,21 @@ internal static class BoardPictures
             SaveNow("dark-writing");
             app.Ask("finish");
             app.WaitUntilStill(3);
+        }
+
+        void IsChanged()
+        {
+            // The student's stroke is on the first block, and stays.
+            app.Ask("ask");
+            app.Ask($"write {ScriptWriter.Line(new Change("b1", new BoardText(BoardTextKind.Heading, "Food from light")))}");
+            app.Ask($"write {ScriptWriter.Line(new Change("b3", new BoardText(BoardTextKind.Note, "पौधे प्रकाश से भोजन बनाते हैं")))}");
+            Thread.Sleep(80);
+            SaveNow("dark-wiping");
+            app.WaitUntilStill(10);
+            Save("dark-changed");
+            app.Ask("undo");
+            app.Ask("undo");
+            Save("dark-changed-undone");
         }
 
         void ComesBack()

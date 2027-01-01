@@ -76,6 +76,35 @@ public sealed class SettingsFileTests : IDisposable
         Assert.Equal(settings, new SettingsFile(File).Current);
     }
 
+    /// <summary>It keeps its place, so that the same wish said again changes nothing, and starts no new conversation.</summary>
+    [Fact]
+    public void The_same_preference_is_there_once() =>
+        Assert.Equal(["short notes", "more sketches"], new SarvSettings { Preferences = ["short notes", "more sketches", " Short notes "] }.Preferences);
+
+    [Fact]
+    public void Changes_from_two_threads_are_both_kept()
+    {
+        ISettingsStore store = new SettingsFile(File);
+        Parallel.Invoke(
+            () =>
+            {
+                for (var i = 1; i <= 40; i++)
+                {
+                    store.Change(s => s with { ApiAddress = $"{i}" });
+                }
+            },
+            () =>
+            {
+                for (var i = 1; i <= 40; i++)
+                {
+                    store.Change(s => s with { PenColour = $"{s.PenColour.Length}" + s.PenColour });
+                }
+            });
+        Assert.Equal("40", store.Current.ApiAddress);
+        Assert.True(store.Current.PenColour.Length > 80, store.Current.PenColour);
+        Assert.Equal(store.Current, new SettingsFile(File).Current);
+    }
+
     [Fact]
     public void A_missing_file_gives_defaults() => Assert.Equal(new SarvSettings(), new SettingsFile(File).Current);
 

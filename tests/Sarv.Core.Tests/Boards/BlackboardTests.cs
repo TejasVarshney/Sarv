@@ -456,6 +456,40 @@ public class BlackboardTests
         Assert.Empty(_board.State.Blocks);
     }
 
+    /// <summary>For a change that no pen can write. The student must not have to take back what they never saw.</summary>
+    [Fact]
+    public void A_change_that_is_taken_back_was_never_there()
+    {
+        Add("one");
+        var before = Only;
+        var bad = new BoardText(BoardTextKind.Note, "impossible");
+        _board.Replace("b1", bad, Writer.Student);
+        _board.Pin("b1", new(5, 6));
+        Assert.True(_board.TakeBack("b1", bad, before));
+        Assert.Equal(before with { PinnedAt = new(5, 6) }, Only);
+        _board.Undo();
+        Assert.Equal(before, Only);
+        _board.Undo();
+        Assert.Empty(_board.State.Blocks);
+        Assert.False(_board.CanUndo);
+    }
+
+    /// <summary>Somebody else wrote there meanwhile.</summary>
+    [Fact]
+    public void Taking_back_a_change_leaves_what_came_after_it()
+    {
+        Add("one");
+        var before = Only;
+        var bad = new BoardText(BoardTextKind.Note, "impossible");
+        _board.Replace("b1", bad);
+        _board.Replace("b1", new BoardText(BoardTextKind.Note, "mine"), Writer.Student);
+        _board.TakeBack("b1", bad, before);
+        Assert.Equal(new BoardText(BoardTextKind.Note, "mine"), Only.Content);
+        _board.Undo();
+        Assert.Equal(before, Only);
+        Assert.False(_board.TakeBack("b1", bad, before));
+    }
+
     private void AddPicture(string search) => _board.Add(Answer, Writer.Teacher, Wanted(search));
 
     private static Picture Wanted(string search) => new(search, "A caption");

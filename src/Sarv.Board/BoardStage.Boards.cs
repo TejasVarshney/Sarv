@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using Sarv.Core.Boards;
 using Sarv.Core.Geometry;
-using Sarv.Core.Script;
 
 namespace Sarv.Board;
 
@@ -228,22 +227,6 @@ public sealed partial class BoardStage
         if (WindowSize() is { } window)
         {
             View.Resize(window);
-        }
-
-        foreach (var block in board.Blocks)
-        {
-            // It was left while the picture was looked for.
-            if (block is { Content: Picture wanted, Picture: null })
-            {
-                if (FindsPictures)
-                {
-                    _ = FindAsync(block.Id, wanted, _searching.Token);
-                }
-                else
-                {
-                    _board.GiveUpPicture(block.Id, wanted);
-                }
-            }
         }
     }
 }

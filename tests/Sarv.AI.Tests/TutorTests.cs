@@ -864,6 +864,31 @@ public sealed class TutorTests : IAsyncDisposable
         Assert.Equal([false, false, true, true], _claude.Talks.Select(t => t.Options.Instructions.Contains("short notes", StringComparison.Ordinal)));
     }
 
+    /// <summary>The wish comes in an answer, and a new conversation at once would break that off.</summary>
+    [Fact]
+    public async Task A_preference_in_the_middle_of_an_answer_waits_for_the_next_question()
+    {
+        var (board, more) = (Board(), new TaskCompletionSource());
+        _claude.Replies.Enqueue(new("{\"prefer\":\"cricket\"}\n") { Wait = more.Task, After = ["{\"say\":\"Two.\"}\n"] });
+        await using (var answer = _tutor.AskAsync(Q("Always cricket") with { Board = board }, Now).GetAsyncEnumerator(Now))
+        {
+            await answer.MoveNextAsync();
+            _settings.Save(_settings.Current with { Preferences = [((Prefer)answer.Current).Text] });
+            var preparing = _tutor.PrepareAsync(true, Now);
+            await Task.Delay(100, Now);
+            Assert.False(preparing.IsCompleted || _claude.Talks[0].IsClosed);
+            more.SetResult();
+            Assert.True(await answer.MoveNextAsync());
+            Assert.Equal(new Say("Two."), answer.Current);
+            Assert.False(await answer.MoveNextAsync());
+        }
+
+        await Ask("And now?", board: board with { Talk = [new(true, "Always cricket"), new(false, "Two.")] });
+        Assert.Equal(2, _claude.Talks.Count);
+        Assert.Contains("- cricket", _claude.Talks[1].Options.Instructions, StringComparison.Ordinal);
+        Assert.Contains("Student: Always cricket", _claude.Talks[1].Turns[0].Text, StringComparison.Ordinal);
+    }
+
     private async Task FailToStart(string[] heard)
     {
         var before = _settings.Current;

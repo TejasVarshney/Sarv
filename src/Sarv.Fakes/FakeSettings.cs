@@ -9,8 +9,16 @@ public sealed class FakeSettings(SarvSettings? start = null) : ISettingsStore
 
     public event Action<SarvSettings>? Changed;
 
+    /// <summary>Set to make saving fail until it is null again.</summary>
+    public IOException? Fail { get; set; }
+
     public void Save(SarvSettings settings)
     {
+        if (Fail is { } failure)
+        {
+            throw failure;
+        }
+
         Current = settings;
         Changed?.Invoke(settings);
     }

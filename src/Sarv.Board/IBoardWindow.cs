@@ -137,14 +137,15 @@ internal readonly record struct ShownTrail(PenTrail Trail, int Count, Pt At);
 /// <param name="IsMoving">It is on its way to another place.</param>
 /// <param name="Found">How far a picture that was found has come in place of its empty frame, from 0 to 1.</param>
 /// <param name="IsOpen">Its text stands in a text box now, so only the strokes on it are drawn.</param>
-internal readonly record struct ShownBlock(BoardBlock Block, Pt At, TimeSpan? Since, bool IsMoving, double Found, bool IsOpen)
+/// <param name="Wiped">How much of it is wiped off already, from 0 to 1, to be written anew. Null when nobody wipes it.</param>
+internal readonly record struct ShownBlock(BoardBlock Block, Pt At, TimeSpan? Since, bool IsMoving, double Found, bool IsOpen, double? Wiped)
 {
     /// <summary>It looks the same in the next frame, if nobody touches it.</summary>
-    public bool IsSettled => Since is null && !IsMoving && Found >= 1;
+    public bool IsSettled => Since is null && !IsMoving && Found >= 1 && Wiped is null;
 
     public bool Equals(ShownBlock other) =>
         ReferenceEquals(Block, other.Block) && At == other.At && Since == other.Since && IsMoving == other.IsMoving
-        && Found.Equals(other.Found) && IsOpen == other.IsOpen;
+        && Found.Equals(other.Found) && IsOpen == other.IsOpen && Wiped.Equals(other.Wiped);
 
-    public override int GetHashCode() => HashCode.Combine(Block.Id, At, Since, IsMoving, Found, IsOpen);
+    public override int GetHashCode() => HashCode.Combine(Block.Id, At, Since, IsMoving, Found, IsOpen, Wiped);
 }

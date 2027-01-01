@@ -92,6 +92,12 @@ public sealed class Teacher : IAsyncDisposable
     /// <summary>For the log. Comes on the teacher's own thread.</summary>
     public event Action? BoardClosed;
 
+    /// <summary>
+    /// How the student wants every answer was saved. Or it could not be, and then this says why. Comes on any thread, in the
+    /// middle of an answer.
+    /// </summary>
+    public event Action<string?>? Remembered;
+
     /// <summary>The student wants to type, or has to, because the microphone cannot be used.</summary>
     public event Action? TextBoxWanted;
 
@@ -757,6 +763,12 @@ public sealed class Teacher : IAsyncDisposable
                     sentence = SayAsync(turn, say.Text, sound!, isForBoard, begun);
                     await Task.WhenAny(begun.Task, sentence);
                 }
+                else if (isForBoard && command is Prefer wish)
+                {
+                    // Stopped while the block before it was written, the answer can still come as far as this.
+                    turn.OverToken.ThrowIfCancellationRequested();
+                    Remember(turn, wish.Text);
+                }
                 else if (isForBoard)
                 {
                     await WriteAsync(turn, answer, command);
@@ -780,13 +792,20 @@ public sealed class Teacher : IAsyncDisposable
 
     private async Task WriteAsync(Turn turn, Guid answer, ScriptCommand command)
     {
-        if (!Blackboard.IsBlock(command))
+        if (command is not Change && !Blackboard.IsBlock(command))
         {
             Trace.TraceInformation($"Left out on the blackboard: {command.GetType().Name}");
             return;
         }
 
         await turn.Opening!.WaitAsync(turn.OverToken);
+        if (command is Change change && _parts.Board.Sight.Blocks.All(b => b.Id != change.Block))
+        {
+            // It may have been taken away meanwhile. Nothing else is changed in its place.
+            Trace.TraceWarning("Left out on the blackboard: a change of a block that is not there");
+            return;
+        }
+
         await MakeAsync(turn, () =>
         {
             if (turn.FoundBoardOpen && !turn.HasWritten)
@@ -799,6 +818,27 @@ public sealed class Teacher : IAsyncDisposable
             turn.HasWritten = true;
             return _parts.Board.WriteAsync(answer, command, turn.OverToken);
         });
+    }
+
+    /// <summary>
+    /// How the student wants every answer. The conversation goes on as it is: the tutor tells the AI with the next question.
+    /// </summary>
+    private void Remember(Turn turn, string wish)
+    {
+        string? problem = null;
+        try
+        {
+            _parts.Settings.Change(s => s with { Preferences = [.. s.Preferences, wish] });
+        }
+        catch (IOException e)
+        {
+            Trace.TraceWarning($"How the student wants every answer could not be saved: {e.Message}");
+            problem = e.Message;
+        }
+
+        // Also without a word, the student hears of it.
+        turn.HasShown = true;
+        Guarded(() => Remembered?.Invoke(problem));
     }
 
     /// <summary>A drawing or a block that fails is left out. The rest of the answer is still worth having.</summary>

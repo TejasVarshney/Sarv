@@ -38,6 +38,9 @@ public sealed partial class BoardStage : IBoardStage
     /// <summary>Ends the search for pictures of this board when another takes its place.</summary>
     private volatile CancellationTokenSource _searching = new();
 
+    /// <summary>The blocks whose picture is looked for just now, and for what. Only the thread of the windows uses it.</summary>
+    private readonly Dictionary<string, (string For, CancellationTokenSource Ends)> _searches = [];
+
     private readonly object _gate = new();
     private readonly List<Writing> _writing = [];
 
@@ -269,16 +272,12 @@ public sealed partial class BoardStage : IBoardStage
 
     public Task WriteAsync(Guid answer, ScriptCommand command, CancellationToken ct)
     {
-        // What nobody will look for is said in words.
-        var content = command is Picture picture && !FindsPictures
-            ? new BoardText(BoardTextKind.Note, picture.Caption)
-            : command;
         if (ct.IsCancellationRequested)
         {
             return Task.CompletedTask;
         }
 
-        if (!Blackboard.IsBlock(content))
+        if (!Blackboard.IsBlock(command is Change change ? change.To : command))
         {
             Trace.TraceWarning($"Left out on the blackboard: {command.GetType().Name}");
             return Task.CompletedTask;
@@ -313,7 +312,7 @@ public sealed partial class BoardStage : IBoardStage
             Wake();
         });
         _ = writing.Done.Task.ContinueWith(_ => cancelling.Dispose(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
-        if (!OnUi(() => Add(writing, answer, content)))
+        if (!OnUi(() => Put(writing, answer, command)))
         {
             writing.Done.TrySetResult();
         }
@@ -446,6 +445,11 @@ public sealed partial class BoardStage : IBoardStage
 
     private void OnSettingsChanged(SarvSettings settings)
     {
+        if (!settings.Pictures)
+        {
+            OnUi(StopSearches);
+        }
+
         var chalk = ChalkOf(settings);
         lock (_gate)
         {
@@ -726,6 +730,7 @@ public sealed partial class BoardStage : IBoardStage
         {
             _searching.Cancel();
             _searching = new();
+            _searches.Clear();
         }
 
         left.Changed -= OnBoardChanged;
@@ -767,6 +772,7 @@ public sealed partial class BoardStage : IBoardStage
 
     private void Publish(Action? together)
     {
+        FollowPictures();
         lock (_gate)
         {
             together?.Invoke();
@@ -795,17 +801,30 @@ public sealed partial class BoardStage : IBoardStage
     }
 
     [SuppressMessage("Design", "CA1031", Justification = "One block that the board refuses must not stop the lesson.")]
-    private void Add(Writing writing, Guid answer, ScriptCommand content)
+    private void Put(Writing writing, Guid answer, ScriptCommand command)
     {
         try
         {
+            // What nobody will look for is said in words.
+            var content = command is Change change ? change.To : command;
+            content = content is Picture picture && !FindsPictures ? new BoardText(BoardTextKind.Note, picture.Caption) : content;
+            string? id = null;
+            BoardBlock? before = null;
+
             // Without its writing, the block would be shown whole first.
-            BoardBlock? block = null;
-            InOne(() => block = _board.Add(answer, Writer.Teacher, content), () => (writing.Id, writing.Board) = (block?.Id, _board.State.Id));
-            if (content is Picture picture)
+            InOne(() =>
             {
-                _ = FindAsync(block!.Id, picture, _searching.Token);
-            }
+                if (command is Change { Block: var changed })
+                {
+                    before = _board.State.Blocks.FirstOrDefault(b => b.Id == changed) ?? throw new ArgumentException($"there is no block {changed} to change");
+                    _board.Replace(changed, content, Writer.Teacher);
+                    id = changed;
+                }
+                else
+                {
+                    id = _board.Add(answer, Writer.Teacher, content).Id;
+                }
+            }, () => (writing.Id, writing.Board, writing.Content, writing.Before) = (id, _board.State.Id, content, before));
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -820,12 +839,55 @@ public sealed partial class BoardStage : IBoardStage
     }
 
     /// <summary>
-    /// Nobody waits for it. Whoever stops the answer, closes the board or takes the block back need not think of it: the
-    /// picture comes only to a block that still wants it.
+    /// Every picture that a block on the board waits for is looked for, and no other. So whoever changes a block, takes it
+    /// away or brings it back need not think of it. When pictures are switched off, the captions become notes.
     /// </summary>
-    [SuppressMessage("Design", "CA1031", Justification = "Whatever went wrong, the caption says what the picture would show.")]
-    private async Task FindAsync(string id, Picture wanted, CancellationToken ct)
+    private void FollowPictures()
     {
+        var waiting = _board.State.Blocks.Where(b => b is { Content: Picture, Picture: null }).ToDictionary(b => b.Id, b => (Picture)b.Content);
+        foreach (var (id, search) in _searches.ToList())
+        {
+            if (!FindsPictures || !waiting.TryGetValue(id, out var wanted) || wanted.Search != search.For)
+            {
+                _searches.Remove(id);
+                search.Ends.Cancel();
+            }
+        }
+
+        // Its changes are seen together with the one that led here.
+        var wasInSteps = _isInSteps;
+        _isInSteps = true;
+        foreach (var (id, wanted) in waiting)
+        {
+            if (!FindsPictures)
+            {
+                _board.GiveUpPicture(id, wanted);
+            }
+            else if (!_searches.ContainsKey(id))
+            {
+                var ends = CancellationTokenSource.CreateLinkedTokenSource(_searching.Token);
+                _searches[id] = (wanted.Search, ends);
+                _ = FindAsync(id, wanted, ends);
+            }
+        }
+
+        _isInSteps = wasInSteps;
+    }
+
+    /// <summary>The student switched pictures off.</summary>
+    private void StopSearches()
+    {
+        if (_searches.Count > 0 && !FindsPictures)
+        {
+            Publish(null);
+        }
+    }
+
+    /// <summary>Nobody waits for it.</summary>
+    [SuppressMessage("Design", "CA1031", Justification = "Whatever went wrong, the caption says what the picture would show.")]
+    private async Task FindAsync(string id, Picture wanted, CancellationTokenSource ends)
+    {
+        var ct = ends.Token;
         PictureData? found = null;
         try
         {
@@ -841,11 +903,13 @@ public sealed partial class BoardStage : IBoardStage
 
         OnUi(() =>
         {
+            using var over = ends;
             if (ct.IsCancellationRequested)
             {
                 return;
             }
 
+            _searches.Remove(id);
             if (found is null)
             {
                 _board.GiveUpPicture(id, wanted);
@@ -857,12 +921,15 @@ public sealed partial class BoardStage : IBoardStage
         });
     }
 
-    /// <summary>The AI must not be told of a block that nobody sees, and no undo may bring it back.</summary>
+    /// <summary>
+    /// The AI must not be told of a block that nobody sees, and no undo may bring it back. Of a change, the block is there
+    /// again as it was.
+    /// </summary>
     private void TakeBack(Writing writing)
     {
         if (_board.State.Id == writing.Board)
         {
-            _board.Forget(writing.Id!);
+            _ = writing.Before is { } before ? _board.TakeBack(writing.Id!, writing.Content!, before) : _board.Forget(writing.Id!);
         }
 
         writing.Done.TrySetResult();
@@ -957,10 +1024,19 @@ public sealed partial class BoardStage : IBoardStage
         /// <summary>The board that it is on.</summary>
         public Guid Board { get; set; }
 
+        /// <summary>What is written, once it is on the board.</summary>
+        public ScriptCommand? Content { get; set; }
+
+        /// <summary>The block as it was, when it is written anew.</summary>
+        public BoardBlock? Before { get; set; }
+
+        /// <summary>How long that is wiped off before the hand begins. None when nobody saw it. Only the drawing thread uses it.</summary>
+        public TimeSpan Wiping { get; set; }
+
         /// <summary>It is to be whole at once.</summary>
         public bool IsFinished { get; set; }
 
-        /// <summary>When the hand came to it. Only the drawing thread uses it.</summary>
+        /// <summary>When the hand came to it, with the duster or the chalk. Only the drawing thread uses it.</summary>
         public TimeSpan? Started { get; set; }
 
         public TaskCompletionSource Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);

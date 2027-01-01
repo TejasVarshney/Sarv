@@ -25,6 +25,8 @@ internal static class IslandCommands
             typed => WholeProof.Live(typed[0], typed[1], typed.ElementAtOrDefault(2))),
         new("whole --board", "[--apart]", "A spoken question to the blackboard and back with prepared answers, timed (covers the screen for 40 s, or with --apart nothing; speaks aloud)", true,
             typed => BoardWhole.Run(typed.Contains("--apart"))),
+        new("whole --shorter", "[connection] [model]", "Notes on the blackboard, \"make the notes shorter\" and a wish for all answers, beside the screen; with prepared answers, or four questions to the AI (uses the plan, about 5 min)", true,
+            typed => BoardChanges.Run(typed.ElementAtOrDefault(0), typed.ElementAtOrDefault(1))),
         new("whole --app", "<connection> <model> [--board]", "One question about our test page to the program that students get (uses the plan, about 40 s, speaks aloud)", true,
             typed => typed.Contains("--board") ? BoardWhole.Live(typed[0], typed[1]) : Task.FromResult(AppProof.Run(typed[0], typed[1]))),
         new("whole --idle", "", "What the app costs while nothing goes on (about 2 min)", true, _ => WholeProof.Idle()),

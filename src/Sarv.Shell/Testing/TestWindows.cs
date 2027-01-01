@@ -45,6 +45,12 @@ internal sealed class TestWindows
             case ["age", var age]:
                 _store.Save(_store.Current with { Age = Enum.Parse<AgeBand>(age), Quick = new(age == "Adult" ? "claude-code" : "api", "claude-sonnet-5-6") });
                 break;
+            case ["deep", var deep]:
+                _settings.ChooseDeep(deep);
+                break;
+            case ["prefer", ..]:
+                _store.Save(_store.Current with { Preferences = [.. _store.Current.Preferences, order["prefer ".Length..]] });
+                break;
             case ["pen", var colour]:
                 _store.Save(_store.Current with { PenColour = colour });
                 break;

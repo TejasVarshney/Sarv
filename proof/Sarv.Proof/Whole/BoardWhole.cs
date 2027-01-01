@@ -22,7 +22,7 @@ internal static class BoardWhole
     private const string Spoken = "Explain this in depth.";
     private const uint DarkBoard = 0x14211F;
 
-    private static string Folder => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "board-test"));
+    internal static string Folder => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "board-test"));
 
     /// <param name="isApart">The board opens beside the monitors, and everybody can go on working. Else it covers the screen.</param>
     public static async Task<int> Run(bool isApart)
@@ -191,7 +191,7 @@ internal static class BoardWhole
     }
 
     /// <returns>The file with the spoken question.</returns>
-    private static async Task<string> Prepare()
+    internal static async Task<string> Prepare()
     {
         if (Directory.Exists(Folder))
         {
@@ -209,7 +209,7 @@ internal static class BoardWhole
         return file;
     }
 
-    private static string Png(MonitorInfo monitor)
+    internal static string Png(MonitorInfo monitor)
     {
         var map = PixelMap.For(monitor);
         var file = Path.Combine(Folder, "screen.png");
@@ -217,7 +217,7 @@ internal static class BoardWhole
         return file;
     }
 
-    private static void GetsReady(App app, Report report)
+    internal static void GetsReady(App app, Report report)
     {
         WholeRun.WaitUntil(() => app.Ask("ready") == "True", TimeSpan.FromSeconds(10));
         Thread.Sleep(1500);
@@ -305,7 +305,7 @@ internal static class BoardWhole
         return found / (double)all;
     }
 
-    private sealed class App : RemoteSarv
+    internal sealed class App : RemoteSarv
     {
         public App(string png, params string[] model)
             : base(["--test-whole", Folder, png, .. model]) => Answer();

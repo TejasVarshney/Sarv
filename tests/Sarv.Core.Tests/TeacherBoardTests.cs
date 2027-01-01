@@ -546,6 +546,99 @@ public class TeacherBoardTests
     }
 
     [Fact]
+    public async Task A_change_rewrites_the_block_in_its_place()
+    {
+        await using var lesson = new Lesson();
+        await lesson.OpenBoardAsync();
+        var (before, answer) = (lesson.Board.Sight.Blocks[0], new BoardText(BoardTextKind.Heading, "Life"));
+        lesson.Tutor.Answers.Enqueue(new([new Say("Shorter."), new Change(before.Id, answer), new Say("Done."), Small]));
+        lesson.Teacher.Ask("Make it shorter");
+        await lesson.RunAsync(() => lesson.Log.Count("said Done.") == 1 && lesson.Teacher.View.State == TeacherState.Idle);
+        Assert.Equal([(before.Id, Writer.Teacher, answer), ("b2", Writer.Teacher, Small)], lesson.Board.Sight.Blocks);
+
+        // It waits for its sentence, and the next sentence for it.
+        lesson.InOrder("say Shorter.", $"write {ScriptWriter.Line(new Change(before.Id, answer))}", "say Done.");
+        lesson.Teacher.Undo();
+        lesson.Teacher.Undo();
+        await lesson.UntilAsync(() => lesson.Log.Count("board undo") == 2);
+        Assert.Equal([before], lesson.Board.Sight.Blocks);
+    }
+
+    [Fact]
+    public async Task A_change_of_a_missing_block_is_left_out()
+    {
+        await using var lesson = new Lesson();
+        await lesson.OpenBoardAsync();
+        var before = lesson.Board.Sight.Blocks;
+        lesson.Tutor.Answers.Enqueue(new([new Change("b9", Small)]));
+        lesson.Teacher.Ask("Make it shorter");
+
+        // Nothing came of this answer, and the student hears that.
+        await lesson.RunAsync(() => lesson.Teacher.View.Problem == TeacherProblem.NothingUsable);
+        Assert.Equal(before, lesson.Board.Sight.Blocks);
+        Assert.Equal(0, lesson.Log.Count("write {\"change\""));
+    }
+
+    [Fact]
+    public async Task A_preference_is_remembered()
+    {
+        await using var lesson = new Lesson();
+        var told = new List<string?>();
+        lesson.Teacher.Remembered += told.Add;
+        await lesson.OpenBoardAsync();
+        await SayAsync("short notes");
+        await SayAsync("Short notes");
+        Assert.Equal(["short notes"], lesson.Settings.Current.Preferences);
+        for (var i = 2; i <= 11; i++)
+        {
+            await SayAsync($"wish {i}");
+        }
+
+        // The oldest makes room.
+        Assert.Equal(Enumerable.Range(2, 10).Select(i => $"wish {i}"), lesson.Settings.Current.Preferences);
+        Assert.Equal(12, told.Count);
+        Assert.All(told, Assert.Null);
+
+        async Task SayAsync(string wish)
+        {
+            // Without a sentence or a block, this is still an answer.
+            var asked = lesson.Tutor.Questions.Count;
+            lesson.Tutor.Answers.Enqueue(new([new Prefer(wish)]));
+            lesson.Teacher.Ask("From now on");
+            await lesson.RunAsync(() => lesson.Tutor.Questions.Count > asked && lesson.Teacher.View.State == TeacherState.Idle);
+        }
+    }
+
+    [Fact]
+    public async Task A_preference_that_cannot_be_saved_is_said_and_the_answer_goes_on()
+    {
+        await using var lesson = new Lesson();
+        var told = new List<string?>();
+        lesson.Teacher.Remembered += told.Add;
+        lesson.Settings.Fail = new IOException("The disk is full.");
+        lesson.Tutor.Answers.Enqueue(new([new Prefer("short notes"), Cells]));
+        lesson.Teacher.Ask(Deep);
+        await lesson.RunUntilIdleAsync();
+        Assert.Equal(["The disk is full."], told);
+        Assert.Equal([Cells], lesson.Board.Sight.Blocks.Select(b => b.Content));
+    }
+
+    /// <summary>What the student stopped before it was its turn does not count.</summary>
+    [Fact]
+    public async Task A_preference_waits_its_turn_in_the_answer()
+    {
+        await using var lesson = new Lesson();
+        lesson.Board.Length = TimeSpan.FromSeconds(30);
+        lesson.Tutor.Answers.Enqueue(new([Cells, new Prefer("short notes")]));
+        lesson.Teacher.Ask(Deep);
+        await lesson.UntilAsync(() => lesson.Log.IndexOf("write") >= 0);
+        lesson.Teacher.Stop();
+        await lesson.UntilAsync(() => lesson.Log.Count("finished") == 1);
+        await Lesson.SettleAsync();
+        Assert.Empty(lesson.Settings.Current.Preferences);
+    }
+
+    [Fact]
     public async Task A_block_that_fails_does_not_end_the_answer()
     {
         await using var lesson = new Lesson();

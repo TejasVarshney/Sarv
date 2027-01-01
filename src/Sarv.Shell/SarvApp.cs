@@ -35,6 +35,9 @@ internal sealed class SarvApp
     private string? _lastSaved;
     private bool _isQuitting;
 
+    /// <summary>What to say about a wish of the student for all answers, until the answer in which it came is over.</summary>
+    private string? _remembered;
+
     public SarvApp(Parts parts, SarvFolders folders, AppLog log, IDesktop desktop)
     {
         (_parts, _folders, _log) = (parts, folders, log);
@@ -45,6 +48,8 @@ internal sealed class SarvApp
         _teacher.Recorded += log.Recorded;
         _teacher.BoardOpened += log.BoardOpened;
         _teacher.BoardClosed += () => log.Note(LogNote.BoardClosed);
+        _teacher.Remembered += problem => _remembered = problem is null ? Texts.Get(Text.Remembered) : Texts.Get(Text.NotSaved, problem);
+        _teacher.Changed += SayWhatIsRemembered;
         parts.Key.Shortcut = parts.Settings.Current.Shortcut;
         parts.Key.Paused = true;
         _startsWithWindows = parts.Settings.Current.StartWithWindows;
@@ -260,6 +265,20 @@ internal sealed class SarvApp
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             _log.Fault(e);
+        }
+    }
+
+    private void SayWhatIsRemembered(TeacherView view)
+    {
+        if (view.State == TeacherState.Idle && Interlocked.Exchange(ref _remembered, null) is { } text)
+        {
+            Island.Window.DispatcherQueue.Queue(() =>
+            {
+                if (!_isQuitting)
+                {
+                    Island.Say(new(text, CanShowFile: false));
+                }
+            });
         }
     }
 

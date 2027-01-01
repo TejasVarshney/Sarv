@@ -120,29 +120,17 @@ public sealed class Blackboard(BoardState state)
     /// Removes a block as if it had never been there: no <see cref="Undo"/> brings it back. For one that no pen can write.
     /// False when it is neither on the board nor in a step.
     /// </summary>
-    public bool Forget(string id)
-    {
-        var all = _before.Append(State).ToList();
-        if (!all.Any(s => s.Blocks.Any(b => b.Id == id)))
-        {
-            return false;
-        }
+    public bool Forget(string id) => Erase(b => b.Id == id, _ => null);
 
-        // A step in which nothing else happened is none any more. Else Undo would seem to do nothing once.
-        var kept = new List<BoardState>();
-        foreach (var state in all.Select(s => s with { Blocks = [.. s.Blocks.Where(b => b.Id != id)] }))
-        {
-            if (kept.Count == 0 || !kept[^1].Blocks.SequenceEqual(state.Blocks) || !ReferenceEquals(kept[^1].Strokes, state.Strokes))
-            {
-                kept.Add(state);
-            }
-        }
-
-        _before.Clear();
-        _before.AddRange(kept.Take(kept.Count - 1));
-        Show(kept[^1] with { Talk = State.Talk });
-        return true;
-    }
+    /// <summary>
+    /// Makes a block again what it was before it was written anew, as if that had never happened: no <see cref="Undo"/>
+    /// brings the new content back. For one that no pen can write. False when that content is nowhere any more.
+    /// </summary>
+    /// <param name="written">The content that goes. Another one that came after it stays.</param>
+    /// <param name="before">The block as it was. Its place and its strokes are still those of now.</param>
+    public bool TakeBack(string id, ScriptCommand written, BoardBlock before) => Erase(
+        b => b.Id == id && ReferenceEquals(b.Content, written),
+        b => b with { By = before.By, Content = before.Content, Picture = before.Picture });
 
     public bool Remove(string id)
     {
@@ -268,6 +256,31 @@ public sealed class Blackboard(BoardState state)
         bool IsMeant(BoardBlock b) => b.Id == id && SearchOf(b.Content) == wanted.Search;
 
         BoardState WithChange(BoardState s) => s with { Blocks = [.. s.Blocks.Select(b => IsMeant(b) ? change(b) : b)] };
+    }
+
+    /// <summary>Changes the blocks that are meant now and in the states before, or takes them away. False when there are none.</summary>
+    private bool Erase(Func<BoardBlock, bool> isMeant, Func<BoardBlock, BoardBlock?> change)
+    {
+        var all = _before.Append(State).ToList();
+        if (!all.Any(s => s.Blocks.Any(isMeant)))
+        {
+            return false;
+        }
+
+        // A step in which nothing else happened is none any more. Else Undo would seem to do nothing once.
+        var kept = new List<BoardState>();
+        foreach (var state in all.Select(s => s with { Blocks = [.. s.Blocks.Select(b => isMeant(b) ? change(b) : b).OfType<BoardBlock>()] }))
+        {
+            if (kept.Count == 0 || !kept[^1].Blocks.SequenceEqual(state.Blocks) || !ReferenceEquals(kept[^1].Strokes, state.Strokes))
+            {
+                kept.Add(state);
+            }
+        }
+
+        _before.Clear();
+        _before.AddRange(kept.Take(kept.Count - 1));
+        Show(kept[^1] with { Talk = State.Talk });
+        return true;
     }
 
     private bool Step(string id, Func<BoardBlock, BoardBlock> change)

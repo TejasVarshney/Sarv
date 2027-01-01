@@ -460,7 +460,16 @@ internal sealed class BoardSurface(IPanel panel) : IBoardSurface
                 }
 
                 _context.Transform = transform;
-                if (!shown.IsOpen)
+                if (shown.Wiped is { } wiped)
+                {
+                    // The duster goes over it from left to right.
+                    const float away = 1000;
+                    var (left, top) = ((float)(shown.At.X + (ink.Size.Width * wiped)), (float)shown.At.Y);
+                    _context.PushAxisAlignedClip(new(left, top - away, left + (float)ink.Size.Width + away, top + (float)ink.Size.Height + away), AntialiasMode.PerPrimitive);
+                    ink.Draw(_context, shown.At, Later, 1, shown.Found);
+                    _context.PopAxisAlignedClip();
+                }
+                else if (!shown.IsOpen)
                 {
                     ink.Draw(_context, shown.At, shown.Since ?? Later, 1, shown.Found);
                 }

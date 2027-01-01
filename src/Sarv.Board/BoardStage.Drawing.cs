@@ -15,6 +15,7 @@ public sealed partial class BoardStage
     private static readonly TimeSpan Appearing = TimeSpan.FromMilliseconds(400);
     private static readonly TimeSpan Leaving = TimeSpan.FromMilliseconds(200);
     private static readonly TimeSpan Shifting = TimeSpan.FromMilliseconds(200);
+    private static readonly TimeSpan Wiping = TimeSpan.FromMilliseconds(200);
     private static readonly TimeSpan PictureComing = TimeSpan.FromMilliseconds(300);
     private static readonly TimeSpan NextLook = TimeSpan.FromMilliseconds(15);
     private static readonly TimeSpan BeforeTryingAgain = TimeSpan.FromSeconds(1);
@@ -173,6 +174,7 @@ public sealed partial class BoardStage
             (_curtainFor, _curtain, _opacityFrom, _opacityTo) = (Showing.Closed, default, 0, 0);
         }
 
+        var wiped = Wipe(ref state, writing, showing, hand.Text?.Block, hasMotion && !isFresh, now);
         Place(state, look, surface, writing, hand.Held, hasMotion, isFresh, now);
         if (View.Blocks.FirstOrDefault(b => b.Id == toShow) is { Id: not null, Area: var area })
         {
@@ -180,9 +182,9 @@ public sealed partial class BoardStage
             View.Follow(area, ColumnOf(area, state.Page));
         }
 
-        var written = Write(writing, showing, hand.Text?.Block, state.Page, now);
-        SayWhoWrites(written.Count > 0);
-        var frame = Frame(state, look, showing, written, hand, hasMotion, now);
+        var written = Write(writing, wiped, showing, hand.Text?.Block, state.Page, now);
+        SayWhoWrites(written.Count + wiped.Count > 0);
+        var frame = Frame(state, look, showing, wiped, written, hand, hasMotion, now);
         if (written.Count > 0 || frame.IsMoving || _curtain.IsRunning(now) || frame.Blocks.Any(b => !b.IsSettled))
         {
             next = now + NextLook;
@@ -198,6 +200,46 @@ public sealed partial class BoardStage
 
         Shown(showing, now);
         return isNew;
+    }
+
+    /// <summary>
+    /// Wipes off blocks that are to be written anew. Gives how far each of them is.
+    /// </summary>
+    /// <param name="state">Until such a block is gone, it is in here as it was. So it keeps its room, and nothing below it moves.</param>
+    /// <param name="open">In this one the student types now, and nobody sees what was there.</param>
+    private Dictionary<string, double> Wipe(ref BoardState state, List<Writing> writing, Showing showing, string? open, bool hasMotion, TimeSpan now)
+    {
+        var wiped = new Dictionary<string, double>();
+        var board = state.Id;
+        foreach (var block in writing)
+        {
+            if (block is not { Id: { } id, Before: { } before } || state.Blocks.FirstOrDefault(b => b.Id == id) is not { } after)
+            {
+                continue;
+            }
+
+            if (block.Started is null)
+            {
+                var isSeen = _placed?.Id == board && _made.TryGetValue(id, out var known) && known.Made is not null && ReferenceEquals(known.Block.Content, before.Content);
+                block.Wiping = isSeen && hasMotion ? Wiping : default;
+            }
+
+            bool isFinished;
+            lock (_gate)
+            {
+                isFinished = block.IsFinished || showing == Showing.Closing || id == open || !ReferenceEquals(after.Content, block.Content);
+            }
+
+            var wiping = new Glide(block.Started ?? now, block.Wiping);
+            if (!isFinished && wiping.IsRunning(now))
+            {
+                wiped[id] = wiping.Share(now);
+                var old = after with { By = before.By, Content = before.Content, Picture = before.Picture };
+                state = state with { Blocks = [.. state.Blocks.Select(b => b.Id == id ? old : b)] };
+            }
+        }
+
+        return wiped;
     }
 
     /// <summary>Makes the ink of new blocks, and finds the place of all.</summary>
@@ -228,8 +270,10 @@ public sealed partial class BoardStage
 
             var made = surface.Make(block, look);
             _made[block.Id] = (block, look.Most, made);
-            saysOther |= known.Block is { } before && !(ReferenceEquals(before.Content, block.Content) && ReferenceEquals(before.Picture, block.Picture));
-            if (hasMotion && !isFresh && known.Made is not null && known.Block.Picture is null && block.Picture is not null)
+            var isSameContent = known.Block is { } before && ReferenceEquals(before.Content, block.Content);
+            saysOther |= known.Block is not null && !(isSameContent && ReferenceEquals(known.Block.Picture, block.Picture));
+            _coming.Remove(block.Id);
+            if (hasMotion && !isFresh && isSameContent && known.Made is not null && known.Block!.Picture is null && block.Picture is not null)
             {
                 // Reading a picture takes time, and none of its coming should be lost to that.
                 _coming[block.Id] = new(Now, PictureComing);
@@ -238,7 +282,7 @@ public sealed partial class BoardStage
             if (made is null)
             {
                 Trace.TraceWarning($"Left out on the blackboard: a {block.Content.GetType().Name} that cannot be drawn");
-                if (writing.Find(w => w.Id == block.Id) is { } wanted)
+                if (writing.FindLast(w => w.Id == block.Id) is { } wanted)
                 {
                     writing.Remove(wanted);
                     lock (_gate)
@@ -288,8 +332,9 @@ public sealed partial class BoardStage
     }
 
     /// <summary>Moves the pen. Gives how long it has been at each block that is not finished.</summary>
+    /// <param name="wiped">To these the hand comes later.</param>
     /// <param name="open">In this one the student types now, so no other hand writes it any more.</param>
-    private Dictionary<string, TimeSpan> Write(List<Writing> writing, Showing showing, string? open, SizeD page, TimeSpan now)
+    private Dictionary<string, TimeSpan> Write(List<Writing> writing, Dictionary<string, double> wiped, Showing showing, string? open, SizeD page, TimeSpan now)
     {
         var since = new Dictionary<string, TimeSpan>();
         foreach (var block in writing)
@@ -302,6 +347,9 @@ public sealed partial class BoardStage
                 isFinished = block.IsFinished || showing == Showing.Closing || area == default || block.Id == open;
             }
 
+            // The student took the change back meanwhile, or wrote something else there.
+            isFinished = isFinished || (block.Before is not null && !ReferenceEquals(_made[block.Id!].Block.Content, block.Content));
+
             if (block.Started is null)
             {
                 block.Started = now;
@@ -312,7 +360,12 @@ public sealed partial class BoardStage
                 }
             }
 
-            if (!isFinished && now - block.Started.Value is var spent && spent < _made[block.Id!].Made!.Duration)
+            if (wiped.ContainsKey(block.Id!))
+            {
+                continue;
+            }
+
+            if (!isFinished && now - block.Started.Value - block.Wiping is var spent && spent < _made[block.Id!].Made!.Duration)
             {
                 since[block.Id!] = spent;
                 continue;
@@ -342,7 +395,8 @@ public sealed partial class BoardStage
         return block.Y >= column.Y && block.Bottom <= column.Bottom ? column : block;
     }
 
-    private BoardFrame Frame(BoardState state, BoardLook look, Showing showing, Dictionary<string, TimeSpan> since, BoardHand hand, bool hasMotion, TimeSpan now)
+    private BoardFrame Frame(
+        BoardState state, BoardLook look, Showing showing, Dictionary<string, double> wiped, Dictionary<string, TimeSpan> since, BoardHand hand, bool hasMotion, TimeSpan now)
     {
         var target = showing == Showing.Closing ? Showing.Closing : Showing.Open;
         if (_curtainFor != target)
@@ -366,7 +420,8 @@ public sealed partial class BoardStage
             var (spot, moved) = (_spots[block.Id], hand.Moving is { } moving && moving.Id == block.Id ? moving.At : (Pt?)null);
             return new(
                 block, moved ?? spot.At(now), since.TryGetValue(block.Id, out var spent) ? spent : null, moved is not null || spot.Glide.IsRunning(now),
-                _coming.GetValueOrDefault(block.Id).Share(now), block.Id == hand.Text?.Block);
+                _coming.GetValueOrDefault(block.Id).Share(now), block.Id == hand.Text?.Block,
+                wiped.TryGetValue(block.Id, out var share) ? share : null);
         }
     }
 

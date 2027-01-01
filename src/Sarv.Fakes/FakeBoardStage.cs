@@ -121,7 +121,14 @@ public sealed class FakeBoardStage(TimeProvider time, CallLog? log = null) : IBo
         var line = ScriptWriter.Line(command);
         lock (_gate)
         {
-            _board.Add(answer, Writer.Teacher, command);
+            if (command is Change change)
+            {
+                _board.Replace(change.Block, change.To, Writer.Teacher);
+            }
+            else
+            {
+                _board.Add(answer, Writer.Teacher, command);
+            }
         }
 
         log?.Add($"write {line}");
