@@ -54,6 +54,9 @@ internal sealed partial class FormulaInk : MathPainter<FormulaInk.Outline, Color
 
     private static readonly Typography.OpenFont.Typeface MathFont = new Fonts([], 1).MathTypeface;
 
+    // CSharpMath and its font keep things that two threads must not fill at once. The board and an export of it do.
+    private static readonly Lock OneAtATime = new();
+
     private readonly string _latex;
     private readonly Outline _outline = new();
     private readonly TimeSpan _longestWork;
@@ -71,7 +74,10 @@ internal sealed partial class FormulaInk : MathPainter<FormulaInk.Outline, Color
         FontSize = (float)size;
         DisplayErrorInline = false;
         LocalTypefaces = TimeLimit();
-        IsTypeset = Typeset();
+        lock (OneAtATime)
+        {
+            IsTypeset = Typeset();
+        }
     }
 
     /// <summary>False for broken or unknown LaTeX, for signs the font lacks such as Hindi, for what would take too long, and for nothing at all.</summary>

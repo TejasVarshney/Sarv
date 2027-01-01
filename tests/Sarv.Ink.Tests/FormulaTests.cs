@@ -13,6 +13,15 @@ public sealed class FormulaTests : IDisposable
 
     public FormulaTests() => _maker = new(_paper.Context, Chalk.Dark);
 
+    /// <summary>The board and an export of it draw the same formulas on two threads.</summary>
+    [Fact]
+    public async Task Formulas_are_typeset_by_several_threads_at_once()
+    {
+        string[] formulas = [@"x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}", @"\ce{6CO2 + 6H2O -> C6H12O6 + 6O2}"];
+        var typeset = await Task.WhenAll(Enumerable.Range(0, 64).Select(i => Task.Run(() => new FormulaInk(formulas[i % 2], 30).IsTypeset)));
+        Assert.DoesNotContain(false, typeset);
+    }
+
     [Theory]
     [InlineData(@"\frac{-b \pm \sqrt{b^2-4ac}}{2a}")]
     [InlineData(@"\int_0^\infty e^{-x^2}\,dx = \frac{\sqrt{\pi}}{2}")]
