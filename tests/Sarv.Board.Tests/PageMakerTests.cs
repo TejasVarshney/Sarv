@@ -3,6 +3,8 @@ using Sarv.Core.Geometry;
 using Sarv.Core.Script;
 using Sarv.Ink;
 using Sarv.Windows;
+using Vortice.Direct2D1;
+using Vortice.Direct3D;
 using Vortice.Direct3D11;
 using Vortice.DXGI;
 
@@ -65,8 +67,8 @@ public sealed class PageMakerTests
     [Fact]
     public void A_block_beside_the_page_makes_it_wider_and_nothing_else()
     {
-        var page = Assert.Single(Split([(new(2000, 100, 300, 40), "b1"), (new(-900, 100, 300, 40), "b2"), (new(64, 64, 300, 40), "b3")]));
-        Assert.Equal(new(-932, 0, 2332 + 932, 960), page.Area);
+        var page = Assert.Single(Split([(new(1800, 100, 300, 40), "b1"), (new(-800, 100, 300, 40), "b2"), (new(64, 64, 300, 40), "b3")]));
+        Assert.Equal(new(-832, 0, 2132 + 832, 960), page.Area);
     }
 
     [Fact]
@@ -130,12 +132,79 @@ public sealed class PageMakerTests
         Assert.InRange(twice.Y, (at.Y * 2) - 3, (at.Y * 2) + 3);
     }
 
+    /// <summary>A page that reached so far would be a strip with writing too small to read.</summary>
     [Fact]
-    public void Something_very_far_away_makes_the_page_smaller_and_not_impossible()
+    public void Something_very_far_away_gets_a_page_of_its_own()
     {
         var board = Board(Heading("Cells"));
-        var page = PageMaker.Pages(board with { Blocks = [.. board.Blocks, Moved("b9", new(30000, 100))] }, Chalk.Dark, 2).Single();
-        Assert.Equal(8192, page.Width);
+        var pages = PageMaker.Pages(board with { Blocks = [.. board.Blocks, Moved("b9", new(30000, 100))] }, Chalk.Dark, 2).ToList();
+        Assert.Equal([(3072, 1920), (3072, 1920)], pages.Select(p => (p.Width, p.Height)));
+        Assert.All(pages, p => Assert.NotEqual(default, Written(p)));
+    }
+
+    [Fact]
+    public void Pages_beside_each_other_come_from_the_left_to_the_right_before_the_next_row()
+    {
+        var pages = Split([(new(64, 1100, 300, 40), "b1"), (new(Left + (3 * 1536) + 100, 100, 300, 40), "b2"), (new(64, 64, 300, 40), "b3"), (new(Left - 1000, 100, 200, 40), "b4")]);
+        Assert.Equal(["b4", "b3", "b2", "b1"], pages.Select(p => p.Blocks.Single().Id));
+        Assert.Equal([Left - 1536, Left, Left + (3 * 1536), Left], pages.Select(p => p.Area.X));
+    }
+
+    [Fact]
+    public void A_stroke_that_goes_far_to_the_side_is_on_every_page_it_goes_over()
+    {
+        var board = Board() with { Strokes = [new([new(100, 100), new(Left + (2 * 1536) + 100, 200)], Chalk.Dark.Student, 4)] };
+        var pages = PageMaker.Split([], new Dictionary<string, RectD>(), board);
+        Assert.Equal([Left, Left + 1536, Left + (2 * 1536)], pages.Select(p => p.Area.X));
+        Assert.All(pages, p => Assert.Equal((1536, 960), (p.Area.Width, p.Area.Height)));
+    }
+
+    /// <summary>As when a stroke of a block goes very far. Each pixel takes four bytes, several times over.</summary>
+    [Fact]
+    public void No_page_has_more_than_16_million_pixels()
+    {
+        var board = Board(Heading("Cells"));
+        board = board with { Blocks = [board.Blocks[0] with { Strokes = [new([new(0, 0), new(7000, 5000)], Chalk.Dark.Student, 4)] }] };
+        var page = PageMaker.Pages(board, Chalk.Dark, 2).Single();
+        Assert.InRange((long)page.Width * page.Height, 15_000_000, 16_000_000);
+    }
+
+    /// <summary>A page is 24 MB, and .NET is in no hurry to clear that away.</summary>
+    [Fact]
+    public void Pages_that_are_used_up_one_after_the_other_share_their_memory()
+    {
+        var board = Board(Heading("Cells"));
+        board = board with { Blocks = [.. board.Blocks, Moved("b9", new(200, 4000)), Moved("b10", new(1800, 8000))] };
+        var apart = PageMaker.Pages(board, Chalk.Dark, 1).ToList();
+        byte[]? last = null;
+        foreach (var (i, page) in PageMaker.Pages(board, Chalk.Dark, 1, usedUp: true).Index())
+        {
+            Assert.Equal(apart[i].Pixels, page.Pixels);
+            Assert.Equal(i == 1, ReferenceEquals(last, page.Pixels));
+            last = page.Pixels;
+        }
+
+        Assert.Equal(3, apart.Select(p => p.Pixels).Distinct().Count());
+    }
+
+    /// <summary>Each picture would otherwise wait with all its points until its page is drawn.</summary>
+    [Fact]
+    public void A_block_that_was_only_measured_is_let_go_of()
+    {
+        D3D11.D3D11CreateDevice(null, DriverType.Warp, DeviceCreationFlags.BgraSupport, null!, out var made).CheckError();
+        using var device = made!;
+        using var shapes = D2D1.D2D1CreateFactory<ID2D1Factory1>();
+        using var dxgiDevice = device.QueryInterface<IDXGIDevice>();
+        using var d2dDevice = shapes.CreateDevice(dxgiDevice);
+        using var plain = d2dDevice.CreateDeviceContext(DeviceContextOptions.None);
+        using var context = plain.QueryInterface<ID2D1DeviceContext1>();
+        using var painter = new BoardPainter(shapes, context, () => true);
+        var look = new BoardLook(new("", new(0, 0, 100, 100), 1, false), Chalk.Dark, Page);
+        var block = Board(Heading("Cells")).Blocks[0];
+        var size = painter.SizeOf(block, look);
+        Assert.Equal(0, painter.Inks);
+        Assert.Equal(painter.InkOf(block, look)!.Size, size);
+        Assert.Equal(1, painter.Inks);
     }
 
     [Fact]

@@ -22,6 +22,9 @@ public sealed class BoardExportTests : IDisposable
     private readonly BoardStage _stage;
     private int _pages = 1;
 
+    /// <summary>What goes wrong after the pages.</summary>
+    private Exception? _fault;
+
     /// <summary>What holds the drawing of the pages up.</summary>
     private ManualResetEventSlim _may = new(true);
 
@@ -128,6 +131,69 @@ public sealed class BoardExportTests : IDisposable
         Assert.Equal((null, "Not exported"), Write("Cells", ExportKind.Pdf));
         Assert.Equal((null, "Not exported"), Write("Cells", ExportKind.Picture));
         Assert.Empty(Files());
+    }
+
+    [Theory]
+    [InlineData(ExportKind.Picture)]
+    [InlineData(ExportKind.Pdf)]
+    public void Too_little_memory_is_said_and_leaves_nothing(ExportKind kind)
+    {
+        _fault = new OutOfMemoryException();
+        Assert.Equal((null, "Not exported"), Write("Cells", kind));
+        Assert.Empty(Files());
+    }
+
+    /// <summary>The first lacks memory, and then whoever is told of it does as well.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_failed_export_stops_neither_the_next_nor_saving_nor_deleting(bool listenerFails)
+    {
+        using var ui = new OneThread();
+        using var stage = StageWithKeeper(ui);
+        var told = new List<Exported>();
+        stage.Exported += e =>
+        {
+            told.Add(e);
+            if (listenerFails && told.Count == 1)
+            {
+                throw new OutOfMemoryException();
+            }
+        };
+        await stage.OpenAsync(Screen, null, TestContext.Current.CancellationToken).WaitAsync(Long, TestContext.Current.CancellationToken);
+        ui.Do(() => stage.Current.Add(default, Writer.Teacher, new BoardText(BoardTextKind.Heading, "Cells")));
+        _fault = new OutOfMemoryException();
+        ui.Do(() => stage.Export(ExportKind.Pdf));
+        Eventually(() => told.Count == 1);
+        Assert.Equal(new(null, "Not exported"), told[0]);
+
+        await stage.SaveAsync(isQuitting: false).WaitAsync(Long, TestContext.Current.CancellationToken);
+        Assert.Single(Kept());
+        _fault = null;
+        ui.Do(() => stage.Export(ExportKind.Pdf));
+        Eventually(() => told.Count == 2);
+        Assert.Equal("Exported", told[1].Message);
+        var isDeleted = false;
+        await stage.ForgetAsync(() => isDeleted = true).WaitAsync(Long, TestContext.Current.CancellationToken);
+        Assert.True(isDeleted);
+    }
+
+    /// <summary>Quitting waits only for some seconds, and the board is what the student would miss most.</summary>
+    [Fact]
+    public async Task The_board_is_saved_while_an_export_still_goes_on()
+    {
+        using var ui = new OneThread();
+        using var stage = StageWithKeeper(ui);
+        await stage.OpenAsync(Screen, null, TestContext.Current.CancellationToken).WaitAsync(Long, TestContext.Current.CancellationToken);
+        ui.Do(() => stage.Current.Add(default, Writer.Teacher, new BoardText(BoardTextKind.Heading, "Cells")));
+        _may.Reset();
+        ui.Do(() => stage.Export(ExportKind.Pdf));
+        var saving = stage.SaveAsync(isQuitting: true);
+        Assert.True(SpinWait.SpinUntil(() => Kept().Length == 1, TimeSpan.FromSeconds(1.5)), "The board waited for the export.");
+        Assert.False(saving.IsCompleted);
+        _may.Set();
+        await saving.WaitAsync(Long, TestContext.Current.CancellationToken);
+        Assert.Equal(["Cells.pdf"], Files());
     }
 
     /// <summary>"Delete everything" finds them by this.</summary>
@@ -286,8 +352,16 @@ public sealed class BoardExportTests : IDisposable
             }
 
             _may.Wait(Long);
-            return Enumerable.Range(1, _pages).Select(i => new PagePicture(4, 2, [.. Enumerable.Repeat((byte)(i * 10), 32)]));
+            return Enumerable.Range(1, _pages + 1).TakeWhile(i => i <= _pages || (_fault is { } fault ? throw fault : false))
+                .Select(i => new PagePicture(4, 2, [.. Enumerable.Repeat((byte)(i * 10), 32)]));
         },
+    };
+
+    private string[] Kept() => Directory.Exists(Path.Combine(_folder, "Boards")) ? Directory.GetFiles(Path.Combine(_folder, "Boards"), "*.sarvboard") : [];
+
+    private BoardStage StageWithKeeper(OneThread ui) => new(ui.Queue, _settings, TimeProvider.System, _ => new StandInWindow { HasMotion = false })
+    {
+        Words = SomeWords.All, Exports = Exports(), Keeper = new(Path.Combine(_folder, "Boards"), TimeProvider.System) { Words = SomeWords.All },
     };
 
     private (string? Name, string Message) Write(string title, ExportKind kind)

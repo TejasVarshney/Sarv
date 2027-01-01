@@ -84,7 +84,7 @@ public class KokoroVoicesTests
 
     /// <summary>It would have to wait for the other language otherwise, which it may not even need.</summary>
     [Fact]
-    public async Task Getting_ready_gives_way_to_a_sentence()
+    public async Task Getting_ready_gives_way_to_a_sentence_and_goes_on_after_it()
     {
         using var folder = new Folder("af_heart", "hf_alpha");
         using var goOn = new ManualResetEventSlim();
@@ -104,8 +104,7 @@ public class KokoroVoicesTests
         goOn.Set();
         await sentence;
         await ready;
-        Assert.Equal("af_heart: One.", model.Said[1]);
-        Assert.Equal(2, model.Said.Count);
+        Assert.Equal(["af_heart: This is the first one.", "af_heart: One.", "hf_alpha: यह पहला है।"], model.Said);
     }
 
     /// <summary>With empty files.</summary>

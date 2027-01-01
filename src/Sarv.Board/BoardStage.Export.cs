@@ -45,7 +45,8 @@ public sealed partial class BoardStage
 
         async Task ExportAfter(Task before)
         {
-            await before.ConfigureAwait(false);
+            // However that one ended, this one is wanted too.
+            await before.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             TellExported(await Task.Run(() => exports.Write(board, chalk, kind)).ConfigureAwait(false));
         }
     }
@@ -72,11 +73,9 @@ public sealed partial class BoardStage
             last = _exporting;
         }
 
-        try
-        {
-            await last.WaitAsync(ExportsLimit, _time);
-        }
-        catch (TimeoutException)
+        // One that failed is over as well.
+        await last.WaitAsync(ExportsLimit, _time).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        if (!last.IsCompleted)
         {
             Trace.TraceWarning("An export did not end in time.");
         }

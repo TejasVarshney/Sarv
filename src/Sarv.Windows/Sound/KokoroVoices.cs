@@ -71,7 +71,7 @@ public sealed class KokoroVoices : IDisposable
     public static IReadOnlyList<VoiceInfo> In(string folder) =>
         File.Exists(Path.Combine(folder, ModelFile)) && File.Exists(Path.Combine(folder, SignsFile)) ? [.. Known.Where(v => File.Exists(FileOf(folder, v.Id)))] : [];
 
-    /// <summary>Loads it and has it speak once, unheard, for both languages. The first real sentence is not slowed down then. It gives way to one.</summary>
+    /// <summary>Loads it and has it speak once, unheard, for both languages. The first real sentence is not slowed down then. It gives way to those that are wanted meanwhile.</summary>
     public async Task WarmUpAsync()
     {
         if (_model is not null)
@@ -81,7 +81,15 @@ public sealed class KokoroVoices : IDisposable
 
         foreach (var (language, text) in new[] { ("en", "This is the first one."), ("hi", "यह पहला है।") })
         {
-            if (Volatile.Read(ref _wanted) == 0 && Voices.FirstOrDefault(v => v.Language.StartsWith(language, StringComparison.Ordinal)) is { } voice)
+            while (Volatile.Read(ref _wanted) > 0)
+            {
+                // Its turn comes after all that wait already.
+                await _oneAtATime.WaitAsync().ConfigureAwait(false);
+                _oneAtATime.Release();
+                await Task.Yield();
+            }
+
+            if (Voices.FirstOrDefault(v => v.Language.StartsWith(language, StringComparison.Ordinal)) is { } voice)
             {
                 await MakeAsync(text, voice.Id, 1, default).ConfigureAwait(false);
             }

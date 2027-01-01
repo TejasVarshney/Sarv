@@ -305,6 +305,16 @@ public sealed class SettingsLogicTests : IDisposable
         Assert.False(File.Exists(other));
     }
 
+    /// <summary>It is the picture of a saved drawing, and could be an exported board as well.</summary>
+    [Fact]
+    public void A_held_file_is_said_once()
+    {
+        var (drawing, held) = (Path.Combine(Saved, "today.sarv"), Path.Combine(Saved, "today.png"));
+        File.WriteAllText(drawing, "x");
+        using var hold = new FileStream(held, FileMode.Create, FileAccess.Write, FileShare.None);
+        Assert.Equal([held], Logic().DeleteEverything(savedDrawingsToo: true));
+    }
+
     [Fact]
     public void What_the_student_put_beside_the_boards_stays()
     {

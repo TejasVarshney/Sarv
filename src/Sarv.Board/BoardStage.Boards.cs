@@ -65,11 +65,8 @@ public sealed partial class BoardStage
             Trace.TraceWarning("A picture of the screen did not come in time for the board.");
         }
 
-        await ExportsEnd().ConfigureAwait(false);
-        if (Keeper is { } keeper)
-        {
-            await keeper.FlushAsync(isQuitting).ConfigureAwait(false);
-        }
+        // At the same time: whoever quits waits only for some seconds, and the board must not be lost for an export.
+        await Task.WhenAll(Keeper?.FlushAsync(isQuitting) ?? Task.CompletedTask, ExportsEnd()).ConfigureAwait(false);
     }
 
     /// <inheritdoc cref="BoardKeeper.ForgetAsync"/>

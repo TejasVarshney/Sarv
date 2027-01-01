@@ -40,6 +40,9 @@ internal sealed class BoardPainter(ID2D1Factory1 shapes, ID2D1DeviceContext1 con
     /// <summary>The frame round the block that the student has chosen last.</summary>
     private (SizeD Size, ID2D1PathGeometry Shape)? _frame;
 
+    /// <summary>How many blocks it has ready for drawing.</summary>
+    internal int Inks => _inks.Count;
+
     private PenInk Pen => _pen ??= new(shapes, context, _round);
 
     /// <returns>Null when the block cannot be drawn.</returns>
@@ -77,6 +80,19 @@ internal sealed class BoardPainter(ID2D1Factory1 shapes, ID2D1DeviceContext1 con
 
         _inks[block.Id] = (block, look.Most, ink);
         return ink;
+    }
+
+    /// <summary>How large the block is. What was made for it is let go of again, for a picture is large.</summary>
+    /// <returns>Null when the block cannot be drawn.</returns>
+    public SizeD? SizeOf(BoardBlock block, BoardLook look)
+    {
+        var size = InkOf(block, look)?.Size;
+        if (_inks.Remove(block.Id, out var made))
+        {
+            made.Ink?.Dispose();
+        }
+
+        return size;
     }
 
     /// <summary>Makes the ink that this frame needs, and lets go of what it does not.</summary>

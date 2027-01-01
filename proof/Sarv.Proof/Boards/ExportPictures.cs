@@ -42,6 +42,7 @@ internal static class ExportPictures
 
     private static void TakeAll(RemoteBoard app, MonitorInfo monitor, string folder, Report report)
     {
+        var empty = app.Memory;
         app.Ask("get-ready");
         app.WaitUntilStill(20);
         app.Ask("open");
@@ -106,7 +107,14 @@ internal static class ExportPictures
         void GoesOnMeanwhile()
         {
             app.AddUntil(60);
-            Thread.Sleep(600);
+
+            // The first picture came at the beginning.
+            for (var i = Enumerable.Range(0, 60).Count(b => BlocksProof.Contents[b % BlocksProof.Contents.Length] is Picture); i > 1; i--)
+            {
+                app.Ask($"found {PlantCell.File}");
+            }
+
+            app.WaitUntilStill(20);
             app.Ask("ask");
             app.Ask($"write {ScriptWriter.Line(BlocksProof.Contents.OfType<Sketch>().Single())}");
             Thread.Sleep(300);
@@ -131,6 +139,22 @@ internal static class ExportPictures
             report.Check("meanwhile", said.StartsWith("Exported", StringComparison.Ordinal) && At95(during) <= 17.5 && answer < 100,
                 $"60 blocks as a PDF of {new FileInfo(said.Split('|')[^1]).Length / 1e6:F1} MB in {took.TotalSeconds:F1} s, {(most - memory) / 1e6:F0} MB more for that time; the window answers after {answer} ms; "
                 + $"95% of the gaps between frames {At95(during):F1} ms, longest {during.LastOrDefault():F1}, goal 17.5 (before it {At95(before):F1}, longest {before.LastOrDefault():F1})");
+            report.Check("memory", (most - empty) / 1e6 < 250, $"{(most - empty) / 1e6:F0} MB more than the app before its board was ever opened, at the most during this export, goal 250; {(memory - empty) / 1e6:F0} right before it");
+
+            // What an export leaves behind would add up.
+            long After(int exports)
+            {
+                for (var i = 0; i < exports; i++)
+                {
+                    app.Ask("export Pdf");
+                    Wait();
+                }
+
+                return app.Memory;
+            }
+
+            var (few, many) = (After(3), After(10));
+            report.Check("again and again", (many - few) / 1e6 < 50, $"10 more exports of this board leave {(many - few) / 1e6:F0} MB more behind, goal 50; {(many - empty) / 1e6:F0} MB more than the empty app at the end");
             app.WaitUntilStill(10);
         }
 

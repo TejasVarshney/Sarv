@@ -14,8 +14,6 @@ public sealed partial class PdfWriterTests
     public async Task A_pdf_has_a_page_for_each_page()
     {
         using var file = new MemoryStream();
-
-        // As when something else is in the stream already: its places count from the beginning of the PDF.
         PdfWriter.Write(file, [Page(300, 200), Page(200, 400)]);
         var text = Encoding.Latin1.GetString(file.ToArray());
         Assert.StartsWith("%PDF-1.7\n", text);

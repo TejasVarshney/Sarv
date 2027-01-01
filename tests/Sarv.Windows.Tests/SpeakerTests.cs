@@ -102,7 +102,9 @@ public class SpeakerTests
     public async Task Cancelling_while_the_device_opens_plays_nothing()
     {
         var opening = new TaskCompletionSource<ISoundOutput>();
-        var asked = new TaskCompletionSource();
+
+        // Or the rest of this test could run inside the opening, and wait for its own end.
+        var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var speaker = SpeakerWith(() =>
         {
             asked.SetResult();

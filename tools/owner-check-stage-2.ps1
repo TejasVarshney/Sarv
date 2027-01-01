@@ -27,7 +27,8 @@ if ($Program -like "$root*") {
     $sources = Get-ChildItem (Join-Path $root 'src'), (Join-Path $root 'skills') -Recurse -File -Include *.cs, *.xaml, *.resw, SKILL.md |
         Where-Object { $_.FullName -notmatch '\\Sarv\.Fakes\\|\\Testing\\' }
     $changed = ($sources | Measure-Object LastWriteTimeUtc -Maximum).Maximum
-    $built = (Get-ChildItem (Split-Path $Program -Parent) -Filter 'Sarv*.dll' | Measure-Object LastWriteTimeUtc -Maximum).Maximum
+    # Sarv's words are in the .pri files. When only those changed, no .dll is written anew.
+    $built = (Get-ChildItem (Join-Path (Split-Path $Program -Parent) '*') -Include 'Sarv*.dll', 'Sarv*.pri' | Measure-Object LastWriteTimeUtc -Maximum).Maximum
     if ($built -lt $changed) {
         Write-Host 'This Sarv was built before the last change. Please tell Claude in the chat.' -ForegroundColor Yellow
         exit 1

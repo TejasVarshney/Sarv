@@ -13,7 +13,7 @@ public static class ExportMark
     /// <summary>At the end of the name while one is being written.</summary>
     public const string Unfinished = ".sarv-export";
 
-    /// <summary>In a picture the mark comes after some lines about its colours.</summary>
+    /// <summary>In both kinds of files the mark is among the first hundred bytes. The rest is room for a kind to come.</summary>
     private const int Beginning = 1024;
 
     /// <exception cref="IOException">Another program holds the file.</exception>

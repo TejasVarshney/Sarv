@@ -33,8 +33,8 @@ public sealed class BoardExports(string folder, Func<string, Stream>? create = n
 
     public required BoardWords Words { get; init; }
 
-    /// <summary>Only tests do it in another way.</summary>
-    internal Func<BoardState, Chalk, IEnumerable<PagePicture>> Draw { get; init; } = (board, chalk) => PageMaker.Pages(board, chalk, Sharp);
+    /// <summary>Each page is good until the next is asked for. Only tests do it in another way.</summary>
+    internal Func<BoardState, Chalk, IEnumerable<PagePicture>> Draw { get; init; } = (board, chalk) => PageMaker.Pages(board, chalk, Sharp, usedUp: true);
 
     /// <summary>Takes up to some seconds, so it is not for the thread of the windows. It never fails: the message says what is wrong.</summary>
     [SuppressMessage("Design", "CA1031", Justification = "The student is told, and the board stays as it is.")]
@@ -67,8 +67,9 @@ public sealed class BoardExports(string folder, Func<string, Stream>? create = n
 
             return new(files[0], Words.Exported);
         }
-        catch (Exception e) when (e is not OutOfMemoryException)
+        catch (Exception e)
         {
+            // Also when memory ran out: what the pages took is free again by now.
             files.ForEach(Remove);
 
             // The name of the file is the title of the board, and that is nobody's business.
