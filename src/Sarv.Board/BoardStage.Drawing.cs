@@ -75,6 +75,12 @@ public sealed partial class BoardStage
             }
 
             _alarm.Change(next is { } due ? TimeSpan.FromTicks(Math.Max(0, (due - Now).Ticks)) : Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            if (Now >= next)
+            {
+                // The clock went on while the alarm was being set, and the alarm counts only from then.
+                continue;
+            }
+
             _wake.WaitOne();
         }
 
