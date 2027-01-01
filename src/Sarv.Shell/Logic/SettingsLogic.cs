@@ -149,8 +149,8 @@ internal sealed partial class SettingsLogic(ISettingsStore store, ISecretStore s
         }
 
         foreach (var file in Listed(folders.Private, () => FilesIn(folders.Private))
-            .Concat(Listed(folders.Saved, UnfinishedFiles))
-            .Concat(savedDrawingsToo ? Listed(folders.Saved, SavedFiles).Concat(Listed(folders.Boards, BoardFiles)).Concat(Listed(folders.Boards, UnfinishedBoards)) : []))
+            .Concat(Listed(folders.Saved, UnfinishedFiles)).Concat(Listed(folders.Boards, UnfinishedBoards))
+            .Concat(savedDrawingsToo ? Listed(folders.Saved, SavedFiles).Concat(Listed(folders.Boards, BoardFiles)) : []))
         {
             try
             {
@@ -230,7 +230,6 @@ internal sealed partial class SettingsLogic(ISettingsStore store, ISecretStore s
         ? [.. Directory.GetFiles(folders.Saved, "*.part").Where(f => Unfinished().IsMatch(Path.GetFileName(f)))]
         : [];
 
-    /// <summary>They may be whole, and only wait for the old file to be free. So they go and stay with the boards.</summary>
     private List<string> UnfinishedBoards() => BoardsFolder("*" + BoardFile.Extension + ".part");
 
     private List<string> BoardFiles() => BoardsFolder("*" + BoardFile.Extension);

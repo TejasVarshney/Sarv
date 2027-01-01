@@ -48,6 +48,9 @@ public sealed partial class BoardKeeper
 
     /// <summary>The files are being deleted.</summary>
     private volatile bool _isHeld;
+
+    /// <summary>How often everything was forgotten. Changed with the gate.</summary>
+    private volatile int _forgotten;
     private bool _isTidy;
     private bool _isTold;
 
@@ -190,14 +193,16 @@ public sealed partial class BoardKeeper
     /// <param name="page">The size of a page of that new one.</param>
     /// <exception cref="NotSupportedException">The file was made by another version.</exception>
     /// <exception cref="InvalidDataException">The file is damaged, or not one of ours.</exception>
+    /// <exception cref="FileNotFoundException">There is no such file, or everything was deleted while it was read.</exception>
     public BoardState Open(string path, SizeD? page = null)
     {
         lock (_disk)
         {
             Tidy();
+            var forgotten = _forgotten;
             if (IsDrawing(path))
             {
-                return Seen(FromDrawing(path, page ?? new(1536, 960)), null);
+                return Seen(FromDrawing(path, page ?? new(1536, 960)), null, forgotten);
             }
 
             lock (_gate)
@@ -214,10 +219,10 @@ public sealed partial class BoardKeeper
             if (skipped.Count > 0)
             {
                 Trace.TraceWarning($"Left out of the copy of a saved board: {skipped.Count} blocks");
-                return Seen(board with { Id = Guid.NewGuid() }, null);
+                return Seen(board with { Id = Guid.NewGuid() }, null, forgotten);
             }
 
-            return Seen(board, path);
+            return Seen(board, path, forgotten);
         }
     }
 
@@ -278,10 +283,17 @@ public sealed partial class BoardKeeper
     }
 
     /// <summary>Remembers a board as it was opened, so that only a change makes it worth writing.</summary>
-    private BoardState Seen(BoardState board, string? path)
+    /// <param name="forgotten">What <see cref="_forgotten"/> was before its file was read.</param>
+    private BoardState Seen(BoardState board, string? path, int forgotten)
     {
         lock (_gate)
         {
+            if (forgotten != _forgotten)
+            {
+                // Kept from here on, a deleted board would come back.
+                throw new FileNotFoundException("Everything was deleted while this was read.");
+            }
+
             if (_boards.TryGetValue(board.Id, out var known) && (known.IsForgotten || !IsSame(known.Path, path)))
             {
                 // The student made a copy of the file. Two boards of one name would be written over each other.
@@ -406,7 +418,7 @@ public sealed partial class BoardKeeper
 
     /// <summary>
     /// Virus scanners and programs that copy files to a cloud look at every new file, and hold it for a moment. When this
-    /// fails, the finished file stays beside the old one: for the next try, or for the next run.
+    /// fails, the finished file stays beside the old one for the next try in this run.
     /// </summary>
     private void Replace(string path, string finished, ref TimeSpan patience)
     {
@@ -459,49 +471,17 @@ public sealed partial class BoardKeeper
     private static partial Regex Device();
 
     /// <summary>
-    /// Once in every run: removes what was being written when the PC went off. What was finished, and only waited for the
-    /// old file to be free, takes its place now. Call it with the disk.
+    /// Once in every run: removes what was being written when the PC went off. It can look whole and be broken, because a zip
+    /// gets its end also after a fault, so it never takes the place of a board. Call it with the disk.
     /// </summary>
     private void Tidy()
     {
-        if (_isTidy)
+        if (!_isTidy)
         {
-            return;
-        }
-
-        _isTidy = true;
-        foreach (var file in Files(_folder, BoardFile.Extension + Unfinished))
-        {
-            var path = file.FullName[..^Unfinished.Length];
-            try
-            {
-                using (var from = Read(file.FullName))
-                {
-                    // The end of a zip says what is in it, so half a file is no board.
-                    BoardFile.ReadHead(from);
-                }
-
-                if (File.GetLastWriteTimeUtc(path) <= file.LastWriteTimeUtc)
-                {
-                    File.Move(file.FullName, path, overwrite: true);
-                }
-                else
-                {
-                    Remove(file.FullName);
-                }
-            }
-            catch (InvalidDataException)
+            _isTidy = true;
+            foreach (var file in Files(_folder, BoardFile.Extension + Unfinished))
             {
                 Remove(file.FullName);
-            }
-            catch (NotSupportedException)
-            {
-                // Another version of Sarv finished it, and will put it in its place.
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                // It is still held. The next use of the disk tries it again.
-                _isTidy = false;
             }
         }
     }
@@ -510,6 +490,7 @@ public sealed partial class BoardKeeper
     {
         lock (_gate)
         {
+            _forgotten++;
             foreach (var kept in _boards.Values)
             {
                 (kept.IsForgotten, kept.Unsaved, kept.Since) = (true, null, null);
@@ -543,7 +524,10 @@ public sealed partial class BoardKeeper
         /// <summary>When the first change came that nobody has tried to write yet.</summary>
         public TimeSpan? Since { get; set; }
 
-        /// <summary>The state that is whole in the file beside its own, and only has to take its place. Used with the disk.</summary>
+        /// <summary>
+        /// The state that was written without a fault to the file beside its own, and only has to take its place. The file
+        /// itself cannot say that. Used with the disk.
+        /// </summary>
         public BoardState? Finished { get; set; }
 
         public volatile bool IsForgotten;

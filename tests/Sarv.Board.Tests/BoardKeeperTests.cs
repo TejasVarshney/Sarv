@@ -504,25 +504,88 @@ public sealed class BoardKeeperTests : IDisposable
         Assert.Equal(2, Read("Cells.sarvboard").Blocks.Count);
     }
 
-    /// <summary>Sarv ended while the file was held, so the newest is only in the file beside it.</summary>
+    /// <summary>
+    /// The end of a zip is small, and is written also after something large did not fit. So nobody can see at the file
+    /// whether it is whole.
+    /// </summary>
     [Fact]
-    public async Task A_finished_file_takes_its_place_in_the_next_run()
+    public async Task A_leftover_that_looks_finished_never_takes_the_place_of_a_board()
+    {
+        await Kept("Cells");
+        var before = File.ReadAllBytes(FileOf("Cells"));
+        var leftover = FileOf("Cells") + ".part";
+        BreakOff(leftover);
+        File.SetLastWriteTimeUtc(leftover, File.GetLastWriteTimeUtc(FileOf("Cells")).AddMinutes(1));
+
+        var later = Another();
+        Assert.Single(later.List());
+        Assert.Equal(["Cells.sarvboard"], Files());
+        Assert.Equal(before, File.ReadAllBytes(FileOf("Cells")));
+        Assert.Single(later.Open(FileOf("Cells")).Blocks);
+    }
+
+    /// <summary>The disk is full, and a virus scanner looks at the broken file, so that it cannot be removed.</summary>
+    [Fact]
+    public async Task A_broken_file_that_cannot_be_removed_is_not_used_for_the_next_try()
     {
         var board = await Kept("Cells");
-        var later = Another();
-        using (Held("Cells"))
+        var leftover = FileOf("Cells") + ".part";
+        FileStream? scanner = null;
+        _create = path =>
         {
-            board.Add(default, Writer.Teacher, Note("More"));
-            _keeper.Keep(board.State);
-            await _keeper.FlushAsync(isQuitting: true);
+            var file = new FullDisk(path, 5000);
+            scanner = new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            return file;
+        };
+        var block = board.Add(default, Writer.Student, Large);
+        board.SetPicture(block.Id, Large, TooLarge);
+        _keeper.Keep(board.State);
+        await _keeper.FlushAsync();
+        scanner!.Dispose();
+        Assert.Equal(["Disk full"], _told);
+        Assert.Single(Read("Cells.sarvboard").Blocks);
+        LooksFinished(leftover);
 
-            // It is still held, and must not be taken for a leftover.
-            Assert.Single(later.List());
-            Assert.Equal(["Cells.sarvboard", "Cells.sarvboard.part"], Files());
+        _create = File.Create;
+        await _keeper.FlushAsync();
+        Assert.Equal(3, _writes);
+        Assert.Equal(["Cells.sarvboard"], Files());
+        Assert.Equal(TooLarge.Png, Read("Cells.sarvboard").Blocks[1].Picture?.Png);
+    }
+
+    /// <summary>It was being read while the files went, and is there only after that.</summary>
+    [Fact]
+    public async Task What_was_being_opened_while_everything_was_deleted_does_not_come_back()
+    {
+        Directory.CreateDirectory(_root);
+        var drawing = Path.Combine(_root, "today.sarv");
+        using (var to = File.Create(drawing))
+        {
+            SavedDrawingFile.Write(to, new(_time.GetUtcNow(), [new([1], 1920, 1200, [])]));
         }
 
-        Assert.Equal(2, later.Open(FileOf("Cells")).Blocks.Count);
-        Assert.Equal(["Cells.sarvboard"], Files());
+        using var isReading = new ManualResetEventSlim();
+        using var goOn = new ManualResetEventSlim();
+        var keeper = new BoardKeeper(_folder, _time)
+        {
+            Words = SomeWords.All, Drawings = _root, Draw = page =>
+            {
+                isReading.Set();
+                goOn.Wait(Long);
+                return page.Png;
+            },
+        };
+        Task<BoardState>? opening = null;
+        await keeper.ForgetAsync(() =>
+        {
+            opening = Task.Run(() => keeper.Open(drawing));
+            Assert.True(isReading.Wait(Long));
+            File.Delete(drawing);
+        });
+        goOn.Set();
+
+        // The student is told, instead of getting a board that is not kept.
+        await Assert.ThrowsAsync<FileNotFoundException>(() => opening!.WaitAsync(Long));
     }
 
     [Fact]
@@ -585,6 +648,29 @@ public sealed class BoardKeeperTests : IDisposable
 
     private static BoardText Heading(string text) => new(BoardTextKind.Heading, text);
 
+    private static readonly Picture Large = new("large", "Large");
+
+    private static readonly PictureData TooLarge = new(new byte[100_000], 400, 300, "", null);
+
+    /// <summary>Leaves what a full disk leaves of a board with a large picture.</summary>
+    private static void BreakOff(string path)
+    {
+        var board = new BoardState(
+            Guid.NewGuid(), "Cells", default, new(1536, 960), [new("b1", default, Writer.Student, Large) { Picture = TooLarge }], [], []);
+        using (var to = new FullDisk(path, 5000))
+        {
+            Assert.Throws<IOException>(() => BoardFile.Write(to, board));
+        }
+
+        LooksFinished(path);
+    }
+
+    private static void LooksFinished(string path)
+    {
+        using var from = File.OpenRead(path);
+        Assert.Equal("Cells", BoardFile.ReadHead(from).Title);
+    }
+
     private static void Change(string file, Func<byte[], byte[]> change)
     {
         var at = File.GetLastWriteTimeUtc(file);
@@ -637,7 +723,7 @@ public sealed class BoardKeeperTests : IDisposable
         return BoardFile.Read(file);
     }
 
-    /// <summary>The file comes into being, as on a real full disk, and then not everything fits.</summary>
+    /// <summary>The file comes into being, as on a real full disk, and then not everything fits. What is small still may.</summary>
     private sealed class FullDisk(string path, int fits) : FileStream(path, FileMode.Create)
     {
         private const int DiskIsFull = unchecked((int)0x80070070);
@@ -645,12 +731,14 @@ public sealed class BoardKeeperTests : IDisposable
 
         public override void Write(ReadOnlySpan<byte> buffer)
         {
-            if ((_left -= buffer.Length) < 0)
+            if (buffer.Length > _left)
             {
                 throw new IOException("There is not enough space on the disk.", DiskIsFull);
             }
 
-            base.Write(buffer);
+            _left -= buffer.Length;
+            // The other Write of a class made from FileStream ends here again.
+            base.Write(buffer.ToArray(), 0, buffer.Length);
         }
 
         public override void Write(byte[] buffer, int offset, int count) => Write(buffer.AsSpan(offset, count));
