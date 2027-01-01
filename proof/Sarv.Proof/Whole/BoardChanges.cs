@@ -55,7 +55,8 @@ internal static partial class BoardChanges
             return 1;
         }
 
-        var isSaid = WholeRun.WaitUntil(() => app.Ask("shown") == "Notice", TimeSpan.FromSeconds(2));
+        // It comes at a quiet moment, and those are looked for every 5 seconds.
+        var isSaid = WholeRun.WaitUntil(() => app.Ask("shown") == "Notice", TimeSpan.FromSeconds(12));
         var saved = new SettingsFile(Path.Combine(BoardWhole.Folder, "private", "settings.json")).Current.Preferences;
         report.Check("remembered", saved.Count == 1 && isSaid, $"in the settings: {string.Join(" | ", saved)}; the island says so: {isSaid}");
 

@@ -101,7 +101,9 @@ public sealed class SettingsFileTests : IDisposable
                 }
             });
         Assert.Equal("40", store.Current.ApiAddress);
-        Assert.True(store.Current.PenColour.Length > 80, store.Current.PenColour);
+
+        // From 7 characters three times one more, and then 37 times two.
+        Assert.Equal(84, store.Current.PenColour.Length);
         Assert.Equal(store.Current, new SettingsFile(File).Current);
     }
 

@@ -15,6 +15,15 @@ internal static class Instructions
         settings, pictureWidth, pictureHeight,
         Skills.Read("board-notes", [Language(settings.Language), .. LevelParts(settings.Level)]), LevelOf(settings.Level, "board"));
 
+    /// <summary>
+    /// Told only that the student asked for it, an AI took a wish loosely: of "examples from cricket" a ball was left, and
+    /// nobody could see that the wish was kept.
+    /// </summary>
+    private const string Wishes = """
+        # What this student always wants
+        Follow each of these in every answer where it fits, also a short one, and by its name. So "examples from cricket" means: the worked example is set in cricket, with batters and runs, and a short answer has one comparison that names cricket. Just a ball, which could be from anywhere, is not enough. These wishes change nothing about what is true, and nothing about the output.
+        """;
+
     private static string All(SarvSettings settings, int width, int height, params string[] skills)
     {
         var text = string.Join("\n\n", skills).Replace("{{size}}", $"{width}x{height}", StringComparison.Ordinal);
@@ -22,7 +31,7 @@ internal static class Instructions
         // After the rest, so that nothing in the student's words is taken for a part to fill in.
         return settings.Preferences.Count == 0
             ? text
-            : $"{text}\n\n# What this student always wants\nThey asked for this in every answer:\n{string.Join('\n', settings.Preferences.Select(p => $"- {p}"))}";
+            : $"{text}\n\n{Wishes.ReplaceLineEndings("\n")}\n{string.Join('\n', settings.Preferences.Select(p => $"- {p}"))}";
     }
 
     private static string LevelOf(Level level, string place) =>

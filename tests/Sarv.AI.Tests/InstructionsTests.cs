@@ -135,6 +135,25 @@ public sealed partial class InstructionsTests
         Assert.All(Both(Grade9), text => Assert.DoesNotContain("What this student always wants", text));
     }
 
+    /// <summary>Told only that the student asked for it, the AI spoke of a ball and never of cricket.</summary>
+    [Fact]
+    public void A_wish_is_to_be_followed_by_its_name_and_in_short_answers_too() => Assert.All(
+        Both(Grade9 with { Preferences = ["short notes"] }), text =>
+        {
+            Assert.Contains("in every answer where it fits, also a short one", text);
+            Assert.Contains("by its name", text);
+            Assert.Contains("the worked example is set in cricket", text);
+        });
+
+    /// <summary>Ten of the usual length. What the student writes is not counted among our words.</summary>
+    [Fact]
+    public void With_wishes_the_board_still_has_under_1700_words_of_ours()
+    {
+        string[] wishes = [.. Enumerable.Range(1, 10).Select(i => $"wish {i}")];
+        Assert.All(Enum.GetValues<Level>(), level => Assert.All(Enum.GetValues<AnswerLanguage>(), language => Assert.InRange(
+            Words(Instructions.ForBoard(Grade9 with { Level = level, Language = language, Preferences = wishes }, 1568, 980)) - (3 * wishes.Length), 1, 1699)));
+    }
+
     /// <summary>A lesson on the board is longer than an answer on the screen.</summary>
     [Fact]
     public void The_count_of_lines_for_small_children_is_for_the_screen_only()

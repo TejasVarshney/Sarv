@@ -24,7 +24,7 @@ Only commands: one JSON object per line, with nothing before, between or after t
 - {"sketch":{"size":[560,360],"commands":[...]}} is a drawing of yours.
 - {"picture":{"search":"...","caption":"..."}} shows a real photo or a detailed diagram, only where that says more than a sketch. "search" is the English title of a Wikipedia article.
 - {"change":"b3","to":{"note":"..."}} writes block b3 anew, as any one block. Only when the student asks to alter something that is there.
-- {"prefer":"..."} keeps a wish in a few words. Only when the student says how they always want it.
+- {"prefer":"..."} keeps a wish in a few words that name it, such as "examples from cricket". Only when the student says how they always want it.
 
 Outside a formula, write signs as they are: CO₂, x², λ, →. The signs _ and ^ stand only in LaTeX. Elsewhere say it in words, "lamp resistance" and "Avogadro number", or use one plain letter; a raised fraction or a matrix is a formula.
 

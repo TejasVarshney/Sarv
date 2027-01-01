@@ -75,8 +75,42 @@ internal static class WindowPictures
             }
         }
 
+        KeepsTypedKey(report);
         Report.Info("folder", folder);
         return report.ExitCode;
+    }
+
+    /// <summary>A key that is pasted but not saved stays there when the student chooses something else on the page.</summary>
+    private static void KeepsTypedKey(Report report)
+    {
+        const string forScreen = "choose AI that answers your questions: ", forBoard = "choose For the blackboard: ", typed = "only-a-test";
+        using var app = new RemoteWindows();
+        Tell("page Ai");
+
+        // The box stands above, and then below.
+        Check("key-above", [$"{forScreen}Your own API"], $"{forBoard}Claude Code");
+        Check("key-below", [$"{forScreen}Claude Code", $"{forBoard}Your own API"], $"{forScreen}Codex");
+
+        void Check(string name, string[] before, string then)
+        {
+            foreach (var order in before)
+            {
+                Tell(order);
+            }
+
+            Tell($"type-key {typed}");
+            Tell(then);
+            var stays = app.Ask("typed-key") == typed;
+            report.Check(name, stays, $"a key that is not saved yet stays when another AI is chosen in the other list: {stays}");
+        }
+
+        void Tell(string order)
+        {
+            app.Ask(order);
+
+            // What is new on the page can be found once it has its place.
+            Thread.Sleep(300);
+        }
     }
 
     private sealed class RemoteWindows : RemoteSarv

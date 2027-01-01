@@ -25,6 +25,18 @@ public class AiTextsTests
         Assert.Contains("key", AiTexts.State(ConnectionIds.Api, new(false, AiFailure.SignedOut, "")), StringComparison.Ordinal);
     }
 
+    /// <summary>The key has one place on the page, and one of the two lists is below it.</summary>
+    [Fact]
+    public void A_missing_key_is_asked_for_where_its_box_is()
+    {
+        var missing = new AiStatus(false, AiFailure.SignedOut, "");
+        Assert.EndsWith("below.", AiTexts.State(ConnectionIds.Api, missing), StringComparison.Ordinal);
+        var above = AiTexts.State(ConnectionIds.Api, missing, keyIsAbove: true);
+        Assert.EndsWith("above.", above, StringComparison.Ordinal);
+        Assert.DoesNotContain("below", above, StringComparison.Ordinal);
+        Assert.Equal("Ready", AiTexts.State(ConnectionIds.Api, new(true, null, ""), keyIsAbove: true));
+    }
+
     [Fact]
     public void A_test_says_whether_it_works_and_draws_well_and_how_long_it_took()
     {

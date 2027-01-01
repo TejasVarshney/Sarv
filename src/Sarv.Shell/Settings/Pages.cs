@@ -122,11 +122,11 @@ internal sealed class Pages(SettingsLogic settings, Parts parts)
         }
 
         var shown = settings.Settings.Preferences;
-        void Follow(SarvSettings now) => all.DispatcherQueue.Queue(() =>
+        void Follow(SarvSettings news) => all.DispatcherQueue.Queue(() =>
         {
-            if (!Equals(shown, now.Preferences))
+            if (!Equals(shown, settings.Settings.Preferences))
             {
-                shown = now.Preferences;
+                shown = settings.Settings.Preferences;
                 Fill();
             }
         });

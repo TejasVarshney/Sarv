@@ -5,6 +5,7 @@ using Sarv.Core.Boards;
 using Sarv.Core.Geometry;
 using Sarv.Core.Script;
 using Sarv.Fakes;
+using Sarv.Ink;
 
 namespace Sarv.Board.Tests;
 
@@ -289,6 +290,36 @@ public sealed class BoardChangeTests : IDisposable
         _stage.Undo();
         Eventually(() => _stage.Sight.Blocks[2].Content == Note("A leaf"));
         Assert.Equal(3, _pictures.Count);
+    }
+
+    [Fact]
+    public async Task Old_news_of_the_settings_that_comes_last_changes_nothing()
+    {
+        await Open(Note("one"));
+        var older = _settings.Current;
+        _settings.Save(older with { LightBoard = true });
+        Eventually(() => _window.Chalk == Chalk.Light && _window.Shown?.Look.Chalk == Chalk.Light);
+        _settings.TellLate(older);
+        await Whole(_stage.WriteAsync(default, Note("two"), default));
+        Assert.Equal((Chalk.Light, Chalk.Light), (_window.Chalk, _window.Shown!.Look.Chalk));
+    }
+
+    /// <summary>Else the board would show nothing new any more.</summary>
+    [Fact]
+    public async Task A_fault_while_a_picture_is_given_up_does_not_stop_the_board()
+    {
+        await Open(Cell);
+        _ui.Do(() =>
+        {
+            _settings.Save(_settings.Current with { Pictures = false });
+            _stage.Current.Changed += Fail;
+            Assert.Throws<InvalidOperationException>(() => _stage.Current.Add(default, Writer.Student, Note("one")));
+            _stage.Current.Changed -= Fail;
+            _stage.Current.Add(default, Writer.Student, Note("two"));
+        });
+        Eventually(() => _window.Shown?.Blocks is [_, _, { Block.Content: BoardText { Text: "two" } }]);
+
+        static void Fail() => throw new InvalidOperationException("A fault.");
     }
 
     private static BoardText Note(string text) => new(BoardTextKind.Note, text);

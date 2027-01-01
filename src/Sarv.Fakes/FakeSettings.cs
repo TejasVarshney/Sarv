@@ -22,6 +22,9 @@ public sealed class FakeSettings(SarvSettings? start = null) : ISettingsStore
         Current = settings;
         Changed?.Invoke(settings);
     }
+
+    /// <summary>As when two threads save at the same moment, and the news of the older one comes last.</summary>
+    public void TellLate(SarvSettings older) => Changed?.Invoke(older);
 }
 
 public sealed class FakeSecretStore : ISecretStore

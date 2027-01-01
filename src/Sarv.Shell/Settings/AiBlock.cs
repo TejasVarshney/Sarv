@@ -21,7 +21,10 @@ internal sealed partial class AiBlock : StackPanel
     private readonly CancellationToken _left;
 
     /// <summary>How each AI is doing, wherever it can be chosen.</summary>
-    private readonly Dictionary<string, List<TextBlock>> _states = [];
+    private readonly Dictionary<string, List<(TextBlock Text, bool ForBoard)>> _states = [];
+
+    /// <summary>What is said there, by whether the box for the key stands above.</summary>
+    private readonly Dictionary<string, Func<bool, string>> _said = [];
     private readonly StackPanel _details = new() { Spacing = 24 };
     private readonly StackPanel _detailsForBoard = new() { Spacing = 24 };
 
@@ -41,10 +44,18 @@ internal sealed partial class AiBlock : StackPanel
 
         var name = Texts.Get(Text.WhichAi);
         Children.Add(Build.Field(name,
-            Build.Choose(name, Choices(offers), settings.Chosen?.ConnectionId ?? "", id =>
+            Build.Choose(name, Choices(offers, forBoard: false), settings.Chosen?.ConnectionId ?? "", id =>
             {
+                // What is typed in a box and not saved yet is lost when its part is made anew, so only what changes is.
+                var wasAbove = IsKeyAbove;
                 _tell(_settings.ChooseAi(id));
-                FillDetails();
+                Fill(forBoard: false);
+                if (wasAbove != IsKeyAbove && Chosen(forBoard: true)?.ConnectionId == ConnectionIds.Api)
+                {
+                    Fill(forBoard: true);
+                }
+
+                SayStates();
             }),
             settings.Settings.Age == AgeBand.Adult ? null : Build.Help(Texts.Get(Text.WhichAiForAge)),
             Build.Press(Texts.Get(Text.CheckAgain), CheckAll)));
@@ -53,21 +64,25 @@ internal sealed partial class AiBlock : StackPanel
         {
             var (board, same) = (Texts.Get(Text.ForBoard), Texts.Get(Text.SameAsAbove));
             Children.Add(Build.Field(board, Build.Help(Texts.Get(Text.ForBoardHelp)),
-                Build.Choose(board, [("", new StackPanel { Margin = new(0, 0, 0, 6), Children = { Build.Plain(same) } }, same), .. Choices(offers)],
+                Build.Choose(board, [("", new StackPanel { Margin = new(0, 0, 0, 6), Children = { Build.Plain(same) } }, same), .. Choices(offers, forBoard: true)],
                     settings.ChosenForBoard?.ConnectionId ?? "", id =>
                     {
                         _tell(_settings.ChooseDeep(id.Length == 0 ? null : id));
-                        FillDetails();
+                        Fill(forBoard: true);
                     })));
             Children.Add(_detailsForBoard);
         }
 
-        FillDetails();
+        Fill(forBoard: false);
+        Fill(forBoard: true);
         CheckAll();
     }
 
+    /// <summary>There is one provider and one key, so they are asked for in one place only.</summary>
+    private bool IsKeyAbove => _settings.Chosen?.ConnectionId == ConnectionIds.Api;
+
     /// <summary>The names of the AIs, each with how it is doing.</summary>
-    private List<(string, UIElement, string)> Choices(IReadOnlyList<AiOffer> offers)
+    private List<(string, UIElement, string)> Choices(IReadOnlyList<AiOffer> offers, bool forBoard)
     {
         var choices = new List<(string, UIElement, string)>();
         foreach (var offer in offers)
@@ -75,21 +90,32 @@ internal sealed partial class AiBlock : StackPanel
             var state = Build.Help(Texts.Get(Text.AiChecking));
             AutomationProperties.SetLiveSetting(state, AutomationLiveSetting.Polite);
             _states.TryAdd(offer.ConnectionId, []);
-            _states[offer.ConnectionId].Add(state);
+            _states[offer.ConnectionId].Add((state, forBoard));
             choices.Add((offer.ConnectionId, new StackPanel { Margin = new(0, 0, 0, 6), Children = { Build.Plain(offer.Name), state } }, offer.Name));
         }
 
         return choices;
     }
 
-    private void FillDetails()
+    private AiOffer? Chosen(bool forBoard) => forBoard ? _settings.ChosenForBoard : _settings.Chosen;
+
+    /// <summary>The key or its provider is another one now.</summary>
+    private void FollowKey()
     {
-        Fill(_details, _settings.Chosen, forBoard: false);
-        Fill(_detailsForBoard, _settings.ChosenForBoard, forBoard: true);
+        foreach (var forBoard in new[] { false, true })
+        {
+            if (Chosen(forBoard)?.ConnectionId == ConnectionIds.Api)
+            {
+                Fill(forBoard);
+            }
+        }
+
+        Check(ConnectionIds.Api);
     }
 
-    private void Fill(StackPanel details, AiOffer? chosen, bool forBoard)
+    private void Fill(bool forBoard)
     {
+        var (details, chosen) = (forBoard ? _detailsForBoard : _details, Chosen(forBoard));
         details.Children.Clear();
 
         // Without anything in it, it would still be a gap on the page.
@@ -101,8 +127,7 @@ internal sealed partial class AiBlock : StackPanel
 
         if (chosen.ConnectionId == ConnectionIds.Api)
         {
-            // There is one provider and one key, so they are asked for in one place only.
-            if (forBoard && _settings.Chosen?.ConnectionId == ConnectionIds.Api)
+            if (forBoard && IsKeyAbove)
             {
                 details.Children.Add(Build.Help(Texts.Get(Text.KeyIsAbove)));
             }
@@ -150,8 +175,7 @@ internal sealed partial class AiBlock : StackPanel
             _tell(problem);
             if (problem is null)
             {
-                FillDetails();
-                Check(ConnectionIds.Api);
+                FollowKey();
             }
         }
     }
@@ -207,8 +231,7 @@ internal sealed partial class AiBlock : StackPanel
             _tell(problem);
             if (problem is null)
             {
-                FillDetails();
-                Check(ConnectionIds.Api);
+                FollowKey();
             }
         });
         save.IsEnabled = false;
@@ -219,8 +242,7 @@ internal sealed partial class AiBlock : StackPanel
             buttons.Children.Add(Build.Press(Texts.Get(Text.RemoveKey), () =>
             {
                 _tell(_settings.RemoveKey());
-                FillDetails();
-                Check(ConnectionIds.Api);
+                FollowKey();
             }));
         }
 
@@ -257,11 +279,29 @@ internal sealed partial class AiBlock : StackPanel
 
     private async void Check(string id)
     {
-        _states[id].ForEach(s => s.Text = Texts.Get(Text.AiChecking));
-        var text = await Within(CheckLimit, async ct => AiTexts.State(id, await _checks.CheckAsync(id, ct)), Text.AiNotReachable);
+        _said[id] = _ => Texts.Get(Text.AiChecking);
+        SayStates();
+        AiStatus? found = null;
+        var problem = await Within(CheckLimit, async ct =>
+        {
+            found = await _checks.CheckAsync(id, ct);
+            return "";
+        }, Text.AiNotReachable);
         if (!_left.IsCancellationRequested)
         {
-            _states[id].ForEach(s => s.Text = text);
+            _said[id] = found is { } status ? isAbove => AiTexts.State(id, status, isAbove) : _ => problem;
+            SayStates();
+        }
+    }
+
+    private void SayStates()
+    {
+        foreach (var (id, say) in _said)
+        {
+            foreach (var (text, forBoard) in _states[id])
+            {
+                text.Text = say(forBoard && IsKeyAbove);
+            }
         }
     }
 

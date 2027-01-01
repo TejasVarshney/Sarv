@@ -66,6 +66,7 @@ internal enum Text
     CodexMissing,
     CodexSignedOut,
     ApiKeyMissing,
+    ApiKeyMissingAbove,
     TestGood,
     TestDrawsBadly,
     TestFailed,

@@ -177,7 +177,9 @@ public sealed class Tutor(IReadOnlyList<IAiConnection> connections, ISettingsSto
         try
         {
             var connection = Allowed(choice.ConnectionId);
-            var instructions = Instructions.For(settings.Current, TestPicture.Width, TestPicture.Height);
+
+            // The student's own words have nothing to do with a test, so they are not sent.
+            var instructions = Instructions.For(settings.Current with { Preferences = [] }, TestPicture.Width, TestPicture.Height);
             await using var conversation = await connection.StartAsync(new(instructions, choice.Model), patience.Token);
 
             var clock = Stopwatch.StartNew();

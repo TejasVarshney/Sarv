@@ -7,7 +7,8 @@ namespace Sarv.Shell.Logic;
 /// <summary>Says in the student's words how an AI is doing. Sarv never signs in for them; it says where to do that.</summary>
 internal static class AiTexts
 {
-    public static string State(string connection, AiStatus status) => status switch
+    /// <param name="keyIsAbove">Whether the box for the key stands above this on the page, not below.</param>
+    public static string State(string connection, AiStatus status, bool keyIsAbove = false) => status switch
     {
         { Ready: true } => Texts.Get(Text.AiReady),
         { Problem: AiFailure.NotInstalled or AiFailure.SignedOut } => Texts.Get((connection, status.Problem) switch
@@ -16,7 +17,7 @@ internal static class AiTexts
             (ConnectionIds.ClaudeCode, _) => Text.ClaudeCodeSignedOut,
             (ConnectionIds.Codex, AiFailure.NotInstalled) => Text.CodexMissing,
             (ConnectionIds.Codex, _) => Text.CodexSignedOut,
-            _ => Text.ApiKeyMissing,
+            _ => keyIsAbove ? Text.ApiKeyMissingAbove : Text.ApiKeyMissing,
         }),
         { Problem: AiFailure.Offline } => Texts.Get(Text.Offline),
         { Problem: AiFailure.UsageLimit } => Texts.Get(Text.UsageLimit),

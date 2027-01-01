@@ -47,7 +47,7 @@
   <data name="PenViolet" xml:space="preserve"><value>Violet</value></data>
   <data name="NotSaved" xml:space="preserve"><value>This change could not be saved. {0}</value></data>
   <data name="YourAi" xml:space="preserve"><value>your AI</value></data>
-  <data name="WhatIsSent" xml:space="preserve"><value>When you hold the key or send a typed question, {0} gets a picture of the screen under your pointer, your question as text, your level and language, what you always want, what is already drawn, what was asked and said before, and which part of the last answer you heard. On the blackboard, {1} gets the same, and also everything that is written, asked and said there. While the blackboard is open, the picture is of the blackboard. Go deeper, Retry and Continue send the question again, with a picture of the screen or of the blackboard. Password fields are blacked out first. When the blackboard shows pictures, the words it looks for go to Wikipedia. The Test button sends a small built-in picture, and the AI page asks each AI whether it is ready. Nothing is sent at any other time.</value></data>
+  <data name="WhatIsSent" xml:space="preserve"><value>When you hold the key or send a typed question, {0} gets a picture of the screen under your pointer, your question as text, your level and language, what you always want, what is already drawn, what was asked and said before, and which part of the last answer you heard. On the blackboard, {1} gets the same, and also everything that is written, asked and said there. While the blackboard is open, the picture is of the blackboard. Go deeper, Retry and Continue send the question again, with a picture of the screen or of the blackboard. Password fields are blacked out first. When the blackboard shows pictures, the words it looks for go to Wikipedia. The Test button sends a small built-in picture and question, with your level and language. The AI page asks each AI whether it is ready. Nothing is sent at any other time.</value></data>
   <data name="ClaudeCodeAdds" xml:space="preserve"><value>Claude Code itself adds the email address of your Claude account and your Windows version. Sarv cannot switch that off.</value></data>
   <data name="AiReady" xml:space="preserve"><value>Ready</value></data>
   <data name="AiChecking" xml:space="preserve"><value>Checking…</value></data>
@@ -73,7 +73,8 @@
   <data name="Model" xml:space="preserve"><value>Model</value></data>
   <data name="TryTheAi" xml:space="preserve"><value>Test</value></data>
   <data name="Trying" xml:space="preserve"><value>Testing…</value></data>
-  <data name="TryHelp" xml:space="preserve"><value>Asks the AI about a small built-in picture. This uses a little of your plan or credit.</value></data>
+  <data name="ApiKeyMissingAbove" xml:space="preserve"><value>Needs a key from your provider. Choose the provider and paste the key above.</value></data>
+  <data name="TryHelp" xml:space="preserve"><value>Asks the AI about a small built-in picture, and tells it your level and language. This uses a little of your plan or credit.</value></data>
   <data name="KeyBox" xml:space="preserve"><value>API key</value></data>
   <data name="Provider" xml:space="preserve"><value>Provider</value></data>
   <data name="ApiAddress" xml:space="preserve"><value>Address of the API</value></data>

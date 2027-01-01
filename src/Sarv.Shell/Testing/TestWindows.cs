@@ -1,4 +1,6 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Sarv.Core.Listening;
 using Sarv.Core.Settings;
@@ -60,6 +62,14 @@ internal sealed class TestWindows
             case ["key"]:
                 _settings.SaveKey("sk-ant-test");
                 break;
+            case ["type-key", var typed]:
+                Find<PasswordBox>(_window!.Everything)!.Password = typed;
+                break;
+            case ["typed-key"]:
+                return $"{Find<PasswordBox>(_window!.Everything)?.Password}";
+            case ["choose", ..]:
+                Find<RadioButton>(_window!.Everything, b => AutomationProperties.GetName(b) == order["choose ".Length..])!.IsChecked = true;
+                break;
             case ["page", var page]:
                 _settingsWindow = new(_settings, _parts);
                 _settingsWindow.Show(Enum.Parse<SettingsPage>(page));
@@ -85,9 +95,9 @@ internal sealed class TestWindows
                 return first;
             case ["open-list"]:
                 // Lists and hints are windows of their own.
-                var list = Find<Microsoft.UI.Xaml.Controls.ComboBox>(_window!.Everything)!;
-                var hint = new Microsoft.UI.Xaml.Controls.ToolTip { Content = "Hint" };
-                Microsoft.UI.Xaml.Controls.ToolTipService.SetToolTip(list, hint);
+                var list = Find<ComboBox>(_window!.Everything)!;
+                var hint = new ToolTip { Content = "Hint" };
+                ToolTipService.SetToolTip(list, hint);
                 hint.IsOpen = true;
                 list.IsDropDownOpen = true;
                 break;
@@ -101,10 +111,10 @@ internal sealed class TestWindows
         return "done";
     }
 
-    private static T? Find<T>(DependencyObject from)
+    private static T? Find<T>(DependencyObject from, Func<T, bool>? isMeant = null)
         where T : DependencyObject =>
-        from as T ?? Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(from))
-            .Select(i => Find<T>(VisualTreeHelper.GetChild(from, i))).FirstOrDefault(f => f is not null);
+        from is T found && isMeant?.Invoke(found) != false ? found : Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(from))
+            .Select(i => Find(VisualTreeHelper.GetChild(from, i), isMeant)).FirstOrDefault(f => f is not null);
 
     private string Show(SlateWindow window)
     {

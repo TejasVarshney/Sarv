@@ -35,8 +35,8 @@ internal sealed class SarvApp
     private string? _lastSaved;
     private bool _isQuitting;
 
-    /// <summary>What to say about a wish of the student for all answers, until the answer in which it came is over.</summary>
-    private string? _remembered;
+    /// <summary>Two threads can save settings at once, and each then follows them.</summary>
+    private readonly Lock _following = new();
 
     public SarvApp(Parts parts, SarvFolders folders, AppLog log, IDesktop desktop)
     {
@@ -48,8 +48,7 @@ internal sealed class SarvApp
         _teacher.Recorded += log.Recorded;
         _teacher.BoardOpened += log.BoardOpened;
         _teacher.BoardClosed += () => log.Note(LogNote.BoardClosed);
-        _teacher.Remembered += problem => _remembered = problem is null ? Texts.Get(Text.Remembered) : Texts.Get(Text.NotSaved, problem);
-        _teacher.Changed += SayWhatIsRemembered;
+        _teacher.Remembered += problem => SayWhenQuiet(problem is null ? Texts.Get(Text.Remembered) : Texts.Get(Text.NotSaved, problem));
         parts.Key.Shortcut = parts.Settings.Current.Shortcut;
         parts.Key.Paused = true;
         _startsWithWindows = parts.Settings.Current.StartWithWindows;
@@ -189,19 +188,24 @@ internal sealed class SarvApp
         }
     }
 
-    private void OnSettings(SarvSettings now)
+    /// <param name="news">Not used: of two that were saved at once, the older one can come last.</param>
+    private void OnSettings(SarvSettings news)
     {
-        _parts.Key.Shortcut = now.Shortcut;
-        if (now.StartWithWindows != _startsWithWindows)
+        lock (_following)
         {
-            _startsWithWindows = now.StartWithWindows;
-            if (_folders.AreReal)
+            var now = _parts.Settings.Current;
+            _parts.Key.Shortcut = now.Shortcut;
+            if (now.StartWithWindows != _startsWithWindows)
             {
-                Safely.Do(() => StartWithWindows.Set(now.StartWithWindows));
+                _startsWithWindows = now.StartWithWindows;
+                if (_folders.AreReal)
+                {
+                    Safely.Do(() => StartWithWindows.Set(now.StartWithWindows));
+                }
             }
         }
 
-        Island.Window.DispatcherQueue.Queue(() => _icon.Ink = PenColours.Read(now.PenColour));
+        Island.Window.DispatcherQueue.Queue(() => _icon.Ink = PenColours.Read(_parts.Settings.Current.PenColour));
     }
 
     private void FollowPause() => _parts.Key.Paused = _icon.IsPaused || !_isDrawn;
@@ -268,29 +272,18 @@ internal sealed class SarvApp
         }
     }
 
-    private void SayWhatIsRemembered(TeacherView view)
-    {
-        if (view.State == TeacherState.Idle && Interlocked.Exchange(ref _remembered, null) is { } text)
-        {
-            Island.Window.DispatcherQueue.Queue(() =>
-            {
-                if (!_isQuitting)
-                {
-                    Island.Say(new(text, CanShowFile: false));
-                }
-            });
-        }
-    }
+    /// <summary>Comes on any thread.</summary>
+    public void SayBoardIsNotKept(string why) => SayWhenQuiet(why);
 
-    /// <summary>Comes on any thread, and mostly in the middle of a lesson. The student hears of it when it is quiet.</summary>
-    public void SayBoardIsNotKept(string why) => Island.Window.DispatcherQueue.Queue(async () =>
+    /// <summary>For what comes mostly in the middle of a lesson. While the student types, it would not be seen.</summary>
+    private void SayWhenQuiet(string text) => Island.Window.DispatcherQueue.Queue(async () =>
     {
         try
         {
             await QuietMoment.ComesAsync(() => _teacher.View.State != TeacherState.Idle || Island.IsTyping, TimeProvider.System);
             if (!_isQuitting)
             {
-                Island.Say(new(why, CanShowFile: false));
+                Island.Say(new(text, CanShowFile: false));
             }
         }
         catch (Exception e) when (e is not OutOfMemoryException)

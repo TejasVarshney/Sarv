@@ -447,6 +447,18 @@ public sealed class TutorTests : IAsyncDisposable
         Assert.False((await _tutor.TestAsync(new(ConnectionIds.Codex, "m"), Now)).Works);
     }
 
+    /// <summary>The page about privacy says what goes out with a test. The student's own words are not in it.</summary>
+    [Fact]
+    public async Task A_test_sends_no_wish_of_the_student()
+    {
+        _settings.Save(_settings.Current with { Preferences = ["examples from my village"], Level = Level.Grade4 });
+        await _tutor.TestAsync(new(ConnectionIds.Codex, "m"), Now);
+        var talk = Assert.Single(_codex.Talks);
+        Assert.Contains("grade 4", talk.Options.Instructions);
+        Assert.DoesNotContain("village", talk.Options.Instructions + Assert.Single(talk.Turns).Text);
+        Assert.DoesNotContain("always wants", talk.Options.Instructions);
+    }
+
     /// <summary>The settings page may test an AI while the student goes on asking.</summary>
     [Fact]
     public async Task A_test_leaves_the_conversation_alone()

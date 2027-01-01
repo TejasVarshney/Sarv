@@ -355,6 +355,7 @@ public sealed class SettingsLogicTests : IDisposable
     [InlineData("Go deeper, Retry and Continue")]
     [InlineData("a picture of the screen or of the blackboard")]
     [InlineData("what you always want")]
+    [InlineData("The Test button sends a small built-in picture and question, with your level and language")]
     [InlineData("Wikipedia")]
     public void What_is_sent_names_everything_that_sends(string what) => Assert.Contains(what, Logic().WhatIsSent, StringComparison.Ordinal);
 

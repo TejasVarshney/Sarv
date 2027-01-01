@@ -445,14 +445,11 @@ public sealed partial class BoardStage : IBoardStage
 
     private void OnSettingsChanged(SarvSettings settings)
     {
-        if (!settings.Pictures)
-        {
-            OnUi(StopSearches);
-        }
-
-        var chalk = ChalkOf(settings);
+        // When two threads save at once, the news of the older one can come last. So what it says is not used.
+        OnUi(StopSearches);
         lock (_gate)
         {
+            var chalk = ChalkOf(_settings.Current);
             if (_chalk == chalk)
             {
                 return;
@@ -465,7 +462,7 @@ public sealed partial class BoardStage : IBoardStage
         {
             if (_window is not null)
             {
-                _window.Chalk = chalk;
+                _window.Chalk = ChalkOf(_settings.Current);
             }
         });
         Wake();
@@ -857,21 +854,26 @@ public sealed partial class BoardStage : IBoardStage
         // Its changes are seen together with the one that led here.
         var wasInSteps = _isInSteps;
         _isInSteps = true;
-        foreach (var (id, wanted) in waiting)
+        try
         {
-            if (!FindsPictures)
+            foreach (var (id, wanted) in waiting)
             {
-                _board.GiveUpPicture(id, wanted);
-            }
-            else if (!_searches.ContainsKey(id))
-            {
-                var ends = CancellationTokenSource.CreateLinkedTokenSource(_searching.Token);
-                _searches[id] = (wanted.Search, ends);
-                _ = FindAsync(id, wanted, ends);
+                if (!FindsPictures)
+                {
+                    _board.GiveUpPicture(id, wanted);
+                }
+                else if (!_searches.ContainsKey(id))
+                {
+                    var ends = CancellationTokenSource.CreateLinkedTokenSource(_searching.Token);
+                    _searches[id] = (wanted.Search, ends);
+                    _ = FindAsync(id, wanted, ends);
+                }
             }
         }
-
-        _isInSteps = wasInSteps;
+        finally
+        {
+            _isInSteps = wasInSteps;
+        }
     }
 
     /// <summary>The student switched pictures off.</summary>
