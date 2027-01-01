@@ -4,6 +4,7 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Sarv.AI/Sarv.AI.csproj" />
+    <Project Path="src/Sarv.Board/Sarv.Board.csproj" />
     <Project Path="src/Sarv.Core/Sarv.Core.csproj" />
     <Project Path="src/Sarv.Fakes/Sarv.Fakes.csproj" />
     <Project Path="src/Sarv.Ink/Sarv.Ink.csproj" />
@@ -13,6 +14,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Sarv.AI.Tests/Sarv.AI.Tests.csproj" />
+    <Project Path="tests/Sarv.Board.Tests/Sarv.Board.Tests.csproj" />
     <Project Path="tests/Sarv.Core.Tests/Sarv.Core.Tests.csproj" />
     <Project Path="tests/Sarv.Ink.Tests/Sarv.Ink.Tests.csproj" />
     <Project Path="tests/Sarv.Overlay.Tests/Sarv.Overlay.Tests.csproj" />

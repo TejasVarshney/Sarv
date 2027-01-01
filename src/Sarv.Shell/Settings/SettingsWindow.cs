@@ -34,13 +34,13 @@ internal sealed class SettingsWindow
         Window.Closed += (_, _) => _store.Changed -= OnChanged;
     }
 
-    public BoardWindow Window { get; }
+    public SlateWindow Window { get; }
 
     public Pages Pages { get; }
 
     public void Show(SettingsPage page) => Window.Show((int)page);
 
-    private static BoardPage Page(Text name, Func<IEnumerable<Microsoft.UI.Xaml.UIElement>> make) => new(Texts.Get(name), Texts.Get(name), make);
+    private static SlatePage Page(Text name, Func<IEnumerable<Microsoft.UI.Xaml.UIElement>> make) => new(Texts.Get(name), Texts.Get(name), make);
 
     private void OnChanged(SarvSettings now) => Window.DispatcherQueue.Queue(() => Window.PenColour = now.PenColour);
 }

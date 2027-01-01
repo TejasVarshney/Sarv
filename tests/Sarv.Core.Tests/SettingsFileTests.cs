@@ -21,6 +21,7 @@ public sealed class SettingsFileTests : IDisposable
             Language = AnswerLanguage.Hindi,
             Quick = new(ConnectionIds.Codex, "some-model"),
             ApiAddress = "https://api.example.com/v1",
+            LightBoard = true,
             DrawingsFollow = true,
             MicrophoneId = "mic",
             SpeechModel = SpeechModel.Fast,

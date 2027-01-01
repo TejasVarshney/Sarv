@@ -17,7 +17,7 @@ internal sealed class TestWindows
     private readonly Parts _parts;
     private readonly SettingsLogic _settings;
     private ElementTheme _theme = ElementTheme.Light;
-    private BoardWindow? _window;
+    private SlateWindow? _window;
     private SettingsWindow? _settingsWindow;
 
     public TestWindows()
@@ -100,7 +100,7 @@ internal sealed class TestWindows
         from as T ?? Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(from))
             .Select(i => Find<T>(VisualTreeHelper.GetChild(from, i))).FirstOrDefault(f => f is not null);
 
-    private string Show(BoardWindow window)
+    private string Show(SlateWindow window)
     {
         window.Everything.RequestedTheme = _theme;
 

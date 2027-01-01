@@ -1,0 +1,172 @@
+using Sarv.Core.Geometry;
+using Sarv.Fakes;
+
+namespace Sarv.Board.Tests;
+
+public class BoardViewTests
+{
+    private static readonly SizeD Page = new(1536, 960);
+    private static readonly RectD Below = new(64, 1200, 560, 200);
+    private static readonly TimeSpan Soon = TimeSpan.FromSeconds(1);
+
+    private readonly ManualTime _time = new();
+    private readonly BoardView _view;
+
+    public BoardViewTests()
+    {
+        _view = new(_time);
+        _view.StartAt(Page);
+    }
+
+    [Fact]
+    public void At_first_the_window_shows_the_page()
+    {
+        Assert.Equal(new Pt(0, 0), _view.ToBoard(default));
+        Assert.Equal(new Pt(1536, 960), _view.ToBoard(new(1536, 960)));
+    }
+
+    [Fact]
+    public void Follows_the_writing()
+    {
+        _view.Follow(Below);
+        _time.Advance(Soon);
+        Assert.Equal(960 - 64, _view.ToWindow(new(64, Below.Bottom)).Y, 0.01);
+        Assert.Equal(960 - 64 - 200, _view.ToWindow(new(64, Below.Y)).Y, 0.01);
+        Assert.Equal(64, _view.ToWindow(new(64, Below.Y)).X, 0.01);
+    }
+
+    [Fact]
+    public void Follows_back_to_the_top_of_the_next_column()
+    {
+        _view.Follow(new(64, 1700, 560, 156));
+        _time.Advance(Soon);
+        _view.Follow(new(672, 960 + 64, 560, 100));
+        _time.Advance(Soon);
+        Assert.Equal(new Pt(0, 960), _view.ToBoard(default));
+    }
+
+    [Fact]
+    public void What_can_be_seen_already_moves_nothing()
+    {
+        _view.Follow(new(64, 64, 560, 832));
+        Assert.Equal(new Pt(0, 0), _view.ToBoard(default));
+        Assert.False(_view.IsMoving);
+    }
+
+    [Fact]
+    public void Shows_the_whole_page_of_the_block_when_it_has_room()
+    {
+        var page = new RectD(64, 960 + 64, 560, 960 - 128);
+        _view.Follow(new(64, 960 + 64, 560, 40), page);
+        _time.Advance(Soon);
+        Assert.Equal(new Pt(0, 960), _view.ToBoard(default));
+
+        // In a closer view the block alone counts.
+        _view.Zoom(2, default);
+        _view.FollowAgain();
+        _view.Follow(new(64, 1700, 560, 40), page);
+        _time.Advance(Soon);
+        Assert.Equal(480 - 64, _view.ToWindow(new(64, 1740)).Y / 2, 0.01);
+    }
+
+    [Fact]
+    public void Of_a_block_larger_than_the_window_its_beginning_is_shown()
+    {
+        _view.Zoom(3, default);
+        _view.FollowAgain();
+        _view.Follow(new(672, 1200, 560, 800));
+        _time.Advance(Soon);
+        var at = _view.ToBoard(default);
+        Assert.Equal(672, at.X, 0.01);
+        Assert.Equal(1200, at.Y, 0.01);
+    }
+
+    [Fact]
+    public void Glides_to_the_writing_and_without_motion_is_there_at_once()
+    {
+        _view.Follow(Below);
+        Assert.Equal(0, _view.ToBoard(default).Y);
+        Assert.True(_view.IsMoving);
+        _time.Advance(TimeSpan.FromMilliseconds(100));
+        Assert.InRange(_view.ToBoard(default).Y, 1, 503);
+
+        _view.StartAt(Page);
+        _view.HasMotion = false;
+        _view.Follow(Below);
+        Assert.Equal(504, _view.ToBoard(default).Y, 0.01);
+        Assert.False(_view.IsMoving);
+    }
+
+    [Fact]
+    public void Does_not_follow_while_the_student_looks_elsewhere()
+    {
+        _view.Pan(0, -100);
+        var before = _view.ToBoard(default);
+        Assert.Equal(new Pt(0, 100), before);
+        _view.Follow(Below);
+        _time.Advance(Soon);
+        Assert.Equal(before, _view.ToBoard(default));
+
+        // The next answer begins.
+        _view.FollowAgain();
+        _view.Follow(Below);
+        _time.Advance(Soon);
+        Assert.Equal(504, _view.ToBoard(default).Y, 0.01);
+    }
+
+    [Fact]
+    public void Panning_goes_on_from_what_is_seen_now()
+    {
+        _view.Follow(Below);
+        _time.Advance(TimeSpan.FromMilliseconds(60));
+        var seen = _view.ToBoard(default);
+        _view.Pan(0, 10);
+        Assert.Equal(seen.Y - 10, _view.ToBoard(default).Y, 0.01);
+        _time.Advance(Soon);
+        Assert.Equal(seen.Y - 10, _view.ToBoard(default).Y, 0.01);
+    }
+
+    [Theory]
+    [InlineData(1.7)]
+    [InlineData(0.6)]
+    [InlineData(100)]
+    public void Zoom_keeps_the_place_under_the_pointer(double by)
+    {
+        _view.Pan(-333, -777);
+        var pointer = new Pt(900, 321);
+        var before = _view.ToBoard(pointer);
+        _view.Zoom(by, pointer);
+        var after = _view.ToBoard(pointer);
+        Assert.Equal(before.X, after.X, 0.01);
+        Assert.Equal(before.Y, after.Y, 0.01);
+        Assert.NotEqual(new Pt(0, 0), _view.ToBoard(default));
+    }
+
+    [Fact]
+    public void Zoom_stays_between_its_limits()
+    {
+        double Zoom() => _view.ToWindow(new(1, 0)).X - _view.ToWindow(default).X;
+        _view.Zoom(1000, default);
+        Assert.Equal(3, Zoom(), 0.001);
+        _view.Zoom(0.0001, default);
+        Assert.Equal(0.4, Zoom(), 0.001);
+    }
+
+    [Fact]
+    public void Another_window_shows_the_same_width_of_the_board()
+    {
+        _view.Pan(0, -500);
+        _view.Resize(new(768, 480));
+        Assert.Equal(new Pt(0, 500), _view.ToBoard(default));
+        Assert.Equal(1536, _view.ToBoard(new(768, 0)).X, 0.01);
+    }
+
+    [Fact]
+    public void Finds_the_block_on_top()
+    {
+        _view.Blocks = [("b1", new(0, 0, 100, 100)), ("b2", new(50, 50, 100, 100))];
+        Assert.Equal("b1", _view.BlockAt(new(10, 10)));
+        Assert.Equal("b2", _view.BlockAt(new(75, 75)));
+        Assert.Null(_view.BlockAt(new(300, 10)));
+    }
+}

@@ -80,6 +80,9 @@ public sealed record SarvSettings
     /// <summary>As #RRGGBB.</summary>
     public string PenColour { get; init; } = "#FF3B6B";
 
+    /// <summary>A light blackboard with dark chalk, in place of the dark one.</summary>
+    public bool LightBoard { get; init; }
+
     /// <summary>
     /// Whether drawings go along with the window and the page they are on, and fade when it is covered. Otherwise they stay
     /// on their spot of the screen until they are cleared. Not offered in the settings while it does not work well enough.

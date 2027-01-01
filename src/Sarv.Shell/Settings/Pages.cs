@@ -213,7 +213,7 @@ internal sealed class Pages(SettingsLogic settings, Parts parts)
         return Build.Field(name, Build.Choose(name, [.. PenColours.All.Select(p =>
         {
             // The same stroke that underlines the page, so that one sees the ink and not a sample square.
-            var line = new Path { Data = BoardWindow.Hand(), Stretch = Stretch.Fill, Width = 120, Height = 9, StrokeThickness = 5, Stroke = new SolidColorBrush(Colours.Parse(p.Colour)), VerticalAlignment = VerticalAlignment.Center };
+            var line = new Path { Data = SlateWindow.Hand(), Stretch = Stretch.Fill, Width = 120, Height = 9, StrokeThickness = 5, Stroke = new SolidColorBrush(Colours.Parse(p.Colour)), VerticalAlignment = VerticalAlignment.Center };
             (line.StrokeStartLineCap, line.StrokeEndLineCap) = (PenLineCap.Round, PenLineCap.Round);
             var label = Texts.Get(p.Name);
             return (p.Colour, (UIElement)new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Children = { line, Build.Plain(label) } }, label);

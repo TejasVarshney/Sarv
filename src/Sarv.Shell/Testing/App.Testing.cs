@@ -17,6 +17,9 @@ public partial class App
             case ["--test-island", ..]:
                 _running.Add(new TestIsland(new(Monitors.All().Single(m => m.IsPrimary))));
                 break;
+            case ["--test-board", ..]:
+                _running.Add(new TestBoard());
+                break;
             case ["--test-windows", ..]:
                 _running.Add(new TestWindows());
                 break;

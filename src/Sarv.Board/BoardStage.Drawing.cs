@@ -1,0 +1,376 @@
+using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
+using Sarv.Core.Boards;
+using Sarv.Core.Geometry;
+using Sarv.Core.Script;
+
+namespace Sarv.Board;
+
+/// <summary>The half that runs on the drawing thread: layout, the pen, movements and frames.</summary>
+public sealed partial class BoardStage
+{
+    /// <summary>How large the content is when the board begins to appear.</summary>
+    private const double SettlesFrom = 0.985;
+
+    private static readonly TimeSpan Appearing = TimeSpan.FromMilliseconds(400);
+    private static readonly TimeSpan Leaving = TimeSpan.FromMilliseconds(200);
+    private static readonly TimeSpan Shifting = TimeSpan.FromMilliseconds(200);
+    private static readonly TimeSpan NextLook = TimeSpan.FromMilliseconds(15);
+    private static readonly TimeSpan BeforeTryingAgain = TimeSpan.FromSeconds(1);
+
+    private readonly Dictionary<string, (BoardBlock Block, SizeD Most, Made? Made)> _made = [];
+    private readonly Dictionary<string, Spot> _spots = [];
+    private BoardState? _placed;
+    private BoardFrame? _last;
+    private Showing _curtainFor;
+    private Glide _curtain;
+    private double _opacityFrom, _opacityTo, _settlingFrom = 1;
+
+    [SuppressMessage("Design", "CA1031", Justification = "A fault costs the frame, not the whole program.")]
+    private void Run()
+    {
+        while (true)
+        {
+            TimeSpan? next;
+            try
+            {
+                while (_jobs.TryDequeue(out var job))
+                {
+                    job();
+                }
+
+                lock (_gate)
+                {
+                    if (_stopping)
+                    {
+                        break;
+                    }
+
+                    next = Now < _notBefore ? _notBefore : null;
+                }
+
+                // Drawing waits for the screen, so while something moves there is no other wait.
+                if (next is null && Draw(out next))
+                {
+                    continue;
+                }
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                next = Failed(e);
+            }
+
+            _alarm.Change(next is { } due ? TimeSpan.FromTicks(Math.Max(0, (due - Now).Ticks)) : Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            _wake.WaitOne();
+        }
+
+        while (_jobs.TryDequeue(out var job))
+        {
+            job();
+        }
+
+        _surface?.Dispose();
+    }
+
+    /// <summary>What is being written is taken as written. The board stays, and is drawn as soon as that works again.</summary>
+    private TimeSpan? Failed(Exception why)
+    {
+        Trace.TraceError($"Drawing the blackboard failed: {why}");
+        TimeSpan? next = null;
+        lock (_gate)
+        {
+            FinishWriting();
+            _repaint = true;
+            if (_showing == Showing.Open)
+            {
+                next = _notBefore = Now + BeforeTryingAgain;
+                _first?.TrySetException(why);
+            }
+            else
+            {
+                (_showing, _canDraw) = (Showing.Closed, false);
+                _first?.TrySetException(why);
+            }
+
+            _first = null;
+        }
+
+        HideWhenClosed();
+        Tell();
+        return next;
+    }
+
+    /// <summary>Brings everything to this moment. False when nothing new had to be drawn.</summary>
+    /// <param name="next">When to look again.</param>
+    private bool Draw(out TimeSpan? next)
+    {
+        next = null;
+        var now = Now;
+        BoardState state;
+        BoardLook look;
+        IBoardSurface surface;
+        Showing showing;
+        List<Writing> writing;
+        bool hasMotion, lost, repaint, isFresh;
+        lock (_gate)
+        {
+            if (_showing == Showing.Closed)
+            {
+                FinishWriting();
+                _writing.RemoveAll(w => w.Id is not null);
+                return false;
+            }
+
+            if (!_canDraw)
+            {
+                return false;
+            }
+
+            (state, look, surface) = (_state, new(_monitor!, _chalk, _state.Page), _surface!);
+            (showing, hasMotion, lost, repaint, isFresh) = (_showing, _hasMotion, _lost, _repaint, _isFresh);
+            (_lost, _repaint, _isFresh) = (false, false, false);
+
+            // Only those that are in this state, or have been taken from it.
+            writing = _writing.FindAll(w => w.Id is not null);
+        }
+
+        if (lost)
+        {
+            surface.Reset();
+            repaint = true;
+        }
+
+        if (isFresh)
+        {
+            (_curtainFor, _curtain, _opacityFrom, _opacityTo) = (Showing.Closed, default, 0, 0);
+        }
+
+        Place(state, look, surface, writing, hasMotion, now);
+        var written = Write(writing, showing, state.Page, now);
+        var frame = Frame(state, look, showing, written, hasMotion, now);
+        if (written.Count > 0 || frame.IsMoving || _curtain.IsRunning(now) || frame.Blocks.Any(b => b.IsMoving))
+        {
+            next = now + NextLook;
+        }
+
+        var isNew = repaint || !frame.Shows(_last);
+        if (isNew)
+        {
+            surface.Render(frame);
+            _last = frame;
+            Painted?.Invoke();
+        }
+
+        Shown(showing, now);
+        return isNew;
+    }
+
+    /// <summary>Makes the ink of new blocks, and finds the place of all.</summary>
+    private void Place(BoardState state, BoardLook look, IBoardSurface surface, List<Writing> writing, bool hasMotion, TimeSpan now)
+    {
+        if (_placed?.Id != state.Id)
+        {
+            _made.Clear();
+            _spots.Clear();
+        }
+
+        if (ReferenceEquals(_placed, state))
+        {
+            return;
+        }
+
+        foreach (var block in state.Blocks)
+        {
+            if (_made.TryGetValue(block.Id, out var known) && ReferenceEquals(known.Block, block) && known.Most == look.Most)
+            {
+                continue;
+            }
+
+            var made = surface.Make(block, look);
+            _made[block.Id] = (block, look.Most, made);
+            if (made is null)
+            {
+                Trace.TraceWarning($"Left out on the blackboard: a {block.Content.GetType().Name} that cannot be drawn");
+                if (writing.Find(w => w.Id == block.Id) is { } wanted)
+                {
+                    writing.Remove(wanted);
+                    lock (_gate)
+                    {
+                        _writing.Remove(wanted);
+                    }
+
+                    OnUi(() => TakeBack(wanted));
+                }
+            }
+        }
+
+        var drawn = state.Blocks.Where(b => _made[b.Id].Made is not null).ToList();
+        var areas = BoardLayout.Place(drawn, b => _made[b.Id].Made!.Size, state.Page);
+        foreach (var block in drawn)
+        {
+            var to = new Pt(areas[block.Id].X, areas[block.Id].Y);
+            if (!_spots.TryGetValue(block.Id, out var spot))
+            {
+                _spots[block.Id] = new(to, to, default);
+            }
+            else if (spot.To != to)
+            {
+                // One that the student puts somewhere must not lag behind their hand.
+                _spots[block.Id] = new(spot.At(now), to, hasMotion && block.PinnedAt is null ? new(now, Shifting) : default);
+            }
+        }
+
+        foreach (var gone in _made.Keys.Except(state.Blocks.Select(b => b.Id)).ToList())
+        {
+            _made.Remove(gone);
+            _spots.Remove(gone);
+        }
+
+        View.Blocks = [.. drawn.Select(b => (b.Id, areas[b.Id]))];
+        _placed = state;
+    }
+
+    /// <summary>Moves the pen. Gives how long it has been at each block that is not finished.</summary>
+    private Dictionary<string, TimeSpan> Write(List<Writing> writing, Showing showing, SizeD page, TimeSpan now)
+    {
+        var since = new Dictionary<string, TimeSpan>();
+        foreach (var block in writing)
+        {
+            var area = View.Blocks.FirstOrDefault(b => b.Id == block.Id).Area;
+            bool isFinished;
+            lock (_gate)
+            {
+                // Without a place, it was taken back meanwhile.
+                isFinished = block.IsFinished || showing == Showing.Closing || area == default;
+            }
+
+            if (block.Started is null)
+            {
+                block.Started = now;
+                if (area != default)
+                {
+                    View.Follow(area, ColumnOf(area, page));
+                }
+            }
+
+            if (!isFinished && now - block.Started.Value is var spent && spent < _made[block.Id!].Made!.Duration)
+            {
+                since[block.Id!] = spent;
+                continue;
+            }
+
+            lock (_gate)
+            {
+                _writing.Remove(block);
+            }
+
+            block.Done.TrySetResult();
+        }
+
+        return since;
+    }
+
+    /// <summary>
+    /// From the top to the bottom of the page a block is on. So the view moves on once for each page, and not a little for
+    /// each block.
+    /// </summary>
+    private static RectD ColumnOf(RectD block, SizeD page)
+    {
+        var column = block with
+        {
+            Y = (Math.Floor(block.Y / page.Height) * page.Height) + BoardLayout.Margin, Height = page.Height - (2 * BoardLayout.Margin),
+        };
+        return block.Y >= column.Y && block.Bottom <= column.Bottom ? column : block;
+    }
+
+    private BoardFrame Frame(BoardState state, BoardLook look, Showing showing, Dictionary<string, TimeSpan> since, bool hasMotion, TimeSpan now)
+    {
+        var target = showing == Showing.Closing ? Showing.Closing : Showing.Open;
+        if (_curtainFor != target)
+        {
+            _opacityFrom = _curtain.Between(_opacityFrom, _opacityTo, now);
+            _opacityTo = target == Showing.Open ? 1 : 0;
+            _settlingFrom = _opacityFrom == 0 ? SettlesFrom : 1;
+            _curtain = hasMotion ? new(now, target == Showing.Open ? Appearing : Leaving) : default;
+            _curtainFor = target;
+        }
+
+        var settling = _curtain.Between(_settlingFrom, 1, now);
+        return new(
+            look, View.Camera, _curtain.Between(_opacityFrom, _opacityTo, now), settling, View.IsMoving || settling < 1,
+            [.. state.Blocks.Where(b => _spots.ContainsKey(b.Id)).Select(b => new ShownBlock(
+                b, _spots[b.Id].At(now), since.TryGetValue(b.Id, out var spent) ? spent : null, _spots[b.Id].Glide.IsRunning(now)))],
+            state.Strokes);
+    }
+
+    /// <summary>A frame is on the screen.</summary>
+    private void Shown(Showing showing, TimeSpan now)
+    {
+        var isOver = false;
+        var hasOpened = false;
+        lock (_gate)
+        {
+            if (showing is Showing.Opening or Showing.Open && _showing == showing)
+            {
+                hasOpened = _showing == Showing.Opening;
+                _showing = Showing.Open;
+                _first?.TrySetResult();
+                _first = null;
+            }
+            else if (showing == Showing.Closing && _showing == Showing.Closing && !_curtain.IsRunning(now))
+            {
+                isOver = true;
+                (_showing, _canDraw) = (Showing.Closed, false);
+            }
+        }
+
+        if (isOver)
+        {
+            HideWhenClosed();
+        }
+
+        if (hasOpened)
+        {
+            Tell();
+        }
+    }
+
+    /// <summary>The graphics card, the hand for both scripts and the first formula take their time once.</summary>
+    private void WarmUp(MonitorInfo monitor)
+    {
+        BoardLook look;
+        IBoardSurface surface;
+        lock (_gate)
+        {
+            if (_showing != Showing.Closed || _surface is null || _stopping)
+            {
+                return;
+            }
+
+            (look, surface) = (new(monitor, _chalk, SizeOf(monitor)), _surface);
+        }
+
+        ScriptCommand[] contents =
+        [
+            new BoardText(BoardTextKind.Heading, "Sarv"), new BoardText(BoardTextKind.Note, "सर्व"), new Formula(@"\frac{a}{b}", null),
+        ];
+        BoardBlock[] blocks = [.. contents.Select((c, i) => new BoardBlock($"ready{i}", default, Writer.Teacher, c))];
+        foreach (var block in blocks)
+        {
+            surface.Make(block, look);
+        }
+
+        foreach (var since in new TimeSpan?[] { TimeSpan.FromMilliseconds(300), null })
+        {
+            surface.Render(new(look, new(0, 0, 1), 0, 1, false, [.. blocks.Select(b => new ShownBlock(b, default, since, false))], []));
+        }
+
+        _last = null;
+    }
+
+    /// <summary>Where a block is, and where it came from.</summary>
+    private readonly record struct Spot(Pt From, Pt To, Glide Glide)
+    {
+        public Pt At(TimeSpan now) => new(Glide.Between(From.X, To.X, now), Glide.Between(From.Y, To.Y, now));
+    }
+}

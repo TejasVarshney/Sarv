@@ -8,7 +8,7 @@ PInvoke.SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT.DPI_AWARENESS_CONTEX
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 
 ProofCommand[] commands =
-    [.. Stage0Commands.All, .. DrawingCommands.All, .. WindowsCommands.All, .. AiCommands.All, .. IslandCommands.All];
+    [.. Stage0Commands.All, .. DrawingCommands.All, .. WindowsCommands.All, .. AiCommands.All, .. IslandCommands.All, .. BoardCommands.All];
 
 if (commands.Where(c => c.Fits(args)).MaxBy(c => c.Words.Length) is not { } command
     || args.Length - command.Words.Length < command.Usage.Split(' ').Count(w => w.StartsWith('<')))

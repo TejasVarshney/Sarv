@@ -1,0 +1,574 @@
+// The token given to WriteAsync finishes a block. It does not stop a test.
+#pragma warning disable xUnit1051
+using System.Diagnostics;
+using Sarv.Core.Ai;
+using Sarv.Core.Boards;
+using Sarv.Core.Geometry;
+using Sarv.Core.Script;
+using Sarv.Core.Seeing;
+using Sarv.Core.Tracking;
+using Sarv.Fakes;
+using Sarv.Ink;
+
+namespace Sarv.Board.Tests;
+
+public sealed class BoardStageTests : IDisposable
+{
+    private static readonly MonitorInfo Screen = new(@"\\.\DISPLAY1", new(0, 0, 1920, 1200), 1.25, true);
+    private static readonly MonitorInfo Other = new(@"\\.\DISPLAY2", new(1920, 0, 1000, 800), 1, false);
+    private static readonly BoardWords Words = new("Board", "Close", "Your screen");
+    private static readonly TimeSpan Long = TimeSpan.FromSeconds(5);
+
+    private readonly ManualTime _time = new();
+    private readonly FakeSettings _settings = new();
+    private readonly OneThread _ui = new();
+    private readonly StandInWindow _window = new();
+    private readonly BoardStage _stage;
+    private readonly Guid _answer = Guid.NewGuid();
+    private Exception? _noWindow;
+
+    public BoardStageTests() =>
+        _stage = new(_ui.Queue, _settings, _time, _ => _noWindow is { } fault ? throw fault : _window) { Words = Words };
+
+    [Fact]
+    public async Task Opening_ends_when_it_is_on_the_screen()
+    {
+        Assert.False(_stage.IsOpen);
+        Assert.Null(_stage.Monitor);
+        await Open();
+        Assert.True(_stage.IsOpen);
+        Assert.Equal(Screen, _stage.Monitor);
+        Assert.True(_window.IsShown);
+        Assert.NotEmpty(_window.Frames);
+        Assert.Equal(new SizeD(1536, 960), _stage.Current.State.Page);
+    }
+
+    [Fact]
+    public async Task Fades_in_and_settles_in_400_ms()
+    {
+        await Open();
+        Assert.Equal((0, 0.985), (_window.Frames[0].Opacity, _window.Frames[0].Settling));
+        Advance(0.2);
+        Eventually(() => _window.Shown is { Opacity: > 0.5 and < 1, Settling: > 0.985 and < 1 });
+        Advance(0.21);
+        Eventually(() => _window.Shown is { Opacity: 1, Settling: 1, IsMoving: false });
+    }
+
+    [Fact]
+    public async Task Without_motion_it_just_appears()
+    {
+        _window.HasMotion = false;
+        await Open();
+        Assert.Equal((1, 1), (_window.Frames[0].Opacity, _window.Frames[0].Settling));
+    }
+
+    [Fact]
+    public async Task Nothing_is_drawn_while_nothing_changes()
+    {
+        await Open();
+        await Write(Note("One"));
+        Advance(2);
+        Eventually(() => _window.Shown is { Opacity: 1, IsMoving: false } f && f.Blocks.All(b => b.IsSettled));
+        await Task.Delay(50);
+        var frames = _window.Frames.Count;
+        Advance(10);
+        await Task.Delay(100);
+        Assert.Equal(frames, _window.Frames.Count);
+    }
+
+    [Fact]
+    public async Task A_block_is_written_by_hand()
+    {
+        await Open();
+        var writing = _stage.WriteAsync(_answer, Note("One"), default);
+        Eventually(() => _window.Shown?.Blocks is [{ Since: not null }]);
+        Advance(0.5);
+        Eventually(() => _window.Shown?.Blocks is [{ Since.TotalSeconds: > 0.4 }]);
+        Assert.False(writing.IsCompleted);
+        Advance(0.6);
+        await writing.WaitAsync(Long);
+        Eventually(() => _window.Shown?.Blocks is [{ Since: null }]);
+        Assert.Equal([Note("One")], _stage.Sight.Blocks.Select(b => b.Content));
+    }
+
+    /// <summary>A finished block that is not known as one being written would flash up whole.</summary>
+    [Fact]
+    public async Task A_new_block_is_never_seen_whole_before_it_is_written()
+    {
+        await Open();
+        for (var i = 0; i < 30; i++)
+        {
+            var from = _window.Frames.Count;
+            using var cancel = new CancellationTokenSource();
+            var writing = _stage.WriteAsync(_answer, Note($"{i}"), cancel.Token);
+            Eventually(() => _window.Shown?.Blocks.Count == i + 1);
+            Assert.All(_window.Frames.Skip(from).Where(f => f.Blocks.Count > i), f => Assert.NotNull(f.Blocks[i].Since));
+            await cancel.CancelAsync();
+            await writing.WaitAsync(Long);
+        }
+    }
+
+    [Fact]
+    public async Task Cancelling_finishes_the_block_at_once()
+    {
+        await Open();
+        using var cancel = new CancellationTokenSource();
+        var writing = _stage.WriteAsync(_answer, Note("One"), cancel.Token);
+        Eventually(() => _window.Shown?.Blocks is [{ Since: not null }]);
+        var clock = Stopwatch.StartNew();
+        await cancel.CancelAsync();
+        await writing.WaitAsync(Long);
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 100);
+        Eventually(() => _window.Shown?.Blocks is [{ Since: null }]);
+        Assert.Single(_stage.Current.State.Blocks);
+    }
+
+    [Fact]
+    public async Task What_was_cancelled_before_is_not_written()
+    {
+        await Open();
+        await _stage.WriteAsync(_answer, Note("One"), new CancellationToken(true));
+        Assert.Empty(_ui.Get(() => _stage.Current.State.Blocks));
+    }
+
+    [Fact]
+    public async Task A_new_answer_finishes_the_block_of_the_old_one()
+    {
+        await Open();
+        var old = _stage.WriteAsync(_answer, Note("Old"), default);
+        Eventually(() => _window.Shown?.Blocks is [{ Since: not null }]);
+        var next = _stage.WriteAsync(Guid.NewGuid(), Note("New"), default);
+        await old.WaitAsync(Long);
+        Eventually(() => _window.Shown?.Blocks is [{ Since: null }, { Since: not null }]);
+        Assert.False(next.IsCompleted);
+    }
+
+    [Fact]
+    public async Task A_new_answer_is_followed_again()
+    {
+        await Open();
+        for (var i = 0; i < 12; i++)
+        {
+            await Write(Note($"{i}"));
+        }
+
+        _stage.View.Pan(0, -3000);
+        await Write(Note("The same answer"));
+        Assert.Equal(3000, _stage.View.ToBoard(default).Y, 0.01);
+        await _stage.WriteAsync(Guid.NewGuid(), Note("Another"), Soon());
+        Eventually(() => Advanced(1) && _stage.View.ToBoard(default).Y == 960);
+    }
+
+    /// <summary>Otherwise the view would move a little with every block, and cut off what is at the top.</summary>
+    [Fact]
+    public async Task On_the_next_page_the_view_moves_once()
+    {
+        await Open();
+        for (var i = 0; i < 12; i++)
+        {
+            await Write(Note($"{i}"));
+        }
+
+        Assert.Equal(new Pt(0, 0), _stage.View.ToBoard(default));
+        for (var i = 0; i < 12; i++)
+        {
+            await Write(Note($"{i}"));
+            Eventually(() => Advanced(0.5) && _stage.View.ToBoard(default) == new Pt(0, 960));
+        }
+    }
+
+    [Fact]
+    public async Task A_block_that_cannot_be_drawn_is_left_out()
+    {
+        await Open();
+        await _stage.WriteAsync(_answer, Note(StandInWindow.Impossible), default).WaitAsync(Long);
+        Assert.Empty(_stage.Sight.Blocks);
+        await Write(Note("Two"));
+        Eventually(() => _window.Shown?.Blocks is [{ Block.Content: BoardText { Text: "Two" } }]);
+        Assert.Equal([Note("Two")], _stage.Sight.Blocks.Select(b => b.Content));
+
+        // Nobody has to take back twice what they never saw.
+        _ui.Do(() => _stage.Current.Undo());
+        Assert.False(_ui.Get(_stage.Current.Undo));
+    }
+
+    [Fact]
+    public async Task What_a_board_cannot_have_is_left_out()
+    {
+        await Open();
+        ScriptCommand[] strange =
+        [
+            Note(""), new Circle(new(1, 1), 2, 2, null, null), new Change("b1", Note("x")), new Prefer("short"),
+            new Generate(GenerateKind.Model3D, new("a", "b", "c", [], [])), new Feedback("q", true, "x"), new Say("x"), new OpenBoard(), new OfferBoard(),
+        ];
+        foreach (var command in strange)
+        {
+            await _stage.WriteAsync(_answer, command, default).WaitAsync(Long);
+        }
+
+        Assert.Empty(_ui.Get(() => _stage.Current.State.Blocks));
+    }
+
+    [Fact]
+    public async Task A_picture_is_a_note_for_now()
+    {
+        await Open();
+        await Write(new Picture("Plant cell", "A plant cell"));
+        Assert.Equal([Note("A plant cell")], _stage.Sight.Blocks.Select(b => b.Content));
+    }
+
+    [Fact]
+    public async Task Writing_waits_until_the_board_is_open()
+    {
+        var ready = new TaskCompletionSource();
+        _window.Ready = ready.Task;
+        var opening = _stage.OpenAsync(Screen, null, default);
+        var writing = _stage.WriteAsync(_answer, Note("One"), default);
+        Advance(5);
+        await Task.Delay(50);
+        Assert.False(writing.IsCompleted);
+        ready.SetResult();
+        await opening.WaitAsync(Long);
+        Eventually(() => _window.Shown?.Blocks is [{ Since: { } since }] && since < TimeSpan.FromSeconds(1));
+    }
+
+    [Fact]
+    public async Task On_a_closed_board_it_is_written_at_once()
+    {
+        await _stage.WriteAsync(_answer, Note("One"), default).WaitAsync(Long);
+        await Open();
+        Eventually(() => _window.Shown?.Blocks is [{ Since: null }]);
+    }
+
+    [Fact]
+    public async Task Closing_finishes_the_writing_and_fades_out()
+    {
+        await Open();
+        Advance(1);
+        Eventually(() => _window.Shown is { Opacity: 1 });
+        var writing = _stage.WriteAsync(_answer, Note("One"), default);
+        Eventually(() => _window.Shown?.Blocks.Count == 1);
+        _stage.Close();
+        Assert.False(_stage.IsOpen);
+        Assert.Null(_stage.Monitor);
+        await writing.WaitAsync(Long);
+        Eventually(() => Advanced(0.02) && _window.Shown is { Opacity: > 0 and < 1 });
+        Assert.True(_window.IsShown);
+        Eventually(() => Advanced(0.1) && !_window.IsShown);
+        Assert.Single(_stage.Current.State.Blocks);
+    }
+
+    [Fact]
+    public async Task The_button_closes_it()
+    {
+        await Open();
+        _ui.Do(_window.AskToClose);
+        Eventually(() => Advanced(0.1) && !_window.IsShown);
+        Assert.False(_stage.IsOpen);
+    }
+
+    [Fact]
+    public async Task Opened_again_it_is_the_same_board()
+    {
+        await Open();
+        await Write(Note("One"));
+        var id = _stage.Sight.Id;
+        _stage.Close();
+        await Open();
+        Assert.Equal(id, _stage.Sight.Id);
+        Assert.True(_window.IsShown);
+        Eventually(() => Advanced(0.5) && _window.Shown is { Opacity: 1, Blocks.Count: 1 });
+        await Task.Delay(50);
+        Assert.True(_window.IsShown);
+    }
+
+    [Fact]
+    public async Task Without_graphics_opening_fails_and_nothing_stays_on_the_screen()
+    {
+        _window.Fail = new InvalidOperationException("No graphics");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _stage.OpenAsync(Screen, null, default).WaitAsync(Long));
+        Assert.False(_stage.IsOpen);
+        Eventually(() => !_window.IsShown);
+
+        // And it can be tried again.
+        _window.Fail = null;
+        await Open();
+        Assert.True(_window.IsShown);
+    }
+
+    [Fact]
+    public async Task Without_a_window_opening_fails()
+    {
+        _noWindow = new InvalidOperationException("No window");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _stage.OpenAsync(Screen, null, default).WaitAsync(Long));
+        Assert.False(_stage.IsOpen);
+        _noWindow = null;
+        await Open();
+    }
+
+    [Fact]
+    public async Task Opening_can_be_cancelled()
+    {
+        _window.Ready = new TaskCompletionSource().Task;
+        using var cancel = new CancellationTokenSource();
+        var opening = _stage.OpenAsync(Screen, null, cancel.Token);
+        Eventually(() => _window.IsShown);
+        await cancel.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => opening.WaitAsync(Long));
+        Assert.False(_stage.IsOpen);
+        Eventually(() => !_window.IsShown);
+    }
+
+    [Fact]
+    public async Task Closed_while_it_opens_it_does_not_appear()
+    {
+        var ready = new TaskCompletionSource();
+        _window.Ready = ready.Task;
+        var opening = _stage.OpenAsync(Screen, Seen(), default);
+        Eventually(() => _window.IsShown);
+        _stage.Close();
+        ready.SetResult();
+        await opening.WaitAsync(Long);
+        Eventually(() => !_window.IsShown);
+        Assert.False(_stage.IsOpen);
+        Assert.Empty(_window.Frames);
+        await Open();
+        Assert.True(_window.IsShown);
+    }
+
+    [Fact]
+    public async Task A_fault_while_drawing_costs_no_block()
+    {
+        await Open();
+        _window.Fail = new InvalidOperationException("Gone for a moment");
+        await _stage.WriteAsync(_answer, Note("One"), default).WaitAsync(Long);
+        Assert.True(_stage.IsOpen);
+        _window.Fail = null;
+        Eventually(() => Advanced(0.5) && _window.Shown?.Blocks is [{ Since: null }]);
+    }
+
+    [Fact]
+    public async Task After_a_reset_the_same_is_drawn_again()
+    {
+        await Open();
+        await Write(Note("One"));
+        Advance(1);
+        Eventually(() => _window.Shown is { Opacity: 1, IsMoving: false, Blocks: [{ Since: null }] });
+        await Task.Delay(50);
+        var frames = _window.Frames.Count;
+        _window.Lose();
+        Eventually(() => _window.Frames.Count > frames);
+        Assert.Equal(1, _window.Resets);
+        Assert.True(_window.Shown!.Shows(_window.Frames[frames - 1]));
+    }
+
+    [Fact]
+    public async Task On_another_monitor_the_board_stays_and_fits()
+    {
+        await Open();
+        await Write(Note("One"));
+        _ui.Do(() => _window.MoveTo(Other));
+        Eventually(() => _window.Shown?.Look.Monitor == Other);
+        Assert.Equal(Other, _stage.Monitor);
+        Assert.Equal(new SizeD(1536, 960), _stage.Current.State.Page);
+        Assert.Equal(1000 / 1536.0, _window.Shown!.Camera.Zoom, 0.001);
+        Assert.Single(_window.Shown.Blocks);
+    }
+
+    [Fact]
+    public async Task The_light_board_comes_at_once()
+    {
+        await Open();
+        Assert.Equal(Chalk.Dark, _window.Shown!.Look.Chalk);
+        _settings.Save(_settings.Current with { LightBoard = true });
+        Eventually(() => _window.Shown?.Look.Chalk == Chalk.Light);
+        Eventually(() => _window.Chalk == Chalk.Light);
+    }
+
+    [Fact]
+    public async Task Blocks_below_a_picture_move_up_when_it_makes_its_block_lower()
+    {
+        await Open();
+        var wanted = new Picture("Cell", "A cell");
+        _ui.Do(() =>
+        {
+            _stage.Current.Add(_answer, Writer.Teacher, wanted);
+            _stage.Current.Add(_answer, Writer.Teacher, Note("Below"));
+        });
+        Advance(1);
+        Eventually(() => _window.Shown is { Opacity: 1, Blocks: [_, { At.Y: 64 + 100 + 24 }] });
+        _ui.Do(() => _stage.Current.SetPicture("b1", wanted, new([1], 10, 4, "", null)));
+        Eventually(() => _window.Shown?.Blocks is [_, { IsMoving: true }]);
+        Advance(0.05);
+        Eventually(() => _window.Shown?.Blocks is [_, { At.Y: > 64 + 40 + 24 and < 64 + 100 + 24 }]);
+        Advance(0.16);
+        Eventually(() => _window.Shown?.Blocks is [_, { At.Y: 64 + 40 + 24, IsMoving: false }]);
+    }
+
+    [Fact]
+    public async Task A_block_that_the_student_moves_goes_with_the_hand()
+    {
+        await Open();
+        await Write(Note("One"));
+        _ui.Do(() => _stage.Current.Pin("b1", new(700, 300)));
+        Eventually(() => _window.Shown?.Blocks is [{ At: { X: 700, Y: 300 }, IsMoving: false }]);
+        Assert.Equal("b1", _stage.View.BlockAt(new(710, 310)));
+    }
+
+    [Fact]
+    public async Task Undo_and_talk_reach_the_board()
+    {
+        await Open();
+        await Write(Note("One"));
+        _stage.AddTalk(new(true, "Why?"));
+        _stage.Undo();
+        Eventually(() => _stage.Sight is { Blocks.Count: 0, Talk: [{ Text: "Why?" }] });
+        Eventually(() => _window.Shown?.Blocks.Count == 0);
+    }
+
+    [Fact]
+    public async Task Undo_while_writing_ends_the_writing()
+    {
+        await Open();
+        var writing = _stage.WriteAsync(_answer, Note("One"), default);
+        Eventually(() => _window.Shown?.Blocks is [{ Since: not null }]);
+        _stage.Undo();
+        await writing.WaitAsync(Long);
+        Eventually(() => _window.Shown?.Blocks.Count == 0);
+    }
+
+    [Fact]
+    public async Task A_new_board_leaves_the_old_one_to_be_kept()
+    {
+        await Open();
+        await Write(Note("One"));
+        _stage.View.Pan(0, -500);
+        var (old, left) = (_stage.Sight.Id, new List<BoardState>());
+        _stage.Left += left.Add;
+        var writing = _stage.WriteAsync(_answer, Note("Two"), default);
+        Eventually(() => _window.Shown?.Blocks.Count == 2);
+        _stage.StartNew();
+        await writing.WaitAsync(Long);
+        Eventually(() => _window.Shown is { Blocks.Count: 0, Camera: { X: 0, Y: 0, Zoom: 1 } });
+        var kept = Assert.Single(left);
+        Assert.Equal((old, 2), (kept.Id, kept.Blocks.Count));
+        Assert.NotEqual(old, _stage.Sight.Id);
+        Assert.Empty(_stage.Sight.Blocks);
+        await Write(Note("Three"));
+        Assert.Single(_stage.Sight.Blocks);
+    }
+
+    [Fact]
+    public async Task The_screen_is_kept_only_when_asked()
+    {
+        Assert.False(_stage.CanKeepScreen);
+        await _stage.OpenAsync(Screen, Seen(), default).WaitAsync(Long);
+        Assert.True(_stage.CanKeepScreen);
+        Assert.Empty(_stage.Current.State.Blocks);
+        _stage.KeepScreen();
+        Assert.False(_stage.CanKeepScreen);
+        Eventually(() => _window.Shown?.Blocks is [{ Block: { Content: Picture { Caption: "Your screen" }, Picture: { Width: 1920, Height: 1200, Png: [1, 2, 3] } } }]);
+        _stage.KeepScreen();
+        await Task.Delay(50);
+        Assert.Single(_ui.Get(() => _stage.Current.State.Blocks));
+    }
+
+    [Fact]
+    public async Task The_screen_is_forgotten_with_the_board()
+    {
+        await _stage.OpenAsync(Screen, Seen(), default).WaitAsync(Long);
+        _stage.Close();
+        Assert.False(_stage.CanKeepScreen);
+        await _stage.OpenAsync(Screen, Seen(), default).WaitAsync(Long);
+        _stage.StartNew();
+        Assert.False(_stage.CanKeepScreen);
+        _stage.KeepScreen();
+        await Task.Delay(50);
+        Assert.Empty(_ui.Get(() => _stage.Current.State.Blocks));
+    }
+
+    [Fact]
+    public async Task Getting_ready_shows_nothing()
+    {
+        await _stage.GetReadyAsync().WaitAsync(Long);
+        Assert.Equal(["ready"], _window.Asked);
+        Assert.False(_window.IsShown);
+        Assert.False(_stage.IsOpen);
+        Assert.All(_window.Frames, f => Assert.Equal(0, f.Opacity));
+
+        // Whatever is wrong is said when somebody wants the board.
+        _window.Fail = new InvalidOperationException("No graphics");
+        await _stage.GetReadyAsync().WaitAsync(Long);
+    }
+
+    [Fact]
+    public async Task Tells_what_changed()
+    {
+        var told = 0;
+        _stage.Changed += () => Interlocked.Increment(ref told);
+        await Open();
+        Assert.True(told > 0);
+        var before = told;
+        await Write(Note("One"));
+        Assert.True(told > before);
+        before = told;
+        _stage.Close();
+        Assert.True(told > before);
+    }
+
+    [Fact]
+    public async Task Disposing_ends_everything()
+    {
+        await Open();
+        var writing = _stage.WriteAsync(_answer, Note("One"), default);
+        _stage.Dispose();
+        await writing.WaitAsync(Long);
+        Eventually(() => _window.IsDisposed);
+        await _stage.WriteAsync(_answer, Note("Two"), default).WaitAsync(Long);
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => _stage.OpenAsync(Screen, null, default));
+    }
+
+    public void Dispose()
+    {
+        _stage.Dispose();
+        _ui.Dispose();
+    }
+
+    private static BoardText Note(string text) => new(BoardTextKind.Note, text);
+
+    private static ScreenPicture Seen() => new(
+        new([], 10, 10), new(Screen.Bounds, 10, 10), Screen, new(new byte[1], 1, 1), [], Task.FromResult<byte[]>([1, 2, 3]));
+
+    private static CancellationToken Soon() => new CancellationTokenSource(200).Token;
+
+    private Task Open() => _stage.OpenAsync(Screen, null, default).WaitAsync(Long);
+
+    /// <summary>To its end.</summary>
+    private async Task Write(ScriptCommand command)
+    {
+        var writing = _stage.WriteAsync(_answer, command, default);
+        Eventually(() => Advanced(0.3) && writing.IsCompleted);
+        await writing;
+    }
+
+    private void Advance(double seconds) => _time.Advance(TimeSpan.FromSeconds(seconds));
+
+    private bool Advanced(double seconds)
+    {
+        Advance(seconds);
+        return true;
+    }
+
+    private static void Eventually(Func<bool> happens)
+    {
+        for (var clock = Stopwatch.StartNew(); clock.Elapsed < Long; Thread.Sleep(2))
+        {
+            if (happens())
+            {
+                return;
+            }
+        }
+
+        Assert.Fail("It did not happen within 5 s.");
+    }
+}

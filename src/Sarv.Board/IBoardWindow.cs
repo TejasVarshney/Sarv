@@ -1,0 +1,92 @@
+using Sarv.Core.Boards;
+using Sarv.Core.Geometry;
+using Sarv.Ink;
+
+namespace Sarv.Board;
+
+/// <summary>The full-screen window of the board. Only the thread of the windows uses it, but its events come on any.</summary>
+internal interface IBoardWindow : IDisposable
+{
+    /// <summary>Its monitor got another size or scaling or was unplugged, so <see cref="Monitor"/> may be another one.</summary>
+    event Action? MonitorChanged;
+
+    /// <summary>The student wants to leave the board.</summary>
+    event Action? CloseAsked;
+
+    MonitorInfo Monitor { get; }
+
+    IBoardSurface Surface { get; }
+
+    /// <summary>Whether Windows is set to show movements.</summary>
+    bool HasMotion { get; }
+
+    Chalk Chalk { set; }
+
+    /// <summary>Does what is slow the first time. Nothing of it can be seen.</summary>
+    Task GetReadyAsync(MonitorInfo monitor);
+
+    /// <summary>
+    /// Covers the monitor and asks for the front. The window is see-through until the surface has drawn with
+    /// <see cref="BoardFrame.Opacity"/>. Ends when its contents are ready for that.
+    /// </summary>
+    Task ShowAsync(MonitorInfo monitor);
+
+    /// <summary>Takes it from the screen, and gives the front back to the window that had it.</summary>
+    void Hide();
+}
+
+/// <summary>What is drawn in the window. Only one thread uses it, but not the one of the windows.</summary>
+internal interface IBoardSurface : IDisposable
+{
+    /// <summary>The graphics card was reset. Call <see cref="Reset"/>, and draw again. Comes on any thread.</summary>
+    event Action? Lost;
+
+    /// <summary>Makes the ink of a block, and keeps it for the next frame. The same block always gives the same.</summary>
+    /// <returns>Null when this block cannot be drawn.</returns>
+    /// <remarks>Without a graphics card, it gives the exception of Windows.</remarks>
+    Made? Make(BoardBlock block, BoardLook look);
+
+    /// <summary>Waits for the screen to be ready for it, and shows this in place of everything before.</summary>
+    void Render(BoardFrame frame);
+
+    /// <summary>Lets go of everything on the graphics card. The next frame makes it anew.</summary>
+    void Reset();
+}
+
+/// <param name="Duration">How long the hand takes.</param>
+internal sealed record Made(SizeD Size, TimeSpan Duration);
+
+/// <summary>What the ink of a block depends on, apart from the block.</summary>
+internal sealed record BoardLook(MonitorInfo Monitor, Chalk Chalk, SizeD Page)
+{
+    /// <summary>A block must have a place in a column.</summary>
+    public SizeD Most => new(BoardLayout.Column, Math.Max(100, Page.Height - (2 * BoardLayout.Margin)));
+}
+
+/// <summary>Everything that is on the screen at a moment.</summary>
+/// <param name="Opacity">Of the whole window.</param>
+/// <param name="Settling">How large the content is while the board opens. Its middle stays in its place.</param>
+/// <param name="IsMoving">The next frame will have another camera or size, so keeping a picture of this one is no use.</param>
+internal sealed record BoardFrame(
+    BoardLook Look, Camera Camera, double Opacity, double Settling, bool IsMoving,
+    IReadOnlyList<ShownBlock> Blocks, IReadOnlyList<PenStroke> Strokes)
+{
+    public bool Shows(BoardFrame? other) =>
+        other is not null && Look == other.Look && Camera == other.Camera && Opacity.Equals(other.Opacity) && Settling.Equals(other.Settling)
+        && IsMoving == other.IsMoving && ReferenceEquals(Strokes, other.Strokes) && Blocks.SequenceEqual(other.Blocks);
+}
+
+/// <param name="Block">The same object for as long as nothing in it changes.</param>
+/// <param name="At">Its top left corner on the board.</param>
+/// <param name="Since">How long the hand has been writing it. Null when it is finished.</param>
+/// <param name="IsMoving">It is on its way to another place.</param>
+internal readonly record struct ShownBlock(BoardBlock Block, Pt At, TimeSpan? Since, bool IsMoving)
+{
+    /// <summary>It looks the same in the next frame, if nobody touches it.</summary>
+    public bool IsSettled => Since is null && !IsMoving;
+
+    public bool Equals(ShownBlock other) =>
+        ReferenceEquals(Block, other.Block) && At == other.At && Since == other.Since && IsMoving == other.IsMoving;
+
+    public override int GetHashCode() => HashCode.Combine(Block.Id, At, Since, IsMoving);
+}

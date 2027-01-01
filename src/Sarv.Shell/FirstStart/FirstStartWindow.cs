@@ -27,7 +27,7 @@ internal sealed class FirstStartWindow
     {
         (_logic, _settings, _parts, _teacher, _gate) = (logic, settings, parts, teacher, gate);
         _pages = new(settings, parts);
-        BoardPage[] cards =
+        SlatePage[] cards =
         [
             Card(Text.StepWho, Text.CardWho, () => [_pages.Who(isTitled: true)]),
             Card(Text.StepLevel, Text.CardLevel, () => [_pages.Level(), _pages.Language()]),
@@ -64,9 +64,9 @@ internal sealed class FirstStartWindow
         Show();
     }
 
-    public BoardWindow Window { get; }
+    public SlateWindow Window { get; }
 
-    private static BoardPage Card(Text name, Text title, Func<IEnumerable<UIElement>> make) => new(Texts.Get(name), Texts.Get(title), make);
+    private static SlatePage Card(Text name, Text title, Func<IEnumerable<UIElement>> make) => new(Texts.Get(name), Texts.Get(title), make);
 
     private void Show()
     {

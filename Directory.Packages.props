@@ -9,6 +9,8 @@
     <PackageVersion Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
     <!-- Only named so that it can be left out: it brings an older Microsoft.ML.OnnxRuntime. -->
     <PackageVersion Include="Microsoft.WindowsAppSDK.ML" Version="2.7.2" />
+    <!-- A part of Microsoft.WindowsAppSDK, of the same version. -->
+    <PackageVersion Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.2" />
     <PackageVersion Include="MisakiSharp" Version="2.2.0" />
     <!-- 22.0.0 on nuget.org is older code published by mistake; it depends on NAudio.Core 2.2.0. -->
     <PackageVersion Include="NAudio.Wasapi" Version="3.4.0" />

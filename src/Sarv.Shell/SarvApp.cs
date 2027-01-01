@@ -90,7 +90,7 @@ internal sealed class SarvApp
 
     public TrayIcon Icon => _icon;
 
-    public BoardWindow? OpenWindow => _firstStart?.Window ?? _settingsWindow?.Window;
+    public SlateWindow? OpenWindow => _firstStart?.Window ?? _settingsWindow?.Window;
 
     /// <summary>Goes on with the first start if it is not over yet.</summary>
     /// <returns>Whether there was something left of it.</returns>

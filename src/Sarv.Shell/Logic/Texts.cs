@@ -203,6 +203,10 @@ internal enum Text
     DownloadStopped,
     DownloadDamaged,
     DownloadNoRoom,
+
+    BoardTitle,
+    BoardClose,
+    BoardScreen,
 }
 
 internal static class Texts

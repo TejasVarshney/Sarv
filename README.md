@@ -59,6 +59,7 @@ if anything else is on the screen.
 |---|---|
 | `src/Sarv.Core` | Shared types: positions, the drawing script, scenes, page following, the AI interface. Depends on nothing |
 | `src/Sarv.AI` | The connection to Claude Code |
+| `src/Sarv.Board` | The blackboard: its window, and how it is drawn |
 | `src/Sarv.Ink` | Hand-drawn lines and writing |
 | `src/Sarv.Windows` | Monitors, screen capture, speech to text |
 | `src/Sarv.Overlay` | The see-through drawing window, and the Clear button |

@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Sarv.Ink.Tests" />
+    <InternalsVisibleTo Include="Sarv.Board" />
     <InternalsVisibleTo Include="Sarv.Overlay" />
     <InternalsVisibleTo Include="Sarv.Overlay.Tests" />
   </ItemGroup>

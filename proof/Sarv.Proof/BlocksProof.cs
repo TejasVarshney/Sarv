@@ -16,7 +16,8 @@ internal static class BlocksProof
     private static readonly SizeD Page = new(1904, 1040);
     private static readonly TimeSpan Later = TimeSpan.FromMinutes(1);
 
-    private static readonly ScriptCommand[] Contents =
+    /// <summary>One block of every kind, and the last one by a student.</summary>
+    public static readonly ScriptCommand[] Contents =
     [
         new BoardText(BoardTextKind.Heading, "Photosynthesis"),
         new BoardText(BoardTextKind.Note, "Plants make their own food from light, water and air"),

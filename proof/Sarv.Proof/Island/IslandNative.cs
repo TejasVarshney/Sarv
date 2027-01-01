@@ -109,6 +109,21 @@ internal static class IslandNative
         return found;
     }
 
+    public static string Describe(nint window)
+    {
+        var name = new System.Text.StringBuilder(256);
+        _ = GetClassName(window, name, name.Capacity);
+        GetWindowThreadProcessId(window, out var process);
+        try
+        {
+            return $"{System.Diagnostics.Process.GetProcessById((int)process).ProcessName}'s {name}";
+        }
+        catch (ArgumentException)
+        {
+            return $"an ended program's {name}";
+        }
+    }
+
     [DllImport("dwmapi.dll")]
     private static extern int DwmGetWindowAttribute(nint window, int what, out Rect value, int size);
 

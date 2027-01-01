@@ -18,25 +18,25 @@ namespace Sarv.Shell;
 
 /// <param name="Name">On the slate.</param>
 /// <param name="Title">Above the page.</param>
-internal sealed record BoardPage(string Name, string Title, Func<IEnumerable<UIElement>> Make);
+internal sealed record SlatePage(string Name, string Title, Func<IEnumerable<UIElement>> Make);
 
 /// <summary>
 /// Sarv's window for settings and the first start: names in chalk on a slate, the page beside it. The page being read
 /// is underlined by the student's own pen.
 /// </summary>
-internal sealed partial class BoardWindow : Window
+internal sealed partial class SlateWindow : Window
 {
     /// <summary>A line drawn by hand, from 0 to 100 in width.</summary>
     private const string Stroke = "<Geometry xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'>M 0,3.2 C 12,1.6 30,1.2 48,2.4 S 82,4 100,1.8</Geometry>";
     private static readonly TimeSpan Drawing = TimeSpan.FromMilliseconds(220);
 
-    private readonly IReadOnlyList<BoardPage> _pages;
+    private readonly IReadOnlyList<SlatePage> _pages;
     private readonly bool _canChoose;
     private HICON _icon;
     private int _shown = -1;
 
     /// <param name="canChoose">False when the pages come one after another, and the names only show how far one is.</param>
-    public BoardWindow(string title, IReadOnlyList<BoardPage> pages, string penColour, bool canChoose)
+    public SlateWindow(string title, IReadOnlyList<SlatePage> pages, string penColour, bool canChoose)
     {
         InitializeComponent();
         OutOfPictures.Keep(WinRT.Interop.WindowNative.GetWindowHandle(this));

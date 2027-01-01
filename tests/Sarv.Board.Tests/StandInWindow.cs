@@ -1,0 +1,120 @@
+using Sarv.Core.Boards;
+using Sarv.Core.Geometry;
+using Sarv.Core.Script;
+using Sarv.Ink;
+
+namespace Sarv.Board.Tests;
+
+/// <summary>Takes the place of the window and its surface, and remembers what it was told to show.</summary>
+internal sealed class StandInWindow : IBoardWindow, IBoardSurface
+{
+    /// <summary>A text that no pen can write.</summary>
+    public const string Impossible = "impossible";
+
+    private readonly object _gate = new();
+    private readonly List<BoardFrame> _frames = [];
+
+    public event Action? MonitorChanged;
+
+    public event Action? CloseAsked;
+
+    public event Action? Lost;
+
+    public MonitorInfo Monitor { get; private set; } = new("none", default, 1, true);
+
+    public IBoardSurface Surface => this;
+
+    public bool HasMotion { get; set; } = true;
+
+    public Chalk Chalk { get; set; } = Chalk.Dark;
+
+    public bool IsShown { get; private set; }
+
+    public bool IsDisposed { get; private set; }
+
+    public int Resets { get; private set; }
+
+    /// <summary>Set to make drawing fail until it is null again.</summary>
+    public Exception? Fail { get; set; }
+
+    /// <summary>Set to keep the window from being ready.</summary>
+    public Task Ready { get; set; } = Task.CompletedTask;
+
+    /// <summary>Of blocks whose height is not 100.</summary>
+    public Dictionary<string, double> Heights { get; } = [];
+
+    public List<string> Asked { get; } = [];
+
+    public IReadOnlyList<BoardFrame> Frames
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _frames];
+            }
+        }
+    }
+
+    /// <summary>What is on the screen now.</summary>
+    public BoardFrame? Shown => Frames is [.., var last] ? last : null;
+
+    public Task GetReadyAsync(MonitorInfo monitor)
+    {
+        Asked.Add("ready");
+        return Ready;
+    }
+
+    public async Task ShowAsync(MonitorInfo monitor)
+    {
+        (Monitor, IsShown) = (monitor, true);
+        await Ready;
+    }
+
+    public void Hide() => IsShown = false;
+
+    public Made? Make(BoardBlock block, BoardLook look)
+    {
+        if (Fail is { } failure)
+        {
+            throw failure;
+        }
+
+        if (block.Content is BoardText { Text: Impossible })
+        {
+            return null;
+        }
+
+        return new(new(500, block.Picture is not null ? 40 : Heights.GetValueOrDefault(block.Id, 100)), TimeSpan.FromSeconds(1));
+    }
+
+    public void Render(BoardFrame frame)
+    {
+        if (Fail is { } failure)
+        {
+            throw failure;
+        }
+
+        lock (_gate)
+        {
+            _frames.Add(frame);
+        }
+
+        // A real one waits for the screen's next refresh.
+        Thread.Sleep(1);
+    }
+
+    public void Reset() => Resets++;
+
+    public void AskToClose() => CloseAsked?.Invoke();
+
+    public void Lose() => Lost?.Invoke();
+
+    public void MoveTo(MonitorInfo monitor)
+    {
+        Monitor = monitor;
+        MonitorChanged?.Invoke();
+    }
+
+    public void Dispose() => IsDisposed = true;
+}

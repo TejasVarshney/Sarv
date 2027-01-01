@@ -46,6 +46,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ProjectReference Include="..\Sarv.AI\Sarv.AI.csproj" />
+    <ProjectReference Include="..\Sarv.Board\Sarv.Board.csproj" />
     <ProjectReference Include="..\Sarv.Core\Sarv.Core.csproj" />
     <ProjectReference Include="..\Sarv.Ink\Sarv.Ink.csproj" />
     <ProjectReference Include="..\Sarv.Overlay\Sarv.Overlay.csproj" />
